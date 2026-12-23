@@ -51,6 +51,9 @@ type testFacts struct {
 	// byOccName streams model.SymbolOccurrence rows per (ns, name), the
 	// in-memory stand-in for the store's OccurrencesByName cursor paging.
 	byOccName map[testOccNameKey][]model.SymbolOccurrence
+
+	// contents is the current overlay text exposed through OverlayContent.
+	contents map[model.FileID][]byte
 	// occLookupHook, when set, runs on every OccurrencesByName page fetch;
 	// tests use it to simulate a generation bump mid-stream.
 	occLookupHook func()
@@ -76,6 +79,7 @@ func newTestFacts() *testFacts {
 		inits:     make(map[testInitKey]Expr),
 		bases:     make(map[testBaseKey][]model.SymbolID),
 		byOccName: make(map[testOccNameKey][]model.SymbolOccurrence),
+		contents:  make(map[model.FileID][]byte),
 	}
 }
 
@@ -113,6 +117,12 @@ func (f *testFacts) addOcc(file model.FileID, occ Occurrence) {
 
 func (f *testFacts) addInit(file model.FileID, sym model.SymbolID, e Expr) {
 	f.inits[testInitKey{file: file, sym: sym}] = e
+}
+
+// addContent records the current overlay text for a file.
+func (f *testFacts) addContent(file model.FileID, src string) *testFacts {
+	f.contents[file] = []byte(src)
+	return f
 }
 
 func (f *testFacts) addBases(file model.FileID, rec model.SymbolID, bases ...model.SymbolID) {
@@ -172,6 +182,13 @@ func (f *testFacts) File(id model.FileID) (model.FileFacts, bool) {
 
 func (f *testFacts) Overlay(id model.FileID) (model.FileFacts, bool) {
 	v, ok := f.overlays[id]
+	return v, ok
+}
+
+// OverlayContent exposes the current overlay bytes, satisfying the optional
+// analysis.ContentProvider capability used by completion.
+func (f *testFacts) OverlayContent(id model.FileID) ([]byte, bool) {
+	v, ok := f.contents[id]
 	return v, ok
 }
 
