@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 
 	"lwclangd/internal/analysis"
 	"lwclangd/internal/config"
+	"lwclangd/internal/config/makefile"
 	"lwclangd/internal/extract"
 	"lwclangd/internal/index"
 	"lwclangd/internal/index/sqlite"
@@ -147,6 +149,7 @@ func loadConfig(args Args) (*config.Config, error) {
 			cfg.ConfigDir = args.CWD
 			cfg.Roots[0].Path = args.CWD
 			cfg = importOptionalCDB(args, cfg)
+			cfg = importOptionalMakefile(args, cfg)
 			return cfg, nil
 		}
 		return nil, fmt.Errorf("app: read config %s: %w", cfgPath, err)
@@ -156,7 +159,62 @@ func loadConfig(args Args) (*config.Config, error) {
 		return nil, fmt.Errorf("app: %s: %w", cfgPath, err)
 	}
 	cfg = importOptionalCDB(args, cfg)
+	cfg = importOptionalMakefile(args, cfg)
 	return cfg, nil
+}
+
+// makefileNames lists the candidate Makefile names in GNU make's lookup order
+// for one directory; the first existing name wins.
+var makefileNames = []string{"GNUmakefile", "makefile", "Makefile"}
+
+// importOptionalMakefile discovers a Makefile in CWD (one hit per root, no
+// subdirectory descent per docs/MAKEFILE_DESIGN.md 4.1), parses it through the
+// pure config/makefile package, and attaches the result. Parse and reader
+// problems only produce a warning: a broken Makefile must degrade, not abort.
+func importOptionalMakefile(args Args, cfg *config.Config) *config.Config {
+	var mkPath string
+	for _, name := range makefileNames {
+		p := filepath.Join(args.CWD, name)
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+			mkPath = p
+			break
+		}
+	}
+	if mkPath == "" {
+		return cfg
+	}
+	data, err := os.ReadFile(mkPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: warning: skipping %s: %v\n", mkPath, err)
+		return cfg
+	}
+	rootSlash := filepath.ToSlash(args.CWD)
+	read := func(resolved string) ([]byte, error) {
+		// Confine include reads to the workspace root (design 4.1).
+		if !withinRoot(rootSlash, resolved) {
+			return nil, fmt.Errorf("include escapes workspace root: %s", resolved)
+		}
+		return os.ReadFile(filepath.FromSlash(resolved))
+	}
+	res, err := makefile.Parse(data, args.CWD, read, makefile.DefaultParseOptions())
+	if err != nil {
+		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: warning: skipping %s: %v\n", mkPath, err)
+		return cfg
+	}
+	for _, c := range res.Caveats {
+		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: makefile: %s:%d: %s: %s\n",
+			mkPath, c.Line, c.Kind, c.Detail)
+	}
+	return cfg.WithMakefile(res)
+}
+
+// withinRoot reports whether resolved (slash form) stays under root (slash
+// form).
+func withinRoot(root, resolved string) bool {
+	if root == "" {
+		return false
+	}
+	return resolved == root || strings.HasPrefix(resolved, root+"/")
 }
 
 func importOptionalCDB(args Args, cfg *config.Config) *config.Config {

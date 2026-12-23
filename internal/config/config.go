@@ -10,6 +10,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/bmatcuk/doublestar/v4"
 
+	"lwclangd/internal/config/makefile"
 	"lwclangd/internal/model"
 )
 
@@ -86,6 +87,9 @@ type Config struct {
 	// CompileCommands holds the optional imported compilation database, or
 	// nil when none was imported.
 	CompileCommands *CompileCommands
+	// Makefile holds the optional imported Makefile parse result, or nil when
+	// no Makefile was found. Priority: compile_commands > Makefile > TOML.
+	Makefile *makefile.Result
 }
 
 // Default returns the built-in configuration used when no .lwclangd.toml is
