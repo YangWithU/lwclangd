@@ -168,6 +168,9 @@ const (
 	FlagVirtual
 	// FlagPureVirtual marks a virtual method declared with "= 0".
 	FlagPureVirtual
+	// FlagTemplate marks a declaration extracted under a template_prefix
+	// (the template-lite detector does not instantiate anything).
+	FlagTemplate
 )
 
 // Has reports whether all bits in mask are set.

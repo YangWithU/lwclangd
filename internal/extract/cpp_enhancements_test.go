@@ -51,3 +51,47 @@ struct Plain : public Base {
 		t.Fatalf("non-virtual Plain::hide has virtual flag: %v", byQual["Plain::hide"].Flags)
 	}
 }
+
+func TestTemplateFlagAndInstantiationOccurrence(t *testing.T) {
+	rt := testRuntime(t)
+	src := `struct Other {};
+template<class T>
+struct Box {
+  T item;
+};
+Box<int> gbox;
+Box<Other> other;
+`
+	facts := extractSrc(t, rt, model.LangCPP, src)
+	var box model.Symbol
+	for _, s := range facts.Symbols {
+		if s.Kind == model.SymbolStruct && s.Name == "Box" {
+			box = s
+		}
+	}
+	if box.ID == 0 {
+		t.Fatal("Box symbol not found")
+	}
+	if !box.Flags.Has(model.FlagTemplate) {
+		t.Fatalf("Box flags = %v, want template flag", box.Flags)
+	}
+	foundBoxInt := false
+	foundOther := false
+	for _, occ := range facts.Occurrences {
+		if occ.Kind != model.OccurrenceType {
+			continue
+		}
+		switch occ.Name {
+		case "Box<int>":
+			foundBoxInt = true
+		case "Other":
+			foundOther = true
+		}
+	}
+	if !foundBoxInt {
+		t.Fatal("template instantiation occurrence Box<int> not found")
+	}
+	if !foundOther {
+		t.Fatal("nested template argument occurrence Other not found")
+	}
+}

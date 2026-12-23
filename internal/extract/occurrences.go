@@ -61,6 +61,9 @@ func (st *extractState) walkOccurrenceTree(n parse.Node, depth int, guard model.
 			}
 		}
 		return
+	case "template_type":
+		st.recordTemplateType(n, guard)
+		return
 	case "call_expression":
 		st.recordCall(n, guard)
 		return
@@ -125,6 +128,22 @@ func (st *extractState) recordFieldAccess(n parse.Node, guard model.GuardID) {
 	}
 	if name := n.ChildByField("field"); name.Valid() && name.Kind() == "field_identifier" {
 		st.addOccurrence(name, model.OccurrenceMember, model.NameSpaceMember, guard, false)
+	}
+}
+
+// recordTemplateType records the full template spelling ("Foo<int>") as one
+// type occurrence and descends into the template arguments so nested type
+// names still get their own occurrences. Template-lite uses the full spelling
+// (splitTemplateName) to find the declaration and display the arguments; no
+// per-instance symbol is created.
+func (st *extractState) recordTemplateType(n parse.Node, guard model.GuardID) {
+	sp := st.spanOf(n)
+	name := collapseWS(st.textOf(n))
+	if sp.Valid() && name != "" {
+		st.addSpanOccurrence(sp, name, model.OccurrenceType, model.NameSpaceTag, guard, false, 0)
+	}
+	if args := n.ChildByField("arguments"); args.Valid() {
+		st.walkOccurrenceTree(args, 0, guard)
 	}
 }
 

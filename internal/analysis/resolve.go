@@ -533,6 +533,9 @@ func (r *typeResolver) inferTypeExpr(e Expr) typeResult {
 	if name == "" {
 		return unknownResult(model.UnknownUnsupported, "empty type name")
 	}
+	if _, _, ok := splitTemplateName(name); ok {
+		return unknownResult(model.UnknownTemplate, "template type")
+	}
 	if e.Type.Kind == model.TNamed && e.Type.Target != 0 {
 		return knownResult(e.Type, model.ConfidenceStrong)
 	}
@@ -1542,6 +1545,60 @@ func (r *typeResolver) resolveTypeSymbols(name string, hint model.NameSpace, off
 		}
 	}
 	return nil
+}
+
+// typeSymbolsAllowTemplates resolves a type name without the template
+// exclusion, including only symbols that look like types. It is used by
+// template-lite so a main template declaration can be found by its base name.
+func (env *queryEnv) typeSymbolsAllowTemplates(name string, hint model.NameSpace, offset uint32) []model.Symbol {
+	if name == "" {
+		return nil
+	}
+	nsOrder := []model.NameSpace{model.NameSpaceOrdinary}
+	if hint == model.NameSpaceTag {
+		nsOrder = []model.NameSpace{model.NameSpaceTag, model.NameSpaceOrdinary}
+	} else if env.view.facts.Lang == model.LangCPP {
+		nsOrder = []model.NameSpace{model.NameSpaceOrdinary, model.NameSpaceTag}
+	}
+	for _, ns := range nsOrder {
+		hits, _, ok := env.lexicalLookup(name, ns, offset)
+		if !ok {
+			continue
+		}
+		types := filterTypeSymbols(hits)
+		if len(types) > 0 {
+			return dedupeSymbols(types)
+		}
+		return nil
+	}
+	for _, ns := range nsOrder {
+		types := filterTypeSymbols(env.globalCandidatesAllowTemplates(name, ns))
+		if len(types) > 0 {
+			return dedupeSymbols(types)
+		}
+	}
+	return nil
+}
+
+// resolveTemplateTypeSymbols resolves a type spelling with template
+// arguments. An explicit specialization whose symbol name carries the full
+// arguments wins over the main template found by the base name.
+func (env *queryEnv) resolveTemplateTypeSymbols(name string, hint model.NameSpace, offset uint32) []model.Symbol {
+	base, _, ok := splitTemplateName(name)
+	if !ok {
+		return nil
+	}
+	if exact := env.typeSymbolsAllowTemplates(name, hint, offset); len(exact) > 0 {
+		return exact
+	}
+	cands := env.typeSymbolsAllowTemplates(base, hint, offset)
+	out := make([]model.Symbol, 0, len(cands))
+	for _, s := range cands {
+		if s.Flags.Has(model.FlagTemplate) || env.e.isTemplateSymbol(s) {
+			out = append(out, s)
+		}
+	}
+	return dedupeSymbols(out)
 }
 
 func filterTypeSymbols(syms []model.Symbol) []model.Symbol {

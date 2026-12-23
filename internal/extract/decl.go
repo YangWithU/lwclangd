@@ -1110,6 +1110,9 @@ func (st *extractState) handleTypeSpecifierOpt(c *cursor, n parse.Node, anonName
 			st.recordQualKind(qualified, model.ScopeEnum)
 			st.scopesByQ[qualified] = enumScope
 			flags := model.FlagDefinition
+			if templatePrefix != "" {
+				flags |= model.FlagTemplate
+			}
 			if st.nodeCleanPrefix(n, nameSpan) {
 				flags |= model.FlagClean
 			}
@@ -1192,6 +1195,9 @@ func (st *extractState) handleTypeSpecifierOpt(c *cursor, n parse.Node, anonName
 	st.recordQualKind(qualified, scopeKind)
 	st.scopesByQ[qualified] = scopeID
 	flags := model.FlagDefinition
+	if templatePrefix != "" {
+		flags |= model.FlagTemplate
+	}
 	if st.nodeCleanPrefix(n, nameSpan) {
 		flags |= model.FlagClean
 	}
@@ -1347,6 +1353,9 @@ func (st *extractState) emitForwardType(c cursor, typeNode parse.Node, templateP
 	}
 	qualified := st.qualify(c, name)
 	flags := model.FlagDeclaration
+	if templatePrefix != "" {
+		flags |= model.FlagTemplate
+	}
 	if st.nodeCleanPrefix(typeNode, st.spanOf(nameNode)) {
 		flags |= model.FlagClean
 	}
@@ -1440,6 +1449,9 @@ func (st *extractState) emitVariable(c cursor, node, typeNode parse.Node, res *d
 	}
 	mods := st.modsFor(st.spanOf(node).Start, res.nameSpan.Start, startOf(typeNode, st.spanOf(node).Start))
 	flags := st.flagsFromModsAndText(mods, st.prefixText(node, typeNode))
+	if templatePrefix != "" {
+		flags |= model.FlagTemplate
+	}
 	if !hasExternFlag(flags) || res.hasInit {
 		flags |= model.FlagDefinition
 	} else {
@@ -1496,6 +1508,9 @@ func (st *extractState) emitField(c cursor, node, typeNode parse.Node, res *decl
 	}
 	mods := st.modsFor(st.spanOf(node).Start, res.nameSpan.Start, startOf(typeNode, st.spanOf(node).Start))
 	flags := st.flagsFromModsAndText(mods, st.prefixText(node, typeNode))
+	if templatePrefix != "" {
+		flags |= model.FlagTemplate
+	}
 	flags |= model.FlagDefinition
 	if st.nodeCleanPrefix(node, res.nameSpan) {
 		flags |= model.FlagClean
@@ -1554,6 +1569,9 @@ func (st *extractState) emitFunction(c cursor, node, typeNode, declNode parse.No
 	}
 	mods := st.modsFor(span.Start, res.nameSpan.Start, startOf(typeNode, span.Start))
 	flags := st.flagsFromModsAndText(mods, st.prefixText(node, typeNode))
+	if templatePrefix != "" {
+		flags |= model.FlagTemplate
+	}
 	flags |= st.functionVirtualFlags(node)
 	if definition {
 		flags |= model.FlagDefinition
@@ -1815,6 +1833,9 @@ func (st *extractState) handleTypeDefinition(c cursor, node parse.Node, template
 		}
 		st.typedefs[res.name] = true
 		flags := model.FlagDefinition
+		if templatePrefix != "" {
+			flags |= model.FlagTemplate
+		}
 		if st.nodeCleanPrefix(node, res.nameSpan) {
 			flags |= model.FlagClean
 		}
@@ -1868,6 +1889,9 @@ func (st *extractState) handleAlias(c cursor, node parse.Node, templatePrefix st
 	}
 	st.typedefs[name] = true
 	flags := model.FlagDefinition
+	if templatePrefix != "" {
+		flags |= model.FlagTemplate
+	}
 	if st.nodeCleanPrefix(node, st.spanOf(nameNode)) {
 		flags |= model.FlagClean
 	}

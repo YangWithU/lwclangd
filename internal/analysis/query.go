@@ -25,6 +25,12 @@ type targetSet struct {
 	recvConf   model.Confidence
 	fromDecl   bool
 	call       *callInfo
+
+	// templateUse records a type use such as "Foo<int>" that template-lite
+	// resolved to a declaration. templateArgs is the display-only argument
+	// list from splitTemplateName.
+	templateUse  bool
+	templateArgs []string
 }
 
 func (e *Engine) definitionQuery(ctx context.Context, q Query) Answer {
@@ -381,6 +387,17 @@ func (e *Engine) targetFromExprOcc(env *queryEnv, expr Expr, hasExpr bool, occ O
 		if hint == model.NameSpaceNone {
 			hint = model.NameSpaceOrdinary
 		}
+		if _, args, ok := splitTemplateName(occ.Name); ok {
+			ts.templateArgs = args
+			ts.symbols = env.resolveTemplateTypeSymbols(occ.Name, hint, offset)
+			if len(ts.symbols) > 0 {
+				ts.templateUse = true
+				ts.kind = ts.symbols[0].Kind
+				return ts
+			}
+			ts.expr = &Expr{Kind: ExprType, Name: occ.Name, Type: model.UnknownType(model.UnknownTemplate), Span: occ.Span}
+			return ts
+		}
 		ts.symbols = env.resolveTypeSymbols(occ.Name, hint, offset)
 		if len(ts.symbols) > 0 {
 			ts.kind = ts.symbols[0].Kind
@@ -396,6 +413,15 @@ func (e *Engine) targetFromExprOcc(env *queryEnv, expr Expr, hasExpr bool, occ O
 		name := expr.Name
 		if name == "" && expr.Type.Kind == model.TNamed {
 			name = expr.Type.Name
+		}
+		if _, args, ok := splitTemplateName(name); ok {
+			ts.templateArgs = args
+			ts.symbols = env.resolveTemplateTypeSymbols(name, hint, offset)
+			if len(ts.symbols) > 0 {
+				ts.templateUse = true
+				ts.kind = ts.symbols[0].Kind
+				return ts
+			}
 		}
 		ts.symbols = env.resolveTypeSymbols(name, hint, offset)
 		if len(ts.symbols) > 0 {
@@ -672,6 +698,9 @@ func (e *Engine) hoverSymbol(env *queryEnv, ts targetSet, q Query) (*Hover, erro
 	}
 	if primary.path != "" {
 		b.WriteString("- declared in: " + primary.path + "\n")
+	}
+	if ts.templateUse {
+		b.WriteString("- template: 声明于 " + primary.path + "，实参 [" + strings.Join(ts.templateArgs, ", ") + "]\n")
 	}
 	for _, c := range prepared {
 		if c.sym.ID == primary.sym.ID {

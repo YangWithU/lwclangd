@@ -662,6 +662,9 @@ func (e *Engine) isStaticSymbol(s model.Symbol) bool {
 }
 
 func (e *Engine) isTemplateSymbol(s model.Symbol) bool {
+	if s.Flags.Has(model.FlagTemplate) {
+		return true
+	}
 	if s.Type.UnknownWhy == model.UnknownTemplate {
 		return true
 	}
@@ -1128,6 +1131,17 @@ func dedupeSymbols(in []model.Symbol) []model.Symbol {
 // ns across the workspace index, plus overlay/context facts, after template and
 // static visibility filtering.
 func (env *queryEnv) globalCandidates(name string, ns model.NameSpace) []model.Symbol {
+	return env.globalCandidatesFiltered(name, ns, false)
+}
+
+// globalCandidatesAllowTemplates is globalCandidates without the template
+// exclusion. Template-lite resolution needs the main template symbol to be
+// visible; ordinary name lookup keeps treating templates as unknown.
+func (env *queryEnv) globalCandidatesAllowTemplates(name string, ns model.NameSpace) []model.Symbol {
+	return env.globalCandidatesFiltered(name, ns, true)
+}
+
+func (env *queryEnv) globalCandidatesFiltered(name string, ns model.NameSpace, allowTemplates bool) []model.Symbol {
 	seen := make(map[model.SymbolID]bool)
 	var out []model.Symbol
 	add := func(s model.Symbol) {
@@ -1140,7 +1154,7 @@ func (env *queryEnv) globalCandidates(name string, ns model.NameSpace) []model.S
 				return
 			}
 		}
-		if isLocalSymbol(s) || env.e.isTemplateSymbol(s) {
+		if isLocalSymbol(s) || (!allowTemplates && env.e.isTemplateSymbol(s)) {
 			return
 		}
 		if !env.staticVisible(s) {
