@@ -51,12 +51,104 @@ type CallHierarchyCall struct {
 	FromRanges []model.Span
 }
 
+// CallHierarchyMaxDepth is the tree helper's maximum expansion depth (design
+// B.2). The LSP path never expands a whole tree; this bound is for the
+// optional tree helper used by tests and CLI tools.
+const CallHierarchyMaxDepth = 64
+
+// CallHierarchyTree is a materialized outgoing-call tree produced by the
+// optional tree helper. It prunes already-visited symbols on the current path
+// and stops expanding at the depth limit; the root's Item.Detail is annotated
+// "truncated at depth N" when any branch was cut, carrying the D38 truncated
+// caveat into the existing free-form detail.
+type CallHierarchyTree struct {
+	Item      CallHierarchyItem
+	Children  []*CallHierarchyTree
+	Truncated bool
+}
+
+// CallHierarchyTree expands the function at q outward to maxDepth (default
+// CallHierarchyMaxDepth when maxDepth <= 0). It is not exposed through LSP.
+func (e *Engine) CallHierarchyTree(ctx context.Context, q Query, maxDepth int) (*CallHierarchyTree, error) {
+	if maxDepth <= 0 {
+		maxDepth = CallHierarchyMaxDepth
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	env, ok := e.newEnv(q.File)
+	if !ok {
+		return nil, errors.New("analysis: call hierarchy: file not found in facts")
+	}
+	targets := e.callTargetFunctions(env, q)
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	root := &CallHierarchyTree{Item: e.callItemForSymbol(env, targets[0])}
+	visited := map[model.SymbolID]bool{targets[0].ID: true}
+	truncated, err := e.expandCallTree(ctx, targets[0], root, 0, maxDepth, visited)
+	if err != nil {
+		return nil, err
+	}
+	if truncated {
+		root.Truncated = true
+		root.Item.Detail = appendDetail(root.Item.Detail, fmt.Sprintf("truncated at depth %d", maxDepth))
+	}
+	return root, nil
+}
+
+// expandCallTree recurses one level per call. It returns whether this subtree
+// hit the depth bound with outgoing edges still unexpanded.
+func (e *Engine) expandCallTree(ctx context.Context, symbol model.Symbol, node *CallHierarchyTree, depth, maxDepth int, visited map[model.SymbolID]bool) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	edges, err := e.outgoingEdges(ctx, symbol)
+	if err != nil {
+		return false, err
+	}
+	if len(edges) == 0 {
+		return false, nil
+	}
+	if depth >= maxDepth {
+		return true, nil
+	}
+	truncated := false
+	for _, edge := range edges {
+		child := &CallHierarchyTree{Item: edge.item}
+		node.Children = append(node.Children, child)
+		if !edge.hasSym {
+			continue
+		}
+		if visited[edge.symbol.ID] {
+			continue
+		}
+		visited[edge.symbol.ID] = true
+		sub, err := e.expandCallTree(ctx, edge.symbol, child, depth+1, maxDepth, visited)
+		delete(visited, edge.symbol.ID)
+		if err != nil {
+			return false, err
+		}
+		if sub {
+			truncated = true
+		}
+	}
+	return truncated, nil
+}
+
+// appendDetail joins one detail annotation.
+func appendDetail(detail, part string) string {
+	if detail == "" {
+		return part
+	}
+	return detail + " · " + part
+}
+
 // callAnnotations is the edge-level honesty metadata rendered into Detail.
 type callAnnotations struct {
 	recursive  bool
 	mutualWith string
 	ambiguous  int
-	indirect   string
 	viaMacro   string
 	guard      string
 }
@@ -73,9 +165,6 @@ func (a callAnnotations) String() string {
 	}
 	if a.ambiguous > 1 {
 		parts = append(parts, fmt.Sprintf("ambiguous (%d candidates)", a.ambiguous))
-	}
-	if a.indirect != "" {
-		parts = append(parts, a.indirect)
 	}
 	if a.viaMacro != "" {
 		parts = append(parts, "via macro "+a.viaMacro)
@@ -107,9 +196,6 @@ func (a *callAnnotations) merge(b callAnnotations) {
 	}
 	if b.ambiguous > a.ambiguous {
 		a.ambiguous = b.ambiguous
-	}
-	if a.indirect == "" {
-		a.indirect = b.indirect
 	}
 	if a.viaMacro == "" {
 		a.viaMacro = b.viaMacro
@@ -252,6 +338,15 @@ func (e *Engine) IncomingCalls(ctx context.Context, q Query) ([]CallHierarchyCal
 		sitesByFile[file] = sites
 		return sites
 	}
+	macrosByFile := make(map[model.FileID][]macroInvocation)
+	macrosFor := func(file model.FileID, fenv *queryEnv, sites []callSite) []macroInvocation {
+		if macros, ok := macrosByFile[file]; ok {
+			return macros
+		}
+		macros := e.macroInvocations(fenv, sites)
+		macrosByFile[file] = macros
+		return macros
+	}
 	envs := newFileEnvCache()
 	seen := make(map[incomingDedup]bool)
 	var edges []hierarchyEdge
@@ -322,7 +417,7 @@ func (e *Engine) IncomingCalls(ctx context.Context, q Query) ([]CallHierarchyCal
 				if !ok {
 					continue
 				}
-				addEdge(callee, fenv, occ.File, site, e.macroInvocations(fenv, sites))
+				addEdge(callee, fenv, occ.File, site, macrosFor(occ.File, fenv, sites))
 			}
 			if !page.Next.Valid {
 				break
@@ -335,7 +430,7 @@ func (e *Engine) IncomingCalls(ctx context.Context, q Query) ([]CallHierarchyCal
 				continue
 			}
 			sites := sitesFor(id)
-			macros := e.macroInvocations(fenv, sites)
+			macros := macrosFor(id, fenv, sites)
 			for _, site := range sites {
 				if site.name != callee.Name {
 					continue
@@ -495,10 +590,10 @@ func (e *Engine) outgoingEdges(ctx context.Context, caller model.Symbol) ([]hier
 }
 
 // callSitesInFile reconstructs the call sites of one file from its persisted
-// occurrence facts. A call site is an OccurrenceCall plus the narrowest callee
-// occurrence inside it: for a direct call the callee is the leading identifier
-// occurrence; for a member call it is the member name. Occurrences inside a
-// nested call expression belong to that inner call, not the outer one.
+// occurrence facts. A call site is an OccurrenceCall plus the callee name
+// occurrence: the left-most name occurrence of the call expression, skipping
+// occurrences inside nested call expressions (they belong to the inner call).
+// Member accesses inside arguments are therefore not mistaken for the callee.
 func (e *Engine) callSitesInFile(file model.FileID) []callSite {
 	facts, ok := e.factsFor(file)
 	if !ok {
@@ -523,7 +618,7 @@ func (e *Engine) callSitesInFile(file model.FileID) []callSite {
 		if call.Kind != model.OccurrenceCall || !call.Span.Valid() {
 			continue
 		}
-		memberIdx, identIdx := -1, -1
+		chosen := -1
 		for j := range occs {
 			occ := occs[j]
 			if occ.Kind != model.OccurrenceIdent && occ.Kind != model.OccurrenceMember {
@@ -535,21 +630,13 @@ func (e *Engine) callSitesInFile(file model.FileID) []callSite {
 			if inNestedCall(call.Span, occ.Span, callSpans) {
 				continue
 			}
-			if occ.Kind == model.OccurrenceMember {
-				if memberIdx < 0 || occ.Span.Start > occs[memberIdx].Span.Start ||
-					(occ.Span.Start == occs[memberIdx].Span.Start && occ.Span.End > occs[memberIdx].Span.End) {
-					memberIdx = j
-				}
-				continue
+			// The callee's name token is the first name occurrence of the
+			// call expression. Choosing the left-most one keeps a member
+			// access inside an argument (f(obj.m)) from stealing the callee.
+			if chosen < 0 || occ.Span.Start < occs[chosen].Span.Start ||
+				(occ.Span.Start == occs[chosen].Span.Start && occ.Span.End < occs[chosen].Span.End) {
+				chosen = j
 			}
-			if identIdx < 0 || occ.Span.Start < occs[identIdx].Span.Start ||
-				(occ.Span.Start == occs[identIdx].Span.Start && occ.Span.End > occs[identIdx].Span.End) {
-				identIdx = j
-			}
-		}
-		chosen := memberIdx
-		if chosen < 0 {
-			chosen = identIdx
 		}
 		if chosen < 0 {
 			continue
@@ -614,10 +701,33 @@ type callResolution struct {
 }
 
 // resolveCallSite resolves the callee through the shared use-site target
-// resolution (targetAt, the same path hover/definition take). Function
-// candidates are arity-filtered and deduplicated by entity; macros are
-// reported separately because v1 does not expand them.
+// resolution (targetAt, the same path hover/definition take). Results are
+// cached in the bounded, generation-keyed edge LRU. Overlay files bypass the
+// cache because their content can change without an index generation bump.
 func (e *Engine) resolveCallSite(env *queryEnv, site callSite) callResolution {
+	if _, overlay := e.facts.Overlay(site.file); overlay || e.callEdges == nil {
+		return e.resolveCallSiteUncached(env, site)
+	}
+	key := callEdgeKey{
+		file:       site.file,
+		start:      site.calleeSpan.Start,
+		end:        site.calleeSpan.End,
+		name:       site.name,
+		ns:         site.ns,
+		kind:       site.kind,
+		args:       site.args,
+		generation: e.facts.Generation(),
+	}
+	if res, ok := e.callEdges.get(key); ok {
+		return res
+	}
+	res := e.resolveCallSiteUncached(env, site)
+	e.callEdges.put(key, res)
+	return res
+}
+
+// resolveCallSiteUncached is the cache-free resolution body.
+func (e *Engine) resolveCallSiteUncached(env *queryEnv, site callSite) callResolution {
 	ts := e.targetAt(env, Query{File: site.file, Offset: site.calleeSpan.Start})
 	if len(ts.macroCands) > 0 || len(ts.macros) > 0 {
 		return callResolution{macro: true}
@@ -803,7 +913,7 @@ func (e *Engine) callSiteGuardLabel(env *queryEnv, site callSite) string {
 }
 
 // outgoingAnnotations derives the honest edge labels for caller -> callee.
-func (e *Engine) outgoingAnnotations(_ context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
+func (e *Engine) outgoingAnnotations(ctx context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
 	a := callAnnotations{}
 	if env.sameEntity(caller, callee) {
 		a.recursive = true
@@ -812,12 +922,15 @@ func (e *Engine) outgoingAnnotations(_ context.Context, env *queryEnv, caller, c
 		a.ambiguous = res.ambiguous
 	}
 	a.guard = e.callSiteGuardLabel(env, site)
+	if !a.recursive && e.functionCallsFunction(ctx, callee, caller) {
+		a.mutualWith = caller.Name
+	}
 	return a
 }
 
 // incomingAnnotations derives the honest edge labels for caller -> callee when
 // the item being described is the caller.
-func (e *Engine) incomingAnnotations(_ context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
+func (e *Engine) incomingAnnotations(ctx context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
 	a := callAnnotations{}
 	if env.sameEntity(caller, callee) {
 		a.recursive = true
@@ -826,7 +939,60 @@ func (e *Engine) incomingAnnotations(_ context.Context, env *queryEnv, caller, c
 		a.ambiguous = res.ambiguous
 	}
 	a.guard = e.callSiteGuardLabel(env, site)
+	if !a.recursive && e.functionCallsFunction(ctx, callee, caller) {
+		a.mutualWith = callee.Name
+	}
 	return a
+}
+
+// functionCallsFunction reports whether from's body calls to. It is used for
+// the v1 two-function mutual-recursion annotation (design B.2) and memoized in
+// the generation-keyed pair cache. Only one call layer is scanned; no graph is
+// retained.
+func (e *Engine) functionCallsFunction(ctx context.Context, from, to model.Symbol) bool {
+	if from.ID == 0 || to.ID == 0 {
+		return false
+	}
+	generation := e.facts.Generation()
+	key := callPairKey{from: from.ID, to: to.ID, generation: generation}
+	if e.callPairs != nil {
+		if v, ok := e.callPairs.get(key); ok {
+			return v
+		}
+	}
+	found := false
+	fenv, ok := e.newEnv(from.File)
+	if ok {
+		for _, site := range e.callSitesInFile(from.File) {
+			if ctx.Err() != nil {
+				return false
+			}
+			fn, ok := fenv.view.enclosingFunction(site.callSpan.Start)
+			if !ok || !fenv.sameEntity(fn, from) {
+				continue
+			}
+			if e.callSiteGuardInactive(fenv, site) {
+				continue
+			}
+			res := e.resolveCallSite(fenv, site)
+			if res.macro || res.indirect {
+				continue
+			}
+			for _, cand := range res.symbols {
+				if fenv.sameEntity(cand, to) {
+					found = true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+	}
+	if e.callPairs != nil {
+		e.callPairs.put(key, found)
+	}
+	return found
 }
 
 // mergeHierarchyEdges groups repeated call sites of the same item and applies

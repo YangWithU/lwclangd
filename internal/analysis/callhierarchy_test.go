@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -314,5 +315,257 @@ func TestCallHierarchyIndirectFunctionPointer(t *testing.T) {
 	}
 	if len(drill) != 0 {
 		t.Fatalf("outgoing on indirect callee = %+v, want none", drill)
+	}
+}
+
+// TestCallHierarchyMutualRecursion: two functions calling each other mark the
+// edge "mutually recursive with <other>" on both the outgoing and incoming
+// views. Detection is limited to one back-edge scan and memoized.
+func TestCallHierarchyMutualRecursion(t *testing.T) {
+	const file = model.FileID(1)
+	a := callHierarchyFunc(1, file, "a", 100, 200)
+	b := callHierarchyFunc(2, file, "b", 300, 400)
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", a, b))
+	addCallSite(f, file, 120, 130, 120, 121, "b", 0, model.NoGuard)
+	addCallSite(f, file, 320, 330, 320, 321, "a", 0, model.NoGuard)
+
+	e := newEngine(f)
+	out, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatalf("OutgoingCalls: %v", err)
+	}
+	requireCallDetailContains(t, out, "mutually recursive with a")
+	in, err := e.IncomingCalls(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatalf("IncomingCalls: %v", err)
+	}
+	requireCallDetailContains(t, in, "mutually recursive with a")
+}
+
+// TestCallHierarchyEdgeCacheHitAndGenerationInvalidation: the second outgoing
+// query reuses the cached resolution, and a generation bump makes the same
+// key miss again.
+func TestCallHierarchyEdgeCacheHitAndGenerationInvalidation(t *testing.T) {
+	const file = model.FileID(1)
+	mainFn := callHierarchyFunc(1, file, "main", 100, 200)
+	helper := callHierarchyFunc(2, file, "helper", 10, 40)
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", mainFn, helper))
+	addCallSite(f, file, 120, 130, 120, 126, "helper", 0, model.NoGuard)
+
+	e := newEngine(f)
+	if _, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100}); err != nil {
+		t.Fatalf("first OutgoingCalls: %v", err)
+	}
+	if e.callEdges.misses == 0 {
+		t.Fatal("first query did not populate the edge cache")
+	}
+	hits := e.callEdges.hits
+	if _, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100}); err != nil {
+		t.Fatalf("second OutgoingCalls: %v", err)
+	}
+	if e.callEdges.hits <= hits {
+		t.Fatal("second query did not hit the edge cache")
+	}
+	misses := e.callEdges.misses
+	f.generation = 1
+	if _, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100}); err != nil {
+		t.Fatalf("third OutgoingCalls: %v", err)
+	}
+	if e.callEdges.misses <= misses {
+		t.Fatal("generation change did not invalidate the edge cache")
+	}
+	if n := e.callEdges.len(); n > defaultCallEdgeCacheSize {
+		t.Fatalf("edge cache holds %d entries, cap %d", n, defaultCallEdgeCacheSize)
+	}
+}
+
+// TestCallHierarchyCacheSharedAcrossEngines: the app adapter builds one
+// Engine per request; a cache handed to both engines must serve the second
+// request from the first request's resolution.
+func TestCallHierarchyCacheSharedAcrossEngines(t *testing.T) {
+	const file = model.FileID(1)
+	mainFn := callHierarchyFunc(1, file, "main", 100, 200)
+	helper := callHierarchyFunc(2, file, "helper", 10, 40)
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", mainFn, helper))
+	addCallSite(f, file, 120, 130, 120, 126, "helper", 0, model.NoGuard)
+
+	shared := NewCallHierarchyCache()
+	e1 := newEngine(f)
+	e1.SetCallHierarchyCache(shared)
+	e2 := newEngine(f)
+	e2.SetCallHierarchyCache(shared)
+	if _, err := e1.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100}); err != nil {
+		t.Fatalf("first OutgoingCalls: %v", err)
+	}
+	hits := shared.edges.hits
+	if _, err := e2.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100}); err != nil {
+		t.Fatalf("second OutgoingCalls: %v", err)
+	}
+	if shared.edges.hits <= hits {
+		t.Fatal("second engine did not reuse the shared edge cache")
+	}
+}
+
+// TestCallHierarchyOverlayNotCached: a call site in an open overlay file is
+// resolved every time; no edge cache entry is created for it.
+func TestCallHierarchyOverlayNotCached(t *testing.T) {
+	const (
+		defFile  = model.FileID(1)
+		overFile = model.FileID(2)
+	)
+	helper := callHierarchyFunc(1, defFile, "helper", 10, 40)
+	mainFn := callHierarchyFunc(2, overFile, "main", 100, 200)
+	callSpan := model.Span{Start: 120, End: 130}
+	calleeSpan := model.Span{Start: 120, End: 126}
+	overlay := fileFacts(overFile, "/w/a.c", mainFn)
+	overlay.Occurrences = append(overlay.Occurrences,
+		model.SymbolOccurrence{File: overFile, Span: callSpan, Kind: model.OccurrenceCall, NS: model.NameSpaceOrdinary, Guard: model.NoGuard},
+		model.SymbolOccurrence{File: overFile, Span: calleeSpan, Name: "helper", Kind: model.OccurrenceIdent, NS: model.NameSpaceOrdinary, Guard: model.NoGuard},
+	)
+
+	f := newTestFacts()
+	f.addFile(fileFacts(defFile, "/w/helper.c", helper))
+	f.overlays[overFile] = overlay
+	f.addOcc(overFile, Occurrence{Span: calleeSpan, Name: "helper", Kind: OccurrenceIdent, NS: model.NameSpaceOrdinary})
+	f.addOcc(overFile, Occurrence{Span: callSpan, Kind: OccurrenceCall, NS: model.NameSpaceOrdinary})
+	f.addExpr(overFile, calleeSpan.Start, Expr{Kind: ExprIdent, Name: "helper"})
+
+	e := newEngine(f)
+	for i := 0; i < 2; i++ {
+		if _, err := e.OutgoingCalls(ctxBG(), Query{File: overFile, Offset: 100}); err != nil {
+			t.Fatalf("OutgoingCalls %d: %v", i, err)
+		}
+	}
+	if e.callEdges.hits != 0 || e.callEdges.misses != 0 || e.callEdges.len() != 0 {
+		t.Fatalf("overlay call sites touched the cache: hits=%d misses=%d entries=%d",
+			e.callEdges.hits, e.callEdges.misses, e.callEdges.len())
+	}
+}
+
+// TestCallHierarchyTreeDepthLimit: a 100-deep call chain is expanded only to
+// depth 64 and the root detail carries the truncated caveat.
+func TestCallHierarchyTreeDepthLimit(t *testing.T) {
+	const file = model.FileID(1)
+	syms := make([]model.Symbol, 0, 100)
+	for i := 0; i < 100; i++ {
+		start := uint32(100 + i*100)
+		syms = append(syms, callHierarchyFunc(model.SymbolID(i+1), file, fmt.Sprintf("f%d", i), start, start+80))
+	}
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", syms...))
+	for i := 0; i < 99; i++ {
+		start := uint32(100 + i*100 + 20)
+		name := fmt.Sprintf("f%d", i+1)
+		addCallSite(f, file, start, start+uint32(len(name))+2, start, start+uint32(len(name)), name, 0, model.NoGuard)
+	}
+
+	e := newEngine(f)
+	tree, err := e.CallHierarchyTree(ctxBG(), Query{File: file, Offset: 100}, 64)
+	if err != nil {
+		t.Fatalf("CallHierarchyTree: %v", err)
+	}
+	if tree == nil || tree.Item.Name != "f0" {
+		t.Fatalf("tree root = %+v", tree)
+	}
+	if !tree.Truncated {
+		t.Fatal("tree not marked truncated")
+	}
+	if !strings.Contains(tree.Item.Detail, "truncated at depth 64") {
+		t.Fatalf("root detail = %q, want truncated caveat", tree.Item.Detail)
+	}
+	maxDepth := 0
+	var walk func(*CallHierarchyTree, int)
+	walk = func(node *CallHierarchyTree, depth int) {
+		if depth > maxDepth {
+			maxDepth = depth
+		}
+		for _, child := range node.Children {
+			walk(child, depth+1)
+		}
+	}
+	walk(tree, 0)
+	if maxDepth != 64 {
+		t.Fatalf("tree depth = %d, want 64", maxDepth)
+	}
+}
+
+// TestCallHierarchyTreeVisitedPruning: a self-recursive function terminates
+// the tree at the repeated symbol instead of expanding forever.
+func TestCallHierarchyTreeVisitedPruning(t *testing.T) {
+	const file = model.FileID(1)
+	fn := callHierarchyFunc(1, file, "spin", 100, 200)
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", fn))
+	addCallSite(f, file, 120, 130, 120, 124, "spin", 0, model.NoGuard)
+
+	e := newEngine(f)
+	tree, err := e.CallHierarchyTree(ctxBG(), Query{File: file, Offset: 100}, 64)
+	if err != nil {
+		t.Fatalf("CallHierarchyTree: %v", err)
+	}
+	if len(tree.Children) != 1 {
+		t.Fatalf("children = %+v, want the repeated symbol as a leaf", tree.Children)
+	}
+	if len(tree.Children[0].Children) != 0 {
+		t.Fatalf("visited symbol was expanded again: %+v", tree.Children[0])
+	}
+	if tree.Truncated {
+		t.Fatal("cycle pruning must not be reported as depth truncation")
+	}
+}
+
+// TestCallHierarchyOutgoingCrossFile: a call from one file to a function
+// defined in another yields the callee's own file item while the call-site
+// range stays in the caller's file.
+func TestCallHierarchyOutgoingCrossFile(t *testing.T) {
+	const (
+		defFile  = model.FileID(1)
+		callFile = model.FileID(2)
+	)
+	helper := callHierarchyFunc(1, defFile, "helper", 10, 40)
+	caller := callHierarchyFunc(2, callFile, "caller", 100, 200)
+	f := newTestFacts()
+	f.addFile(fileFacts(defFile, "/w/helper.c", helper))
+	f.addFile(fileFacts(callFile, "/w/caller.c", caller))
+	addCallSite(f, callFile, 120, 130, 120, 126, "helper", 0, model.NoGuard)
+
+	e := newEngine(f)
+	calls, err := e.OutgoingCalls(ctxBG(), Query{File: callFile, Offset: 100})
+	if err != nil {
+		t.Fatalf("OutgoingCalls: %v", err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("outgoing = %+v, want 1", calls)
+	}
+	if calls[0].Item.File != defFile || calls[0].Item.Name != "helper" {
+		t.Fatalf("callee item = %+v, want helper in def file", calls[0].Item)
+	}
+	if calls[0].FromFile != callFile {
+		t.Fatalf("from file = %d, want caller file %d", calls[0].FromFile, callFile)
+	}
+}
+
+// TestCallHierarchyArgumentMemberIsNotCallee: a member access inside the
+// argument list (f(obj.m)) must not be chosen as the callee name.
+func TestCallHierarchyArgumentMemberIsNotCallee(t *testing.T) {
+	const file = model.FileID(1)
+	target := callHierarchyFunc(1, file, "f", 10, 40)
+	mainFn := callHierarchyFunc(2, file, "main", 100, 200)
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", target, mainFn))
+	addCallSite(f, file, 120, 140, 120, 121, "f", 1, model.NoGuard)
+	// f(obj.m): the argument's member name sits inside the call span.
+	ff := f.files[file]
+	ff.Occurrences = append(ff.Occurrences, model.SymbolOccurrence{
+		File: file, Span: model.Span{Start: 127, End: 128}, Name: "m",
+		Kind: model.OccurrenceMember, NS: model.NameSpaceMember, Guard: model.NoGuard,
+	})
+	f.files[file] = ff
+	f.addOcc(file, Occurrence{Span: model.Span{Start: 127, End: 128}, Name: "m", Kind: OccurrenceMember, NS: model.NameSpaceMember})
+
+	e := newEngine(f)
+	calls, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatalf("OutgoingCalls: %v", err)
+	}
+	if len(calls) != 1 || calls[0].Item.Name != "f" {
+		t.Fatalf("outgoing = %+v, want callee f", calls)
 	}
 }

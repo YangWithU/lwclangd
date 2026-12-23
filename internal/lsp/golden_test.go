@@ -202,6 +202,124 @@ func TestGoldenReferencesTranscript(t *testing.T) {
 	testkit.CompareGolden(t, filepath.Join("testdata", "references_transcript.golden"), []byte(b.String()), *update)
 }
 
+// TestGoldenCallHierarchyTranscript records the wire transcript of a call
+// hierarchy session: initialize, didOpen, prepareCallHierarchy,
+// callHierarchy/incomingCalls, callHierarchy/outgoingCalls, an invalid
+// params request, a canceled in-flight request, and shutdown/exit.
+func TestGoldenCallHierarchyTranscript(t *testing.T) {
+	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
+	aID, err := h.res.EnsureFile("/w/a.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := "int foo(void) { bar(); return 0; }\n"
+
+	var frames [][]byte
+	initResp := h.request(1, protocol.MethodInitialize, map[string]any{
+		"rootUri":      nil,
+		"capabilities": map[string]any{},
+	})
+	if initResp.Error != nil {
+		t.Fatalf("initialize: %+v", initResp.Error)
+	}
+	frames = append(frames, initResp.Raw)
+	h.sendNotification(protocol.MethodInitialized, map[string]any{})
+	h.sendNotification(protocol.MethodTextDocumentDidOpen, map[string]any{
+		"textDocument": map[string]any{
+			"uri":        string(lsp.PathToURI("/w/a.c")),
+			"languageId": "c",
+			"version":    1,
+			"text":       content,
+		},
+	})
+
+	h.svc.prepareCalls = func(context.Context, lsp.CallHierarchyRequest) ([]lsp.CallHierarchyItem, error) {
+		return []lsp.CallHierarchyItem{{
+			Name:          "foo",
+			Kind:          model.SymbolFunction,
+			File:          aID,
+			Span:          model.Span{Start: 0, End: 24},
+			SelectionSpan: model.Span{Start: 4, End: 7},
+			Detail:        "a.c::foo",
+		}}, nil
+	}
+	h.svc.incomingCalls = func(context.Context, lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error) {
+		return []lsp.CallHierarchyIncomingCall{{
+			From: lsp.CallHierarchyItem{
+				Name:          "caller",
+				Kind:          model.SymbolFunction,
+				File:          aID,
+				Span:          model.Span{Start: 0, End: 24},
+				SelectionSpan: model.Span{Start: 4, End: 7},
+				Detail:        "a.c::caller · recursive",
+			},
+			FromFile:   aID,
+			FromRanges: []model.Span{{Start: 4, End: 7}},
+		}}, nil
+	}
+	h.svc.outgoingCalls = func(context.Context, lsp.CallHierarchyRequest) ([]lsp.CallHierarchyOutgoingCall, error) {
+		return []lsp.CallHierarchyOutgoingCall{{
+			To: lsp.CallHierarchyItem{
+				Name:          "bar",
+				Kind:          model.SymbolFunction,
+				File:          aID,
+				Span:          model.Span{Start: 16, End: 19},
+				SelectionSpan: model.Span{Start: 16, End: 19},
+				Detail:        "a.c::bar · via macro WRAP",
+			},
+			FromFile:   aID,
+			FromRanges: []model.Span{{Start: 16, End: 21}},
+		}}, nil
+	}
+
+	prepareResp := h.request(2, protocol.MethodTextDocumentPrepareCallHierarchy, docPos("/w/a.c", 0, 5))
+	frames = append(frames, prepareResp.Raw)
+	item := callItem(lsp.PathToURI("/w/a.c"), 0, 4)
+	incomingResp := h.request(3, protocol.MethodCallHierarchyIncomingCalls, map[string]any{"item": item})
+	frames = append(frames, incomingResp.Raw)
+	outgoingResp := h.request(4, protocol.MethodCallHierarchyOutgoingCalls, map[string]any{"item": item})
+	frames = append(frames, outgoingResp.Raw)
+	invalidResp := h.request(5, protocol.MethodCallHierarchyOutgoingCalls, map[string]any{})
+	frames = append(frames, invalidResp.Raw)
+
+	// Canceled in-flight prepare request (service blocks until cancel lands).
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	h.svc.prepareCalls = func(ctx context.Context, _ lsp.CallHierarchyRequest) ([]lsp.CallHierarchyItem, error) {
+		entered <- struct{}{}
+		<-ctx.Done()
+		close(release)
+		return nil, ctx.Err()
+	}
+	h.sendRawRequest(6, protocol.MethodTextDocumentPrepareCallHierarchy, docPos("/w/a.c", 0, 5))
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("prepareCallHierarchy did not enter service")
+	}
+	h.sendNotification(protocol.MethodCancelRequest, map[string]any{"id": 6})
+	cancelResp := h.nextFrame()
+	frames = append(frames, cancelResp.Raw)
+	<-release
+
+	shutdownResp := h.request(7, protocol.MethodShutdown, nil)
+	frames = append(frames, shutdownResp.Raw)
+	h.sendNotification(protocol.MethodExit, nil)
+	res := h.waitServe()
+	if res.code != lsp.ExitSuccess || res.err != nil {
+		t.Fatalf("serve result = %+v", res)
+	}
+
+	var b strings.Builder
+	for i, raw := range frames {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.Write(normalizeFrame(t, raw))
+	}
+	testkit.CompareGolden(t, filepath.Join("testdata", "callhierarchy_transcript.golden"), []byte(b.String()), *update)
+}
+
 func TestGoldenCapabilities(t *testing.T) {
 	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
 	resp := h.request(1, protocol.MethodInitialize, map[string]any{

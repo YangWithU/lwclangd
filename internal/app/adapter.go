@@ -18,15 +18,20 @@ import (
 // the pure analysis engine and workspace overlays.
 type queryAdapter struct {
 	ws *workspace.Workspace
+	// callCache is shared across requests (one snapshot per request) and
+	// keyed by index generation inside analysis; overlay files bypass it.
+	callCache *analysis.CallHierarchyCache
 }
 
 func newQueryAdapter(ws *workspace.Workspace) *queryAdapter {
-	return &queryAdapter{ws: ws}
+	return &queryAdapter{ws: ws, callCache: analysis.NewCallHierarchyCache()}
 }
 
 func (a *queryAdapter) engine() (*analysis.Engine, *workspace.Snapshot) {
 	snap := a.ws.Snapshot()
-	return analysis.New(snap, snap.Roots()), snap
+	eng := analysis.New(snap, snap.Roots())
+	eng.SetCallHierarchyCache(a.callCache)
+	return eng, snap
 }
 
 func answerErr(ans analysis.Answer) error {

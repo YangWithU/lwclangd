@@ -11,12 +11,23 @@ import (
 type Engine struct {
 	facts Facts
 	roots []model.Root
+	// callEdges and callPairs are the bounded, generation-keyed caches for
+	// call hierarchy (D37/D74). They live per Engine; overlay files bypass
+	// the edge cache because their content can change without a generation
+	// bump.
+	callEdges *callEdgeCache
+	callPairs *callPairCache
 }
 
 // New constructs an analysis engine. If roots is nil, roots from Facts are
 // used.
 func New(facts Facts, roots []model.Root) *Engine {
-	return &Engine{facts: facts, roots: roots}
+	return &Engine{
+		facts:     facts,
+		roots:     roots,
+		callEdges: newCallEdgeCache(defaultCallEdgeCacheSize),
+		callPairs: newCallPairCache(defaultCallPairCacheSize),
+	}
 }
 
 // Definition resolves the definition of the symbol or macro at q. Definitions
