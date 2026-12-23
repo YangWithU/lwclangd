@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v2",
+  "ExtractVersion": "lwclangd-extract-v3",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [

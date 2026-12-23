@@ -14,9 +14,10 @@ import (
 // for a given extractor/grammar/query generation and are used by the indexer
 // as part of its hash fast path.
 const (
-	// ExtractVersion v2 adds use-site occurrence facts (FileFacts.Occurrences);
-	// v1-era stored facts are superseded by reindexing.
-	ExtractVersion = "lwclangd-extract-v2"
+	// ExtractVersion v3 interns occurrence names into the names table
+	// (schema v3 occurrences.name_id) so by-name lookups can stream results;
+	// older stored facts are superseded by reindexing.
+	ExtractVersion = "lwclangd-extract-v3"
 	GrammarHash    = "gotreesitter-c-cpp-v1"
 	QueryHash      = "lwclangd-queries-v1"
 )

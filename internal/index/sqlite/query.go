@@ -31,7 +31,7 @@ const (
 	queryScopesByFile      = `SELECT id, parent_id, kind, name, qualified, span_start, span_end FROM scopes WHERE file_id = ? ORDER BY span_start, id`
 	queryMacrosByFile      = `SELECT name, body, body_start, body_end, params, variadic, class, mods, guard, span_start, span_end, value, alias FROM macros WHERE file_id = ? ORDER BY span_start, id`
 	queryGuardsByFile      = `SELECT parent, kind, cond_text, branch, span_start, span_end, region_start, region_end, state, assumed FROM guards WHERE file_id = ? ORDER BY idx`
-	queryOccurrencesByFile = `SELECT span_start, span_end, name, kind, ns, args, write, guard FROM occurrences WHERE file_id = ? ORDER BY file_order`
+	queryOccurrencesByFile = `SELECT span_start, span_end, n.text, kind, ns, args, write, guard FROM occurrences o JOIN names n ON n.id = o.name_id WHERE o.file_id = ? ORDER BY file_order`
 	queryIncludesByFile    = `SELECT ` + includeColumns + ` FROM includes i WHERE i.file_id = ? ORDER BY i.line, i.ord, i.id`
 	queryIncludesByTail    = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.tail_key = ? ORDER BY f.path, i.line, i.ord, i.id`
 	queryIncludesByRaw     = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.raw_norm = ? ORDER BY f.path, i.line, i.ord, i.id`

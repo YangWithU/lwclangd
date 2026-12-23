@@ -161,7 +161,9 @@ func deleteFileTx(ctx context.Context, tx *sql.Tx, id model.FileID) error {
 }
 
 func cleanupNames(ctx context.Context, tx *sql.Tx) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM names WHERE id NOT IN (SELECT name_id FROM symbols)`); err != nil {
+	// Names are shared by symbols and occurrences; a name is garbage only
+	// when no symbol and no occurrence references it anymore.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM names WHERE id NOT IN (SELECT name_id FROM symbols UNION SELECT name_id FROM occurrences)`); err != nil {
 		return fmt.Errorf("index/sqlite: clean names: %w", err)
 	}
 	return nil
@@ -210,13 +212,12 @@ func insertSymbols(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook 
 		}
 		nameID, ok := nameIDs[sym.Name]
 		if !ok {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO names(text, fold) VALUES(?, ?) ON CONFLICT(text) DO NOTHING`, sym.Name, strings.ToLower(sym.Name)); err != nil {
-				return fmt.Errorf("index/sqlite: intern symbol name: %w", err)
+			id, err := internName(ctx, tx, sym.Name)
+			if err != nil {
+				return err
 			}
-			if err := tx.QueryRowContext(ctx, `SELECT id FROM names WHERE text = ?`, sym.Name).Scan(&nameID); err != nil {
-				return fmt.Errorf("index/sqlite: lookup symbol name: %w", err)
-			}
-			nameIDs[sym.Name] = nameID
+			nameIDs[sym.Name] = id
+			nameID = id
 		}
 		typeBlob, err := encodeType(sym.Type)
 		if err != nil {
@@ -355,28 +356,51 @@ func insertIncludes(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook
 	return insertChunked(ctx, tx, "includes", cols, rows, hook)
 }
 
-// insertOccurrences writes the use-site occurrence facts. The symbol_id
-// column from the phase-2 refs design is not populated: resolution happens at
-// query time from per-file facts (D28), so occurrences carry only the
-// syntactic name and position.
+// insertOccurrences writes the use-site occurrence facts, interning each
+// occurrence name into the shared names table. The symbol_id column from the
+// phase-2 refs design is not populated: resolution happens at query time from
+// per-file facts (D28), so occurrences carry only the syntactic name and
+// position.
 func insertOccurrences(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
 	if len(facts.Occurrences) == 0 {
 		return nil
 	}
+	nameIDs := make(map[string]int64, len(facts.Occurrences))
 	rows := make([][]any, 0, len(facts.Occurrences))
 	for i, occ := range facts.Occurrences {
+		nameID, ok := nameIDs[occ.Name]
+		if !ok {
+			id, err := internName(ctx, tx, occ.Name)
+			if err != nil {
+				return err
+			}
+			nameIDs[occ.Name] = id
+			nameID = id
+		}
 		rows = append(rows, []any{
 			int64(facts.File), i,
 			int64(occ.Span.Start), int64(occ.Span.End),
-			occ.Name, int(occ.Kind), int(occ.NS),
+			nameID, int(occ.Kind), int(occ.NS),
 			int64(occ.Args), boolInt(occ.Write), int64(occ.Guard),
 		})
 	}
 	cols := []string{
 		"file_id", "file_order", "span_start", "span_end",
-		"name", "kind", "ns", "args", "write", "guard",
+		"name_id", "kind", "ns", "args", "write", "guard",
 	}
 	return insertChunked(ctx, tx, "occurrences", cols, rows, hook)
+}
+
+// internName inserts name into the names table if needed and returns its id.
+func internName(ctx context.Context, tx *sql.Tx, name string) (int64, error) {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO names(text, fold) VALUES(?, ?) ON CONFLICT(text) DO NOTHING`, name, strings.ToLower(name)); err != nil {
+		return 0, fmt.Errorf("index/sqlite: intern name: %w", err)
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM names WHERE text = ?`, name).Scan(&id); err != nil {
+		return 0, fmt.Errorf("index/sqlite: lookup interned name: %w", err)
+	}
+	return id, nil
 }
 
 // existingFileIDs returns the subset of include targets that are present in
