@@ -223,7 +223,7 @@
       "Guard": -1
     },
     {
-      "ID": 1968297036037246339,
+      "ID": 3361027638786291,
       "File": 9030359832456843964,
       "Name": "Point",
       "QualifiedName": "Point",
@@ -239,7 +239,7 @@
         "Start": 287,
         "End": 292
       },
-      "Signature": "typedef typedef struct Point { int x; int y; } Point",
+      "Signature": "typedef struct Point { int x; int y; } Point",
       "Doc": "",
       "Type": {
         "Kind": 2,
@@ -429,7 +429,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Point",
-        "Target": 1968297036037246339,
+        "Target": 3361027638786291,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -514,7 +514,7 @@
       "Guard": -1
     },
     {
-      "ID": 1633634160641187655,
+      "ID": 9287867549879373091,
       "File": 9030359832456843964,
       "Name": "Color",
       "QualifiedName": "Color",
@@ -530,7 +530,7 @@
         "Start": 433,
         "End": 438
       },
-      "Signature": "typedef typedef enum Color { COLOR_RED = 1, COLOR_GREEN, COLOR_BLUE } Color",
+      "Signature": "typedef enum Color { COLOR_RED = 1, COLOR_GREEN, COLOR_BLUE } Color",
       "Doc": "",
       "Type": {
         "Kind": 2,
@@ -990,7 +990,7 @@
             "Elem": {
               "Kind": 2,
               "Name": "Point",
-              "Target": 1968297036037246339,
+              "Target": 3361027638786291,
               "Elem": null,
               "Ret": null,
               "Params": null,
@@ -1089,7 +1089,7 @@
         "Elem": {
           "Kind": 2,
           "Name": "Point",
-          "Target": 1968297036037246339,
+          "Target": 3361027638786291,
           "Elem": null,
           "Ret": null,
           "Params": null,
@@ -1132,7 +1132,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Point",
-        "Target": 1968297036037246339,
+        "Target": 3361027638786291,
         "Elem": null,
         "Ret": null,
         "Params": null,

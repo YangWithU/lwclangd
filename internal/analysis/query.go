@@ -266,6 +266,16 @@ func (e *Engine) typeDefinitionQuery(env *queryEnv, ts targetSet) Answer {
 		}
 	}
 	if len(targets) == 0 {
+		// A typedef with no deeper target (function pointer, incomplete
+		// struct, unresolved target) falls back to the typedef declaration the
+		// cursor refers to instead of returning nothing.
+		for _, s := range ts.symbols {
+			if s.Kind == model.SymbolTypedef || s.Kind == model.SymbolTypeAlias {
+				targets = append(targets, s)
+			}
+		}
+	}
+	if len(targets) == 0 {
 		return env.buildAnswer(nil, opts)
 	}
 	targets = dedupeSymbols(targets)

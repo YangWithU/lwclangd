@@ -364,6 +364,93 @@ int prototype(int x);
 	}
 }
 
+func TestTypedefSignatureSingleKeyword(t *testing.T) {
+	rt := testRuntime(t)
+	cases := []struct {
+		name string
+		lang model.Lang
+		src  string
+		want map[string]string
+	}{
+		{
+			name: "normal",
+			lang: model.LangC,
+			src:  "typedef int myint;",
+			want: map[string]string{"myint": "typedef int myint"},
+		},
+		{
+			name: "function_pointer",
+			lang: model.LangC,
+			src:  "typedef void (*rpc_done_cb)(int status, const char *msg);",
+			want: map[string]string{"rpc_done_cb": "typedef void (*rpc_done_cb)(int status, const char *msg)"},
+		},
+		{
+			name: "named_function_type",
+			lang: model.LangC,
+			src:  "typedef int (callback_t)(void *ctx);",
+			want: map[string]string{"callback_t": "typedef int (callback_t)(void *ctx)"},
+		},
+		{
+			name: "struct_alias",
+			lang: model.LangC,
+			src:  "struct Foo { int x; }; typedef struct Foo Foo;",
+			want: map[string]string{"Foo": "typedef struct Foo Foo"},
+		},
+		{
+			name: "anonymous_struct",
+			lang: model.LangC,
+			src:  "typedef struct { int x; } point_t;",
+			want: map[string]string{"point_t": "typedef struct { int x; } point_t"},
+		},
+		{
+			name: "multi_declarators",
+			lang: model.LangC,
+			src:  "typedef struct { int a; } a_t, *b_t;",
+			want: map[string]string{
+				"a_t": "typedef struct { int a; } a_t",
+				"b_t": "typedef struct { int a; } *b_t",
+			},
+		},
+		{
+			name: "enum",
+			lang: model.LangC,
+			src:  "typedef enum { A, B } E;",
+			want: map[string]string{"E": "typedef enum { A, B } E"},
+		},
+		{
+			name: "cpp_template_typedef",
+			lang: model.LangCPP,
+			src:  "template <typename T> struct Box { T value; }; typedef Box<int> IntBox;",
+			want: map[string]string{"IntBox": "typedef Box<int> IntBox"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			facts := extractSrc(t, rt, tc.lang, tc.src)
+			for name, want := range tc.want {
+				var sym model.Symbol
+				found := false
+				for _, s := range facts.Symbols {
+					if s.Name == name && s.Kind == model.SymbolTypedef {
+						sym = s
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Fatalf("typedef %s not found; have %s", name, symbolNames(facts))
+				}
+				if sym.Signature != want {
+					t.Fatalf("%s signature = %q, want %q", name, sym.Signature, want)
+				}
+				if strings.Contains(sym.Signature, "typedef typedef") {
+					t.Fatalf("%s signature duplicates typedef: %q", name, sym.Signature)
+				}
+			}
+		})
+	}
+}
+
 func TestCppSymbolsScopesAndOutOfLine(t *testing.T) {
 	rt := testRuntime(t)
 	src := `

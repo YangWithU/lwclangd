@@ -297,7 +297,7 @@
       "Guard": -1
     },
     {
-      "ID": 6732616672504774679,
+      "ID": 889260372417446178,
       "File": 942078382759348915,
       "Name": "Reg",
       "QualifiedName": "Reg",
@@ -313,7 +313,7 @@
         "Start": 302,
         "End": 305
       },
-      "Signature": "typedef typedef struct { __IO uint32_t CR; } Reg",
+      "Signature": "typedef struct { __IO uint32_t CR; } Reg",
       "Doc": "",
       "Type": {
         "Kind": 2,
@@ -820,7 +820,7 @@
       "Guard": -1
     },
     {
-      "ID": 8783969601489792691,
+      "ID": 6586474370314539086,
       "File": 942078382759348915,
       "Name": "E",
       "QualifiedName": "E",
@@ -836,7 +836,7 @@
         "Start": 639,
         "End": 640
       },
-      "Signature": "typedef typedef enum __attribute__((packed)) { A, B } E",
+      "Signature": "typedef enum __attribute__((packed)) { A, B } E",
       "Doc": "",
       "Type": {
         "Kind": 2,

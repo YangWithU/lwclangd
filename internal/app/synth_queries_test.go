@@ -28,20 +28,11 @@ import (
 // the known-gap list are updated deliberately.
 //
 // Baseline (see TestSynthCorpusQueries summary):
-//   45 pass, 5 known gaps, 0 failures out of 50 queries.
-//   definition 16/16, typeDefinition 6/8 (2 gaps), hover 6/7 (1 gap),
+//   48 pass, 2 known gaps, 0 failures out of 50 queries.
+//   definition 16/16, typeDefinition 8/8, hover 7/7,
 //   macro-hover 7/9 (2 gaps), include 8/8, negative 2/2.
 
 var synthKnownGaps = map[string]string{
-	"T-005": "typeDefinition on function-pointer typedef rpc_done_cb returns no candidates " +
-		"(status=partial, confidence=unknown): the engine follows typedefs only to named " +
-		"record/enum definitions and does not fall back to the typedef declaration.",
-	"T-007": "typeDefinition on uv_pipe_t (typedef struct uv_pipe_s uv_pipe_t, an incomplete " +
-		"struct) returns no candidates (status=partial, confidence=unknown): struct uv_pipe_s " +
-		"has no definition in the fixture and the engine does not fall back to the typedef.",
-	"H-006": "hover signature renders a duplicated 'typedef typedef' prefix " +
-		"(extractor prepends 'typedef ' to buildSignature, which already includes it); " +
-		"the expected signature matches after removing the duplicated prefix.",
 	"M-004": "macro hover on nested macro argument AC_CAT(auth_, local) returns unknown " +
 		"(unsupported): the occurrence extractor's recordCall does not descend into " +
 		"call_expression arguments, so the inner macro has no occurrence and the query " +
@@ -56,11 +47,11 @@ var synthKnownGaps = map[string]string{
 // change, matching the corpus plan's baseline-update rule.
 var (
 	synthBaselinePass = map[string]int{
-		"definition": 16, "typeDefinition": 6, "hover": 6,
+		"definition": 16, "typeDefinition": 8, "hover": 7,
 		"macro-hover": 7, "include": 8, "negative": 2,
 	}
 	synthBaselineGap = map[string]int{
-		"typeDefinition": 2, "hover": 1, "macro-hover": 2,
+		"macro-hover": 2,
 	}
 )
 
@@ -518,21 +509,6 @@ func (r *synthRunner) knownGapBehavior(q synthQuery) (bool, string) {
 	}
 	query := analysis.Query{File: id, Offset: uint32(q.Offset)}
 	switch q.ID {
-	case "T-005", "T-007":
-		ans := r.eng.TypeDefinition(r.ctx, query)
-		actual := fmt.Sprintf("locations=%d status=%s confidence=%s message=%q",
-			len(ans.Locations), ans.Evidence.Status, ans.Confidence, ans.Message)
-		matches := len(ans.Locations) == 0 &&
-			ans.Evidence.Status == model.StatusPartial &&
-			ans.Confidence == model.ConfidenceUnknown
-		return matches, actual
-	case "H-006":
-		h, err := r.eng.Hover(r.ctx, query)
-		if err != nil || h == nil {
-			return false, fmt.Sprintf("hover error: %v", err)
-		}
-		code := synthCodeBlock(h.Markdown)
-		return strings.HasPrefix(code, "typedef typedef "), code
 	case "M-004", "M-008":
 		h, err := r.eng.Hover(r.ctx, query)
 		if err != nil || h == nil {
