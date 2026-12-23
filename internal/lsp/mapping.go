@@ -3,6 +3,7 @@ package lsp
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"go.lsp.dev/protocol"
@@ -369,8 +370,15 @@ func (sess *session) mapRenamePlan(plan *RenamePlan) (protocol.WorkspaceEdit, er
 			return protocol.WorkspaceEdit{}, fmt.Errorf("lsp: no path for file %d", doc.File)
 		}
 		idx := sess.lineIndex(doc.File)
-		edits := make([]protocol.TextEdit, 0, len(doc.Edits))
-		for _, e := range doc.Edits {
+		ordered := append([]TextEdit(nil), doc.Edits...)
+		sort.SliceStable(ordered, func(i, j int) bool {
+			if ordered[i].Span.Start != ordered[j].Span.Start {
+				return ordered[i].Span.Start > ordered[j].Span.Start
+			}
+			return ordered[i].Span.End > ordered[j].Span.End
+		})
+		edits := make([]protocol.TextEdit, 0, len(ordered))
+		for _, e := range ordered {
 			edits = append(edits, protocol.TextEdit{
 				Range:   spanToRange(idx, e.Span),
 				NewText: e.NewText,

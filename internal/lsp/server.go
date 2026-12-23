@@ -778,6 +778,12 @@ func (sess *session) mapServiceError(ctx context.Context, err error) *jsonrpc2.E
 	if errors.Is(err, context.Canceled) {
 		return jsonrpc2.NewError(codeServerCancelled, "request cancelled by server")
 	}
+	// Domain refusals (fail-closed rename, invalid harness state) are
+	// deliberate user-facing outcomes: surface the reason code and position
+	// instead of collapsing them into an opaque internal error (D73).
+	if errors.Is(err, model.ErrInvalid) {
+		return jsonrpc2.NewError(codeRequestFailed, err.Error())
+	}
 	sess.logger.Error("service call failed", "error", err)
 	return errInternal()
 }

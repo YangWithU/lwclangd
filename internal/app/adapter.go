@@ -211,10 +211,10 @@ func (a *queryAdapter) PrepareRename(ctx context.Context, req lsp.PrepareRenameR
 		}
 		return nil, fmt.Errorf("app: prepareRename: %w", err)
 	}
+	if reason != "" {
+		return nil, renameRefusalError(reason, "target cannot be renamed", req.File)
+	}
 	if !ok {
-		if reason != "" {
-			return nil, renameRefusalError(reason, "target cannot be renamed", req.File)
-		}
 		return nil, nil
 	}
 	return &lsp.PrepareRenameResult{OK: true, Placeholder: plan.Placeholder, Span: plan.DeclSpan}, nil

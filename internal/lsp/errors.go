@@ -11,6 +11,7 @@ import (
 const (
 	codeRequestCancelled jsonrpc2.Code = -32800
 	codeServerCancelled  jsonrpc2.Code = -32802
+	codeRequestFailed    jsonrpc2.Code = -32803
 )
 
 // Cancellation causes distinguish client cancellation, shutdown cancellation,

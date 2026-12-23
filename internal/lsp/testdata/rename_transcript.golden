@@ -1,0 +1,115 @@
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "capabilities": {
+      "declarationProvider": true,
+      "definitionProvider": true,
+      "documentHighlightProvider": true,
+      "documentSymbolProvider": true,
+      "hoverProvider": true,
+      "implementationProvider": true,
+      "positionEncoding": "utf-16",
+      "referencesProvider": true,
+      "renameProvider": {
+        "prepareProvider": true
+      },
+      "textDocumentSync": {
+        "change": 1,
+        "openClose": true,
+        "save": true
+      },
+      "typeDefinitionProvider": true,
+      "workspaceSymbolProvider": true
+    },
+    "serverInfo": {
+      "name": "lwclangd",
+      "version": "<VERSION>"
+    }
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "placeholder": "alpha",
+    "range": {
+      "end": {
+        "character": 9,
+        "line": 0
+      },
+      "start": {
+        "character": 4,
+        "line": 0
+      }
+    }
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "changes": {
+      "file:///w/a.c": [
+        {
+          "newText": "omega",
+          "range": {
+            "end": {
+              "character": 34,
+              "line": 1
+            },
+            "start": {
+              "character": 29,
+              "line": 1
+            }
+          }
+        },
+        {
+          "newText": "omega",
+          "range": {
+            "end": {
+              "character": 9,
+              "line": 0
+            },
+            "start": {
+              "character": 4,
+              "line": 0
+            }
+          }
+        }
+      ],
+      "file:///w/b.c": [
+        {
+          "newText": "omega",
+          "range": {
+            "end": {
+              "character": 16,
+              "line": 1
+            },
+            "start": {
+              "character": 11,
+              "line": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+
+{
+  "error": {
+    "code": -32803,
+    "message": "rename refused [macro-paste]: <ROOT>/a.c (offset 4..9): macro-paste: model: invalid value"
+  },
+  "id": "<ID>",
+  "jsonrpc": "2.0"
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": null
+}

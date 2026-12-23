@@ -136,6 +136,9 @@ func (sess *session) parseRenameQuery(params jsonrpc2.RawMessage) (queryRequest,
 	if err := protocol.Unmarshal(params, &p); err != nil {
 		return queryRequest{}, errInvalidParams("invalid params")
 	}
+	if p.NewName == "" {
+		return queryRequest{}, errInvalidParams("missing newName")
+	}
 	file, _, rpcErr := sess.resolveURI(p.TextDocument.URI)
 	if rpcErr != nil {
 		return queryRequest{}, rpcErr
