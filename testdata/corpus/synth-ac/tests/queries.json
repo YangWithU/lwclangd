@@ -1,0 +1,792 @@
+[
+  {
+    "id": "S-001",
+    "file": "src/rpc/rpc_server.c",
+    "anchor": "auth_stage2_handle(",
+    "occurrence": 1,
+    "offset": 754,
+    "line": 22,
+    "column": 7,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/auth/auth_stage2.c",
+      "symbol": "auth_stage2_handle",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-002",
+    "file": "src/rpc/rpc_server.c",
+    "anchor": "radius_build_access_accept(",
+    "occurrence": 1,
+    "offset": 971,
+    "line": 26,
+    "column": 7,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/radius/radius_packet.c",
+      "symbol": "radius_build_access_accept",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-003",
+    "file": "src/main/main.c",
+    "anchor": "rpc_server_init(",
+    "occurrence": 1,
+    "offset": 329,
+    "line": 16,
+    "column": 7,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/rpc/rpc_server.c",
+      "symbol": "rpc_server_init",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-004",
+    "file": "src/ac/session.c",
+    "anchor": "auth_select_handler(",
+    "occurrence": 1,
+    "offset": 439,
+    "line": 16,
+    "column": 22,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/auth/auth_stage1.c",
+      "symbol": "auth_select_handler",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-005",
+    "file": "src/rpc/rpc_server.c",
+    "anchor": "rpc_send_frame(",
+    "occurrence": 1,
+    "offset": 1053,
+    "line": 27,
+    "column": 10,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/rpc/rpc_frame.c",
+      "symbol": "rpc_send_frame",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-006",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "rpc_client_call(",
+    "occurrence": 1,
+    "offset": 1318,
+    "line": 37,
+    "column": 7,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/rpc/rpc_client.c",
+      "symbol": "rpc_client_call",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-007",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "auth_policy_check_password(",
+    "occurrence": 1,
+    "offset": 539,
+    "line": 16,
+    "column": 8,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/auth/auth_policy.c",
+      "symbol": "auth_policy_check_password",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-008",
+    "file": "src/main/main.c",
+    "anchor": "ac_session_init(",
+    "occurrence": 1,
+    "offset": 852,
+    "line": 34,
+    "column": 3,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/ac/session.c",
+      "symbol": "ac_session_init",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-009",
+    "file": "src/rpc/rpc_server.c",
+    "anchor": "rpc_dispatch_request(",
+    "occurrence": 1,
+    "offset": 502,
+    "line": 17,
+    "column": 12,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/rpc/rpc_server.c",
+      "symbol": "rpc_dispatch_request",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-010",
+    "file": "src/main/main.c",
+    "anchor": "ac_session_set_handler(",
+    "occurrence": 1,
+    "offset": 911,
+    "line": 35,
+    "column": 3,
+    "method": "definition",
+    "tier": "definition",
+    "expected": {
+      "path": "src/ac/session.c",
+      "symbol": "ac_session_set_handler",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-011",
+    "file": "src/rpc/rpc.h",
+    "anchor": "rpc_send_frame(",
+    "occurrence": 1,
+    "offset": 590,
+    "line": 24,
+    "column": 5,
+    "method": "implementation",
+    "tier": "definition",
+    "expected": {
+      "path": "src/rpc/rpc_frame.c",
+      "symbol": "rpc_send_frame",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-012",
+    "file": "src/auth/auth.h",
+    "anchor": "auth_stage1_handle(",
+    "occurrence": 1,
+    "offset": 553,
+    "line": 24,
+    "column": 22,
+    "method": "implementation",
+    "tier": "definition",
+    "expected": {
+      "path": "src/auth/auth_stage1.c",
+      "symbol": "auth_stage1_handle",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-013",
+    "file": "src/radius/radius.h",
+    "anchor": "radius_build_access_accept(",
+    "occurrence": 1,
+    "offset": 695,
+    "line": 21,
+    "column": 5,
+    "method": "implementation",
+    "tier": "definition",
+    "expected": {
+      "path": "src/radius/radius_packet.c",
+      "symbol": "radius_build_access_accept",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-014",
+    "file": "src/ac/session.h",
+    "anchor": "ac_session_dispatch(",
+    "occurrence": 1,
+    "offset": 484,
+    "line": 21,
+    "column": 22,
+    "method": "implementation",
+    "tier": "definition",
+    "expected": {
+      "path": "src/ac/session.c",
+      "symbol": "ac_session_dispatch",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-015",
+    "file": "src/rpc/rpc_frame.c",
+    "anchor": "rpc_send_frame(",
+    "occurrence": 1,
+    "offset": 150,
+    "line": 10,
+    "column": 5,
+    "method": "declaration",
+    "tier": "definition",
+    "expected": {
+      "path": "src/rpc/rpc.h",
+      "symbol": "rpc_send_frame",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "S-016",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "auth_stage1_handle(",
+    "occurrence": 1,
+    "offset": 1835,
+    "line": 52,
+    "column": 22,
+    "method": "declaration",
+    "tier": "definition",
+    "expected": {
+      "path": "src/auth/auth.h",
+      "symbol": "auth_stage1_handle",
+      "kind": "function"
+    }
+  },
+  {
+    "id": "T-001",
+    "file": "src/radius/radius_packet.c",
+    "anchor": "radius_packet_t *pkt",
+    "occurrence": 1,
+    "offset": 107,
+    "line": 6,
+    "column": 24,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "include/ac_types.h",
+      "symbol": "radius_packet_t",
+      "kind": "type"
+    }
+  },
+  {
+    "id": "T-002",
+    "file": "src/rpc/rpc_server.c",
+    "anchor": "const Auth__RpcRequest *req",
+    "occurrence": 1,
+    "offset": 552,
+    "line": 17,
+    "column": 62,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "proto/auth.pb-c.h",
+      "symbol": "Auth__RpcRequest",
+      "kind": "struct"
+    }
+  },
+  {
+    "id": "T-003",
+    "file": "src/radius/radius_packet.c",
+    "anchor": "const Auth__RadiusReply *reply",
+    "occurrence": 1,
+    "offset": 1465,
+    "line": 44,
+    "column": 60,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "proto/auth.pb-c.h",
+      "symbol": "Auth__RadiusReply",
+      "kind": "struct"
+    }
+  },
+  {
+    "id": "T-004",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "auth_ops_t",
+    "occurrence": 1,
+    "offset": 1475,
+    "line": 42,
+    "column": 14,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "src/auth/auth.h",
+      "symbol": "auth_ops_t",
+      "kind": "struct"
+    }
+  },
+  {
+    "id": "T-005",
+    "file": "src/rpc/rpc.h",
+    "anchor": "rpc_done_cb",
+    "occurrence": 1,
+    "offset": 323,
+    "line": 19,
+    "column": 16,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "src/rpc/rpc.h",
+      "symbol": "rpc_done_cb",
+      "kind": "type"
+    }
+  },
+  {
+    "id": "T-006",
+    "file": "src/rpc/rpc_frame.c",
+    "anchor": "const ProtobufCMessage *message",
+    "occurrence": 1,
+    "offset": 192,
+    "line": 10,
+    "column": 47,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "third_party/protobuf-c/protobuf-c.h",
+      "symbol": "ProtobufCMessage",
+      "kind": "struct"
+    }
+  },
+  {
+    "id": "T-007",
+    "file": "src/rpc/rpc_client.c",
+    "anchor": "uv_pipe_t *pipe",
+    "occurrence": 1,
+    "offset": 1579,
+    "line": 55,
+    "column": 3,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "third_party/libuv/include/uv.h",
+      "symbol": "uv_pipe_t",
+      "kind": "type"
+    }
+  },
+  {
+    "id": "T-008",
+    "file": "src/ac/session.h",
+    "anchor": "struct ac_session",
+    "occurrence": 1,
+    "offset": 133,
+    "line": 9,
+    "column": 8,
+    "method": "typeDefinition",
+    "tier": "typeDefinition",
+    "expected": {
+      "path": "src/ac/session.h",
+      "symbol": "ac_session",
+      "kind": "struct"
+    }
+  },
+  {
+    "id": "H-001",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "auth_stage1_handle(ac_session_t *session",
+    "occurrence": 1,
+    "offset": 1868,
+    "line": 52,
+    "column": 55,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-type",
+      "contains": "ac_session_t *"
+    }
+  },
+  {
+    "id": "H-002",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "const char *password, auth_stage1_reply_t *reply",
+    "occurrence": 1,
+    "offset": 1982,
+    "line": 53,
+    "column": 84,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-type",
+      "contains": "auth_stage1_reply_t *"
+    }
+  },
+  {
+    "id": "H-003",
+    "file": "src/ac/session.h",
+    "anchor": "auth_handler_fn handler;",
+    "occurrence": 1,
+    "offset": 237,
+    "line": 14,
+    "column": 19,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-type",
+      "contains": "auth_handler_fn"
+    }
+  },
+  {
+    "id": "H-004",
+    "file": "src/radius/radius_packet.c",
+    "anchor": "radius_packet_add_string(radius_packet_t *pkt",
+    "occurrence": 1,
+    "offset": 1008,
+    "line": 31,
+    "column": 47,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-type",
+      "contains": "radius_packet_t *"
+    }
+  },
+  {
+    "id": "H-005",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "Auth__RpcRequest rpc",
+    "occurrence": 1,
+    "offset": 989,
+    "line": 25,
+    "column": 20,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-type",
+      "contains": "Auth__RpcRequest"
+    }
+  },
+  {
+    "id": "H-006",
+    "file": "src/auth/auth.h",
+    "anchor": "typedef auth_stage1_result_t (*auth_handler_fn)",
+    "occurrence": 1,
+    "offset": 210,
+    "line": 13,
+    "column": 32,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-signature",
+      "symbol": "auth_handler_fn",
+      "signature": "auth_stage1_result_t (*auth_handler_fn)(ac_session_t *, const char *, const char *, auth_stage1_reply_t *)"
+    }
+  },
+  {
+    "id": "H-007",
+    "file": "src/rpc/rpc_frame.c",
+    "anchor": "rpc_send_frame(uv_stream_t *handle",
+    "occurrence": 1,
+    "offset": 150,
+    "line": 10,
+    "column": 5,
+    "method": "hover",
+    "tier": "hover",
+    "expected": {
+      "kind": "hover-signature",
+      "symbol": "rpc_send_frame",
+      "signature": "int rpc_send_frame(uv_stream_t *, const ProtobufCMessage *)"
+    }
+  },
+  {
+    "id": "M-001",
+    "file": "src/auth/auth_policy.c",
+    "anchor": "AC_MAX_USERNAME_LEN",
+    "occurrence": 1,
+    "offset": 773,
+    "line": 34,
+    "column": 27,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "64"
+    }
+  },
+  {
+    "id": "M-002",
+    "file": "src/radius/radius_packet.c",
+    "anchor": "AC_MIN(len, AC_MAX_ATTR_LEN)",
+    "occurrence": 1,
+    "offset": 1138,
+    "line": 35,
+    "column": 9,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "(((len) < (253)) ? (len) : (253))"
+    }
+  },
+  {
+    "id": "M-003",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "AC_STR(AC_VERSION)",
+    "occurrence": 1,
+    "offset": 2312,
+    "line": 64,
+    "column": 10,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "\"1.0\""
+    }
+  },
+  {
+    "id": "M-004",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "AC_CAT(auth_, local)",
+    "occurrence": 1,
+    "offset": 2237,
+    "line": 60,
+    "column": 17,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "auth_local"
+    }
+  },
+  {
+    "id": "M-005",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "AC_STR(AC_CAT(auth_, local))",
+    "occurrence": 1,
+    "offset": 2230,
+    "line": 60,
+    "column": 10,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "\"auth_local\""
+    }
+  },
+  {
+    "id": "M-006",
+    "file": "src/radius/radius_attrs.c",
+    "anchor": "AC_ARRAY_SIZE(radius_writers)",
+    "occurrence": 1,
+    "offset": 1019,
+    "line": 32,
+    "column": 15,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "(sizeof(radius_writers) / sizeof((radius_writers)[0]))"
+    }
+  },
+  {
+    "id": "M-007",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "AC_LOG_WARN(\"auth timeout\")",
+    "occurrence": 1,
+    "offset": 2072,
+    "line": 55,
+    "column": 3,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "ac_log_write(AC_LOG_LEVEL_WARN, (\"auth timeout\"))"
+    }
+  },
+  {
+    "id": "M-008",
+    "file": "src/rpc/rpc_client.c",
+    "anchor": "AC_RPC_SOCKET_PATH",
+    "occurrence": 1,
+    "offset": 2083,
+    "line": 74,
+    "column": 34,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "\"/run/acd/rpc.sock\""
+    }
+  },
+  {
+    "id": "M-009",
+    "file": "proto/auth.pb-c.h",
+    "anchor": "PROTOBUF_C_MESSAGE_INIT (&auth__stage1_request__descriptor)",
+    "occurrence": 1,
+    "offset": 1483,
+    "line": 57,
+    "column": 30,
+    "method": "hover",
+    "tier": "macro-hover",
+    "expected": {
+      "kind": "macro-expansion",
+      "expansion": "{ (&auth__stage1_request__descriptor), 0, NULL }"
+    }
+  },
+  {
+    "id": "I-001",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "#include \"rpc/rpc.h\"",
+    "occurrence": 1,
+    "offset": 53,
+    "line": 3,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "src/rpc/rpc.h"
+    }
+  },
+  {
+    "id": "I-002",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "#include \"auth.h\"",
+    "occurrence": 1,
+    "offset": 10,
+    "line": 1,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "src/auth/auth.h"
+    }
+  },
+  {
+    "id": "I-003",
+    "file": "src/rpc/rpc.h",
+    "anchor": "#include \"auth.pb-c.h\"",
+    "occurrence": 1,
+    "offset": 95,
+    "line": 7,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "proto/auth.pb-c.h"
+    }
+  },
+  {
+    "id": "I-004",
+    "file": "src/rpc/rpc.h",
+    "anchor": "#include \"uv.h\"",
+    "occurrence": 1,
+    "offset": 79,
+    "line": 6,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "third_party/libuv/include/uv.h"
+    }
+  },
+  {
+    "id": "I-005",
+    "file": "proto/auth.pb-c.h",
+    "anchor": "#include \"protobuf-c/protobuf-c.h\"",
+    "occurrence": 1,
+    "offset": 91,
+    "line": 6,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "third_party/protobuf-c/protobuf-c.h"
+    }
+  },
+  {
+    "id": "I-006",
+    "file": "src/auth/auth_policy.c",
+    "anchor": "#include <linux/if_ether.h>",
+    "occurrence": 1,
+    "offset": 55,
+    "line": 3,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "sysroot/linux-x86_64/include/linux/if_ether.h",
+      "system": true
+    }
+  },
+  {
+    "id": "I-007",
+    "file": "src/radius/radius_packet.c",
+    "anchor": "#include <arpa/inet.h>",
+    "occurrence": 1,
+    "offset": 50,
+    "line": 3,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "sysroot/linux-x86_64/include/arpa/inet.h",
+      "system": true
+    }
+  },
+  {
+    "id": "I-008",
+    "file": "src/main/main.c",
+    "anchor": "#include \"proto/auth.pb-c.h\"",
+    "occurrence": 1,
+    "offset": 71,
+    "line": 4,
+    "column": 11,
+    "method": "include",
+    "tier": "include",
+    "expected": {
+      "kind": "include",
+      "path": "proto/auth.pb-c.h"
+    }
+  },
+  {
+    "id": "N-001",
+    "file": "src/auth/auth_stage1.c",
+    "anchor": "dead_legacy_auth",
+    "occurrence": 1,
+    "offset": 199,
+    "line": 9,
+    "column": 12,
+    "method": "hover",
+    "tier": "negative",
+    "expected": {
+      "kind": "negative",
+      "acceptable": [
+        "inactive",
+        "unknown"
+      ],
+      "must_not": "active-definition"
+    }
+  },
+  {
+    "id": "N-002",
+    "file": "src/ac/session.c",
+    "anchor": "session->handler(session",
+    "occurrence": 1,
+    "offset": 897,
+    "line": 29,
+    "column": 19,
+    "method": "implementation",
+    "tier": "negative",
+    "expected": {
+      "kind": "negative",
+      "acceptable": [
+        "ambiguous",
+        "candidates"
+      ],
+      "candidates": [
+        "auth_stage1_local",
+        "auth_stage1_remote"
+      ],
+      "must_not": "unique-active-definition"
+    }
+  }
+]
