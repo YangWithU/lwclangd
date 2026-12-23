@@ -28,19 +28,16 @@ import (
 // the known-gap list are updated deliberately.
 //
 // Baseline (see TestSynthCorpusQueries summary):
-//   48 pass, 2 known gaps, 0 failures out of 50 queries.
+//   49 pass, 1 known gap, 0 failures out of 50 queries.
 //   definition 16/16, typeDefinition 8/8, hover 7/7,
-//   macro-hover 7/9 (2 gaps), include 8/8, negative 2/2.
+//   macro-hover 8/9 (1 gap), include 8/8, negative 2/2.
 
 var synthKnownGaps = map[string]string{
-	"M-004": "macro hover on nested macro argument AC_CAT(auth_, local) returns unknown " +
-		"(unsupported): the occurrence extractor's recordCall does not descend into " +
-		"call_expression arguments, so the inner macro has no occurrence and the query " +
-		"falls back to the enclosing AC_STR call expression.",
 	"M-008": "macro hover on AC_RPC_SOCKET_PATH inside uv_pipe_connect(...) call arguments " +
-		"returns unknown (unsupported): recordCall does not descend into call_expression " +
-		"arguments, so the macro argument has no occurrence and the query falls back to " +
-		"the enclosing call expression.",
+		"resolves the macro (occurrence walking descends into call arguments) but reports " +
+		"'Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)': the " +
+		"extractor marks the two guard-exclusive definitions (__linux__ vs #else) as " +
+		"conflicting and downgrades both to MacroOpaque instead of selecting the active branch.",
 }
 
 // Pinned baseline counts per tier. Updating these is a deliberate baseline
@@ -48,10 +45,10 @@ var synthKnownGaps = map[string]string{
 var (
 	synthBaselinePass = map[string]int{
 		"definition": 16, "typeDefinition": 8, "hover": 7,
-		"macro-hover": 7, "include": 8, "negative": 2,
+		"macro-hover": 8, "include": 8, "negative": 2,
 	}
 	synthBaselineGap = map[string]int{
-		"macro-hover": 2,
+		"macro-hover": 1,
 	}
 )
 
@@ -509,15 +506,15 @@ func (r *synthRunner) knownGapBehavior(q synthQuery) (bool, string) {
 	}
 	query := analysis.Query{File: id, Offset: uint32(q.Offset)}
 	switch q.ID {
-	case "M-004", "M-008":
+	case "M-008":
 		h, err := r.eng.Hover(r.ctx, query)
 		if err != nil || h == nil {
 			return false, fmt.Sprintf("hover error: %v", err)
 		}
 		actual := fmt.Sprintf("kind=%s unknownWhy=%s markdown=%q", h.Kind, h.UnknownWhy, h.Markdown)
-		matches := h.UnknownWhy == model.UnknownUnsupported &&
-			strings.Contains(h.Markdown, "unknown (unsupported)") &&
-			!strings.Contains(h.Markdown, "Expands to:")
+		matches := h.UnknownWhy == model.UnknownNone &&
+			strings.Contains(h.Markdown, "#define AC_RPC_SOCKET_PATH") &&
+			strings.Contains(h.Markdown, "Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)")
 		return matches, actual
 	default:
 		return false, "no known-gap assertion defined"
