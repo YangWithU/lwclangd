@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"lwclangd/internal/index"
 	"lwclangd/internal/model"
 )
 
@@ -219,6 +220,203 @@ func (e *Engine) OutgoingCalls(ctx context.Context, q Query) ([]CallHierarchyCal
 	return out, nil
 }
 
+// IncomingCalls returns the callers of the function at q by streaming the
+// by-name occurrence lookup, matching each candidate to its call site and
+// verifying the resolved target entity. Overlay files are merged from their
+// in-memory facts, never from the stale streamed rows.
+func (e *Engine) IncomingCalls(ctx context.Context, q Query) ([]CallHierarchyCall, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	env, ok := e.newEnv(q.File)
+	if !ok {
+		return nil, errors.New("analysis: call hierarchy: file not found in facts")
+	}
+	targets := e.callTargetFunctions(env, q)
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	genBefore := e.facts.Generation()
+	overlayFiles := make(map[model.FileID]bool)
+	for _, id := range e.facts.AllFileIDs() {
+		if _, ok := e.facts.Overlay(id); ok {
+			overlayFiles[id] = true
+		}
+	}
+	sitesByFile := make(map[model.FileID][]callSite)
+	sitesFor := func(file model.FileID) []callSite {
+		if sites, ok := sitesByFile[file]; ok {
+			return sites
+		}
+		sites := e.callSitesInFile(file)
+		sitesByFile[file] = sites
+		return sites
+	}
+	envs := newFileEnvCache()
+	seen := make(map[incomingDedup]bool)
+	var edges []hierarchyEdge
+	addEdge := func(callee model.Symbol, fenv *queryEnv, file model.FileID, site callSite, macros []macroInvocation) {
+		fn, ok := fenv.view.enclosingFunction(site.callSpan.Start)
+		if !ok || e.callSiteGuardInactive(fenv, site) {
+			return
+		}
+		res := e.resolveCallSite(fenv, site)
+		if res.macro || res.indirect || len(res.symbols) == 0 {
+			return
+		}
+		matched := false
+		for _, cand := range res.symbols {
+			if fenv.sameEntity(cand, callee) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return
+		}
+		key := incomingDedup{file: file, callStart: site.callSpan.Start, callEnd: site.callSpan.End, caller: fn.ID, callee: callee.ID}
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		annos := e.incomingAnnotations(ctx, fenv, fn, callee, site, res)
+		if name := viaMacroFor(site, macros); name != "" {
+			annos.viaMacro = name
+		}
+		edges = append(edges, hierarchyEdge{
+			item:     e.callItemForSymbol(fenv, fn),
+			symbol:   fn,
+			hasSym:   true,
+			fromFile: file,
+			ranges:   []model.Span{site.callSpan},
+			annos:    annos,
+		})
+	}
+	for _, callee := range targets {
+		ns := callee.NS
+		if ns == model.NameSpaceNone {
+			ns = model.NameSpaceOrdinary
+		}
+		cursor := index.OccurrenceCursor{}
+		for {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			page, err := e.facts.OccurrencesByName(ctx, ns, callee.Name, defaultReferencePageSize, cursor)
+			if err != nil {
+				return nil, err
+			}
+			for _, occ := range page.Items {
+				if occ.Kind == model.OccurrenceCall || occ.Name != callee.Name {
+					continue
+				}
+				if overlayFiles[occ.File] {
+					continue
+				}
+				fenv, ok := envs.get(e, occ.File)
+				if !ok {
+					continue
+				}
+				sites := sitesFor(occ.File)
+				site, ok := findCallSiteByCallee(sites, occ.Span, callee.Name)
+				if !ok {
+					continue
+				}
+				addEdge(callee, fenv, occ.File, site, e.macroInvocations(fenv, sites))
+			}
+			if !page.Next.Valid {
+				break
+			}
+			cursor = page.Next
+		}
+		for id := range overlayFiles {
+			fenv, ok := envs.get(e, id)
+			if !ok {
+				continue
+			}
+			sites := sitesFor(id)
+			macros := e.macroInvocations(fenv, sites)
+			for _, site := range sites {
+				if site.name != callee.Name {
+					continue
+				}
+				addEdge(callee, fenv, id, site, macros)
+			}
+		}
+	}
+	if e.facts.Generation() != genBefore {
+		return nil, errors.New("analysis: call hierarchy: index generation changed during query")
+	}
+	merged := mergeHierarchyEdges(edges)
+	out := make([]CallHierarchyCall, 0, len(merged))
+	for _, edge := range merged {
+		out = append(out, CallHierarchyCall{Item: edge.item, FromFile: edge.fromFile, FromRanges: edge.ranges})
+	}
+	return out, nil
+}
+
+// incomingDedup deduplicates a call site processed for more than one target
+// entity (overlapping overload sets).
+type incomingDedup struct {
+	file      model.FileID
+	callStart uint32
+	callEnd   uint32
+	caller    model.SymbolID
+	callee    model.SymbolID
+}
+
+// findCallSiteByCallee finds the call site whose callee name token is span.
+func findCallSiteByCallee(sites []callSite, span model.Span, name string) (callSite, bool) {
+	for _, site := range sites {
+		if site.calleeSpan == span && site.name == name {
+			return site, true
+		}
+	}
+	return callSite{}, false
+}
+
+// macroInvocation is a call expression whose callee resolves to a macro:
+// v1 does not expand it, but calls nested in its argument region are annotated
+// "via macro NAME" (design B.3).
+type macroInvocation struct {
+	span model.Span
+	name string
+}
+
+// macroInvocations identifies the macro-invocation call expressions of a file
+// from the same visibility lookup the resolver uses.
+func (e *Engine) macroInvocations(env *queryEnv, sites []callSite) []macroInvocation {
+	out := make([]macroInvocation, 0)
+	for _, site := range sites {
+		cands := env.macroCandidates(site.name, site.calleeSpan.Start)
+		if len(cands) == 0 {
+			continue
+		}
+		out = append(out, macroInvocation{span: site.callSpan, name: cands[0].macro.Name})
+	}
+	return out
+}
+
+// viaMacroFor returns the innermost macro invocation strictly enclosing site.
+func viaMacroFor(site callSite, invocations []macroInvocation) string {
+	name := ""
+	best := uint32(0)
+	for _, inv := range invocations {
+		if inv.span == site.callSpan {
+			continue
+		}
+		if site.callSpan.Start < inv.span.Start || site.callSpan.End > inv.span.End {
+			continue
+		}
+		l := inv.span.Len()
+		if name == "" || l < best {
+			name = inv.name
+			best = l
+		}
+	}
+	return name
+}
+
 // hierarchyEdge is one resolved, grouped call edge. It keeps the target
 // symbol for the tree helper; only the exported CallHierarchyCall is part of
 // the LSP-facing surface.
@@ -240,6 +438,7 @@ func (e *Engine) outgoingEdges(ctx context.Context, caller model.Symbol) ([]hier
 		return nil, nil
 	}
 	sites := e.callSitesInFile(caller.File)
+	macros := e.macroInvocations(fenv, sites)
 	edges := make([]hierarchyEdge, 0)
 	for _, site := range sites {
 		if err := ctx.Err(); err != nil {
@@ -253,12 +452,35 @@ func (e *Engine) outgoingEdges(ctx context.Context, caller model.Symbol) ([]hier
 			continue
 		}
 		res := e.resolveCallSite(fenv, site)
-		if res.macro || len(res.symbols) == 0 {
+		if res.macro {
+			continue
+		}
+		if res.indirect {
+			annos := callAnnotations{}
+			if res.ambiguous > 1 {
+				annos.ambiguous = res.ambiguous
+			}
+			annos.guard = e.callSiteGuardLabel(fenv, site)
+			if name := viaMacroFor(site, macros); name != "" {
+				annos.viaMacro = name
+			}
+			edges = append(edges, hierarchyEdge{
+				item:     e.indirectHierarchyItem(site, res),
+				fromFile: caller.File,
+				ranges:   []model.Span{site.callSpan},
+				annos:    annos,
+			})
+			continue
+		}
+		if len(res.symbols) == 0 {
 			continue
 		}
 		for _, callee := range res.symbols {
 			item := e.callItemForSymbol(fenv, callee)
 			annos := e.outgoingAnnotations(ctx, fenv, caller, callee, site, res)
+			if name := viaMacroFor(site, macros); name != "" {
+				annos.viaMacro = name
+			}
 			edges = append(edges, hierarchyEdge{
 				item:     item,
 				symbol:   callee,
@@ -431,6 +653,14 @@ func (e *Engine) resolveCallSite(env *queryEnv, site callSite) callResolution {
 		}
 		return res
 	}
+	for _, sym := range syms {
+		if typeLooksCallable(sym.Type) {
+			return callResolution{indirect: true, indirectLabel: "indirect (function pointer, not resolved)"}
+		}
+	}
+	if site.kind == model.OccurrenceMember {
+		return callResolution{indirect: true, indirectLabel: "indirect (member call, not resolved)"}
+	}
 	return callResolution{}
 }
 
@@ -495,6 +725,25 @@ func (e *Engine) macroHierarchyItem(env *queryEnv, name string, file model.FileI
 	}
 }
 
+// indirectHierarchyItem is the non-drillable placeholder shown for a call
+// whose target is not resolved (function pointer or member dispatch, design
+// B.3). Its name and span are the callee expression's, so the client can show
+// that the call exists without expanding it.
+func (e *Engine) indirectHierarchyItem(site callSite, res callResolution) CallHierarchyItem {
+	label := res.indirectLabel
+	if label == "" {
+		label = "indirect (not resolved)"
+	}
+	return CallHierarchyItem{
+		Name:          site.name,
+		Kind:          model.SymbolFunction,
+		File:          site.file,
+		Span:          site.calleeSpan,
+		SelectionSpan: site.calleeSpan,
+		Detail:        label,
+	}
+}
+
 // callSymbolDetail is the base detail: optional guard prefix plus
 // "file::qualifiedName" (design B.2 template).
 func (e *Engine) callSymbolDetail(env *queryEnv, sym model.Symbol) string {
@@ -555,6 +804,20 @@ func (e *Engine) callSiteGuardLabel(env *queryEnv, site callSite) string {
 
 // outgoingAnnotations derives the honest edge labels for caller -> callee.
 func (e *Engine) outgoingAnnotations(_ context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
+	a := callAnnotations{}
+	if env.sameEntity(caller, callee) {
+		a.recursive = true
+	}
+	if res.ambiguous > 1 {
+		a.ambiguous = res.ambiguous
+	}
+	a.guard = e.callSiteGuardLabel(env, site)
+	return a
+}
+
+// incomingAnnotations derives the honest edge labels for caller -> callee when
+// the item being described is the caller.
+func (e *Engine) incomingAnnotations(_ context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
 	a := callAnnotations{}
 	if env.sameEntity(caller, callee) {
 		a.recursive = true

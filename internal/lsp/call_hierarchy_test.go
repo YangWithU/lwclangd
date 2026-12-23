@@ -3,6 +3,7 @@ package lsp_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"go.lsp.dev/protocol"
 	"go.lsp.dev/uri"
@@ -203,5 +204,92 @@ func TestCallHierarchyCapabilityAdvertised(t *testing.T) {
 	}
 	if init.Capabilities.CallHierarchyProvider == nil {
 		t.Fatal("callHierarchyProvider missing from capabilities")
+	}
+}
+
+// TestCallHierarchyIncomingRoundTrip: incoming calls carry the caller item and
+// call-site ranges relative to the caller, while the item that was passed in
+// is re-resolved from its URI and selectionRange.
+func TestCallHierarchyIncomingRoundTrip(t *testing.T) {
+	h := newHarness(t)
+	fileID := h.initializeAndOpen("/w/a.c", "int foo(void) { bar(); return 0; }\n")
+
+	var gotReq lsp.CallHierarchyRequest
+	h.svc.incomingCalls = func(_ context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error) {
+		gotReq = req
+		return []lsp.CallHierarchyIncomingCall{{
+			From: lsp.CallHierarchyItem{
+				Name:          "caller",
+				Kind:          model.SymbolFunction,
+				File:          fileID,
+				Span:          model.Span{Start: 0, End: 24},
+				SelectionSpan: model.Span{Start: 4, End: 7},
+				Detail:        "a.c::caller",
+			},
+			FromFile:   fileID,
+			FromRanges: []model.Span{{Start: 4, End: 7}},
+		}}, nil
+	}
+
+	item := callItem(uri.URI(string(lsp.PathToURI("/w/a.c"))), 0, 4)
+	resp := h.request(2, protocol.MethodCallHierarchyIncomingCalls, map[string]any{"item": item})
+	if resp.Error != nil {
+		t.Fatalf("incomingCalls error: %+v", resp.Error)
+	}
+	if gotReq.File != fileID || gotReq.Offset != 4 {
+		t.Fatalf("service request = %+v, want file %d offset 4", gotReq, fileID)
+	}
+	var calls []protocol.CallHierarchyIncomingCall
+	decodeResult(t, resp, &calls)
+	if len(calls) != 1 {
+		t.Fatalf("incoming calls = %+v, want 1", calls)
+	}
+	if calls[0].From.Name != "caller" {
+		t.Fatalf("from item = %+v", calls[0].From)
+	}
+	if len(calls[0].FromRanges) != 1 {
+		t.Fatalf("from ranges = %+v", calls[0].FromRanges)
+	}
+	rng := calls[0].FromRanges[0]
+	if rng.Start.Line != 0 || rng.Start.Character != 4 || rng.End.Character != 7 {
+		t.Fatalf("from range = %+v", rng)
+	}
+}
+
+// TestCallHierarchyCancel: an in-flight call hierarchy request canceled by the
+// client maps to -32800 and the service sees the canceled context, just like
+// the references pipeline.
+func TestCallHierarchyCancel(t *testing.T) {
+	h := newHarness(t)
+	h.initializeAndOpen("/w/a.c", "int foo(void) { return 0; }\n")
+
+	entered := make(chan struct{}, 1)
+	canceled := make(chan struct{}, 1)
+	h.svc.incomingCalls = func(ctx context.Context, _ lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error) {
+		entered <- struct{}{}
+		<-ctx.Done()
+		canceled <- struct{}{}
+		return nil, ctx.Err()
+	}
+
+	item := callItem(lsp.PathToURI("/w/a.c"), 0, 4)
+	h.sendRawRequest(7, protocol.MethodCallHierarchyIncomingCalls, map[string]any{"item": item})
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("incoming calls did not enter service")
+	}
+	h.sendNotification(protocol.MethodCancelRequest, map[string]any{"id": 7})
+	resp := h.nextFrame()
+	if resp.idString() != "7" {
+		t.Fatalf("response id = %s, want 7", resp.idString())
+	}
+	if resp.Error == nil || resp.Error.Code != -32800 {
+		t.Fatalf("canceled incoming calls = %+v, want -32800", resp.Error)
+	}
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("service context was not canceled")
 	}
 }

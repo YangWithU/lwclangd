@@ -124,6 +124,12 @@ func TestCallHierarchyRecursiveSelfCall(t *testing.T) {
 		t.Fatalf("OutgoingCalls: %v", err)
 	}
 	requireCallDetailContains(t, calls, "recursive")
+
+	incoming, err := e.IncomingCalls(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatalf("IncomingCalls: %v", err)
+	}
+	requireCallDetailContains(t, incoming, "recursive")
 }
 
 // TestCallHierarchyAmbiguousCallee: two same-arity overloads are two edges,
@@ -189,5 +195,124 @@ func TestCallHierarchyGuardInactiveDropped(t *testing.T) {
 	}
 	if len(calls) != 0 {
 		t.Fatalf("outgoing = %+v, want inactive guard edge dropped", calls)
+	}
+}
+
+// TestCallHierarchyIncomingCrossFile: a caller in another translation unit is
+// reported with its own item and a call-site range in the caller's file.
+func TestCallHierarchyIncomingCrossFile(t *testing.T) {
+	const (
+		defFile  = model.FileID(1)
+		callFile = model.FileID(2)
+	)
+	helper := callHierarchyFunc(1, defFile, "helper", 10, 40)
+	caller := callHierarchyFunc(2, callFile, "caller", 100, 200)
+	f := newTestFacts()
+	f.addFile(fileFacts(defFile, "/w/helper.c", helper))
+	f.addFile(fileFacts(callFile, "/w/caller.c", caller))
+	addCallSite(f, callFile, 120, 130, 120, 126, "helper", 0, model.NoGuard)
+
+	e := newEngine(f)
+	calls, err := e.IncomingCalls(ctxBG(), Query{File: defFile, Offset: 10})
+	if err != nil {
+		t.Fatalf("IncomingCalls: %v", err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("incoming = %+v, want 1", calls)
+	}
+	if calls[0].Item.Name != "caller" || calls[0].FromFile != callFile {
+		t.Fatalf("incoming item = %+v", calls[0])
+	}
+	if !strings.Contains(calls[0].Item.Detail, "caller.c::caller") {
+		t.Fatalf("caller detail = %q", calls[0].Item.Detail)
+	}
+	if len(calls[0].FromRanges) != 1 || calls[0].FromRanges[0] != (model.Span{Start: 120, End: 130}) {
+		t.Fatalf("from ranges = %+v", calls[0].FromRanges)
+	}
+}
+
+// TestCallHierarchyMacroWrappedCall: a real call passed through a function
+// macro stays a call edge annotated "via macro", while the macro invocation
+// itself is not an edge and preparing on the macro yields the honest
+// "expand not supported" item.
+func TestCallHierarchyMacroWrappedCall(t *testing.T) {
+	const file = model.FileID(1)
+	doHelper := callHierarchyFunc(1, file, "do_helper", 50, 90)
+	mainFn := callHierarchyFunc(2, file, "main", 100, 300)
+	ff := fileFacts(file, "/w/a.c", doHelper, mainFn)
+	ff.Macros = []model.Macro{{
+		File:  file,
+		Name:  "WRAP",
+		Body:  "do_helper(x)",
+		Class: model.MacroFunction,
+		Span:  model.Span{Start: 0, End: 30},
+		Guard: model.NoGuard,
+	}}
+	f := newTestFacts().addFile(ff)
+	// WRAP(do_helper(x)): outer macro invocation [150,170], inner call [155,168].
+	addCallSite(f, file, 150, 170, 150, 154, "WRAP", 1, model.NoGuard)
+	addCallSite(f, file, 155, 168, 155, 165, "do_helper", 1, model.NoGuard)
+
+	e := newEngine(f)
+	calls, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatalf("OutgoingCalls: %v", err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("outgoing = %+v, want only the real do_helper call", calls)
+	}
+	if calls[0].Item.Name != "do_helper" {
+		t.Fatalf("outgoing callee = %q, want do_helper", calls[0].Item.Name)
+	}
+	if !strings.Contains(calls[0].Item.Detail, "via macro WRAP") {
+		t.Fatalf("detail = %q, want via macro WRAP", calls[0].Item.Detail)
+	}
+
+	items, err := e.PrepareCallHierarchy(ctxBG(), Query{File: file, Offset: 150})
+	if err != nil {
+		t.Fatalf("PrepareCallHierarchy: %v", err)
+	}
+	if len(items) != 1 || items[0].Kind != model.SymbolMacro {
+		t.Fatalf("prepare on macro = %+v, want macro item", items)
+	}
+	if !strings.Contains(items[0].Detail, "macro; expand not supported") {
+		t.Fatalf("macro detail = %q", items[0].Detail)
+	}
+}
+
+// TestCallHierarchyIndirectFunctionPointer: a call through a function pointer
+// variable is listed as a non-drillable indirect edge, and cursor resolution
+// at that call site does not fabricate a function target.
+func TestCallHierarchyIndirectFunctionPointer(t *testing.T) {
+	const file = model.FileID(1)
+	fp := symAt(1, file, "fp", model.SymbolVariable, model.NameSpaceOrdinary, 50, ptr(funcType(builtin("void", 0)), 0))
+	mainFn := callHierarchyFunc(2, file, "main", 100, 200)
+	f := newTestFacts().addFile(fileFacts(file, "/w/a.c", fp, mainFn))
+	addCallSite(f, file, 120, 130, 120, 122, "fp", 0, model.NoGuard)
+
+	e := newEngine(f)
+	calls, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatalf("OutgoingCalls: %v", err)
+	}
+	if len(calls) != 1 || calls[0].Item.Name != "fp" {
+		t.Fatalf("outgoing = %+v, want fp placeholder", calls)
+	}
+	if !strings.Contains(calls[0].Item.Detail, "indirect (function pointer, not resolved)") {
+		t.Fatalf("detail = %q, want indirect function pointer", calls[0].Item.Detail)
+	}
+	items, err := e.PrepareCallHierarchy(ctxBG(), Query{File: file, Offset: 120})
+	if err != nil {
+		t.Fatalf("PrepareCallHierarchy: %v", err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("prepare on indirect callee = %+v, want none (not drillable)", items)
+	}
+	drill, err := e.OutgoingCalls(ctxBG(), Query{File: file, Offset: 120})
+	if err != nil {
+		t.Fatalf("OutgoingCalls on indirect: %v", err)
+	}
+	if len(drill) != 0 {
+		t.Fatalf("outgoing on indirect callee = %+v, want none", drill)
 	}
 }

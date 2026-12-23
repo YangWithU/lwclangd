@@ -225,7 +225,23 @@ func (a *queryAdapter) PrepareCallHierarchy(ctx context.Context, req lsp.CallHie
 
 // IncomingCalls returns one layer of callers of the function at the cursor.
 func (a *queryAdapter) IncomingCalls(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error) {
-	return nil, nil
+	eng, _ := a.engine()
+	calls, err := eng.IncomingCalls(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: incoming calls: %w", err)
+	}
+	out := make([]lsp.CallHierarchyIncomingCall, 0, len(calls))
+	for _, call := range calls {
+		out = append(out, lsp.CallHierarchyIncomingCall{
+			From:       convertCallHierarchyItems([]analysis.CallHierarchyItem{call.Item})[0],
+			FromFile:   call.FromFile,
+			FromRanges: call.FromRanges,
+		})
+	}
+	return out, nil
 }
 
 // OutgoingCalls returns one layer of callees of the function at the cursor.
