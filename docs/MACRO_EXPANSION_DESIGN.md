@@ -231,10 +231,10 @@ token 化要求：
 | 输出 token 数 | **2048** | 算法层硬上限；与 clangd `MacroContentsLimit` 默认 2048 同量级。超过则返回 partial（前缀 + 原因）。 |
 | 默认展示字节数 | **2048 bytes** | clangd 的 `Hover.MacroContentsLimit` 默认 2048 字符；默认 hover 超过时在 token 边界截断并标记 `truncated`。Debug 模式也不放宽这个展示上限，只追加诊断信息。 |
 | 单次 hover 展开时间 | **10 ms** | 软预算；每 64 步检查一次单调时钟，超限返回 partial（不计为语义失败）。整个 hover 仍受 D65 的 50–100 ms 查询目标约束。 |
-| 宏体字节数 | **64 KiB** | 防止超大 `#define` 被反复 token 化；超过则 unavailable。 |
-| 实参总字节数 | **64 KiB** | 防止把整段源码当宏实参；超过则 unavailable。 |
-| 实参个数 | **64** | 防止参数收集/预展开爆炸；超过则 unavailable。 |
-| 形参个数 | **64** | 同理；标准允许更多，但第三期不面向这种极端宏。 |
+| 宏体字节数 | **64 KiB** | 防止超大 `#define` 被反复 token 化；超过按 cap 返回 partial。 |
+| 实参总字节数 | **64 KiB** | 防止把整段源码当宏实参；超过按 cap 返回 partial。 |
+| 实参个数 | **64** | 防止参数收集/预展开爆炸；超过按 cap 返回 partial。 |
+| 形参个数 | **64** | 同理；标准允许更多，但第三期不面向这种极端宏；超过按 cap 返回 partial。 |
 | 跨请求缓存 | **256 项 / 每项 8 KiB** | 与 D74 的 call cache 256 项同一量级；最坏约 2 MiB，不随工程规模增长。 |
 | 输入/输出 token 工作集 | 输出上限；中间 worklist 不得超过 4×2048 | 防止替换后临时序列膨胀；超过按 cap 返回 partial。 |
 
@@ -249,8 +249,8 @@ token 化要求：
 **状态语义必须区分：**
 
 - `complete`：hide-set 扫描完成，未触发展开/输出/时间 cap；展示可能被 `truncated for display` 截断。
-- `partial`：达到深度/步数/输出/时间 cap，或嵌套宏歧义导致某 token 未展开；必须带 reason。
-- `unavailable`：语法/算子不支持（如 P0 的 `##`）、实参不可得、参数个数不匹配、宏体过大。
+- `partial`：达到任一项资源 cap（深度/步数/输出/时间/宏体/实参/形参），或嵌套宏歧义导致某 token 未展开；必须带 reason。
+- `unavailable`：语法/语义错误（算子不支持或位置非法、实参不可得、参数个数不匹配、变参宏等）。
 - `conditional`：定义/嵌套定义位于 `GuardUnknown`（或 assumed）分支；展开文本可用，但必须标记条件性。
 - `unknown`：没有唯一可见定义，或存在多个不同定义；不猜。
 

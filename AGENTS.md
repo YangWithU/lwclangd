@@ -17,8 +17,9 @@ help.
 - Host targets: Windows + Linux; deliverables: prebuilt binaries + VS Code VSIX.
 - Semantic baseline: the D-decision table in `docs/IMPLEMENTATION_MAP.md`
   (single source of truth).
-- Design docs: `docs/*_DESIGN.md`; implementation map and test strategy are
-  `docs/IMPLEMENTATION_MAP.md` and `docs/TEST_STRATEGY.md`.
+- Design docs: `docs/*_DESIGN.md`; Phase 3 plan is `docs/PHASE3_PLAN.md`;
+  implementation map and test strategy are `docs/IMPLEMENTATION_MAP.md` and
+  `docs/TEST_STRATEGY.md`.
 - Current version: v0.2.0 (Phase 2 released).
 
 ## Hard Constraints (change the decision table first)
@@ -87,7 +88,9 @@ profiling is deferred to its own phase).
    via Ctrl+click; Debug Mode reveals the detailed evidence block and is
    controlled by `.lwclangd.toml` `[hover] debug` (default false).
 5. Normal indexing, symbol lookup and type inference for protobuf-c generated
-   headers (`*.pb-c.h`).
+   headers (`*.pb-c.h`). Treat them as ordinary C headers (no filename
+   special-case); configure their directory via `[[root]]` library/headers_only
+   or `includes`, and keep `protobuf-c/protobuf-c.h` reachable.
 6. Corpus: STM32CubeF4 + libopencm3 + hostapd/libuv (extended) + a synthetic
    "industry-shaped" project. STM32CubeF4 v1.29.0 has no `Projects/*` Makefiles;
    use it for CMSIS/HAL macros, conditions and navigation only. Makefile coverage

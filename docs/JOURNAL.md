@@ -150,6 +150,68 @@
   超出本期；不为了测试语料扩充生产配置。当前 Config/Root 没有 target 字段，保持现状。
 - **状态**：已定（本期不做）。
 
+### P3-016 protobuf-c 生成头统一处理
+- **决策**：不写专用解析器，不按 `*.pb-c.h` 文件名特判；生成头按普通 C 头索引。通过
+  `[[root]]`（`kind = "library"`、`headers_only = true`）或 root 的 `includes` 配置生成头目录，
+  也可由 Makefile `-I`/compile_commands 提供；`protobuf-c/protobuf-c.h` 由用户加入同一
+  include 路径或 root。
+- **理由**：生成头本质是 struct/enum/宏/函数声明，现有 extract 已支持；已有 include 目录
+  机制能统一处理，特判只增加维护面。唯一额外要求是 protobuf-c 公共头可见，否则相关宏
+  不可见、类型与展开会降级。
+- **验收**：合成工程放 fake `protobuf-c/protobuf-c.h` 与 `*.pb-c.h`，验证索引、跳转、hover、
+  宏展开与 include 解析。
+- **状态**：已定。
+
+### P3-017 sysroot 来源与打包
+- **决策**：第三期内置 `sysroot/linux-x86_64/`：精选 glibc 头 + Linux UAPI（`linux/`、
+  `asm/`、`asm-generic/`）+ GCC 内建头；由一次性脚本从固定版本提取并提交，运行时经
+  `go:embed` 内嵌、首次使用解压到缓存目录，作为隐式 `library` root（`headers_only=true`）
+  加入索引；平台预定义宏经 D70 defines 通道注入。默认使用本机已验证的 glibc 2.44 +
+  linux-api-headers 7.1（x86_64），版本记录在 sysroot 的 VERSIONS 文件。
+- **理由**：本机 `/usr/include` 有完整 glibc/UAPI，无需从内核源码重建；整目录 436 MB 含大量
+  第三方库，精选后约 10 MB。提交精选目录 + 内嵌可保证 Windows 单二进制离线可用、版本可追溯。
+  若目标实际是 ARM/MIPS 或 musl，需替换/新增对应 sysroot。
+- **状态**：已定。
+
+### P3-018 Hover 默认格式与 Debug 接线
+- **决策**：默认（`debug=false`）符号只显示签名代码块；宏显示 `#define` 签名，有调用点且
+  展开可用时追加 `Expands to:` 代码块，仅异常时追加一行状态；表达式显示类型代码块；
+  不显示路径、kind、guard、confidence、evidence、候选列表。Debug 保留现有证据并追加宏链、
+  一层展开、来源/候选、资源计数。开关为 `.lwclangd.toml` `[hover] debug`（默认 false），
+  由 `analysis.Query.Debug`/`analysis.Hover.Debug` 传入 LSP，`hoverMarkdown` 的
+  `Kind`/`Unknown`/`Evidence` 只在 Debug 追加。
+- **理由**：默认回答“这是什么/展开成什么”，详细证据放 Debug；必须同时改 analysis 与 LSP
+  映射，否则通用证据追加会让简洁模式失效。候选排序按 P3-010 共用。
+- **状态**：已定（实现待做）。
+
+### P3-019 递归 Makefile 设计定稿
+- **决策**：`makefile.Result` 增加 `Scopes []Scope`（`Directory/Makefile/Flags/Caveats`），保留
+  聚合 `Flags` 兼容；新增树形解析入口，每次 make invocation 独立 cwd/变量表，识别
+  `$(MAKE) -C`/`--directory=`/`cd && $(MAKE)` 及命令行 `VAR=value`，按 make 语义传播
+  export/命令行变量（父普通变量不自动继承）；补 `CURDIR`/`MAKEFILE_LIST`/`MAKE`/`MAKELEVEL`
+  与纯文本函数；`$(shell)`/`$(eval)` 不执行并记 caveat；未定义外部变量按 P3-011 判 Unknown；
+  递归深度 8、文件数 512、include 深度 8，`(cwd, makefile)` 防环。配置层新增
+  `MakefileFlagsFor(path)` 按最长目录前缀匹配，优先级 compile_commands > Makefile scope >
+  TOML root。
+- **理由**：真实仓库根 Makefile 只递归、子目录独立编译；当前全局 flags 合并会污染兄弟目录，
+  必须按目录作用域解析。静态解析不执行 make，符合 P3-008。
+- **状态**：已定（实现待做）。
+
+### P3-020 第三期实施计划与权重
+- **决策**：按 `docs/PHASE3_PLAN.md` 推进。权重：sysroot/profile、递归 Makefile、hover 分层+
+  候选排序最高；宏展开接入次之；pb-c.h 与语料验收随后。实现顺序：M0 hover/Debug/候选排序 →
+  M1 宏展开接入 → M2 sysroot/profile → M3 递归 Makefile → M4 pb-c.h → M5 合成工程与语料。
+- **理由**：按真实工作流收益与依赖关系排序；宏展开纯包已完成，可并行接入。
+- **状态**：已定。
+
+### P3-021 宏展开 cap 状态语义
+- **决策**：所有资源 cap（深度、步数、输出 token、时间、宏体/实参字节、实参/形参数量）触发
+  均返回 `partial`/`truncated` 并带原因；语法/语义错误（变参宏、参数个数不匹配、非法粘贴、
+  非法算子位置）返回 `unavailable`。额外设置 worklist 上限 4×MaxTokens 作为保护。
+- **理由**：cap 是资源保护，不是语义错误；统一返回 partial 便于调用方展示已确定前缀并标明
+  截断。`docs/MACRO_EXPANSION_DESIGN.md` 的 cap 表按此对齐。
+- **状态**：已定（`internal/macroexpand` 已按此实现）。
+
 ---
 
 ## 2026-12-23（一期/二期）
