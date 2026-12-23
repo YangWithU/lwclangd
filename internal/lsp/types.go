@@ -123,6 +123,41 @@ type RenamePlan struct {
 	Files       []DocumentEdits
 }
 
+// CallHierarchyRequest asks for call hierarchy data at a cursor position in
+// File. Offset is a UTF-8 byte offset identifying the function item (its name
+// token), matching how the client round-trips CallHierarchyItem.selectionRange.
+type CallHierarchyRequest struct {
+	File   model.FileID
+	Offset uint32
+}
+
+// CallHierarchyItem is one function or macro node in the call hierarchy.
+// Detail carries the qualified name plus honest edge annotations.
+type CallHierarchyItem struct {
+	Name          string
+	Kind          model.SymbolKind
+	File          model.FileID
+	Span          model.Span
+	SelectionSpan model.Span
+	Detail        string
+}
+
+// CallHierarchyIncomingCall is one caller of the queried function. FromRanges
+// are call-site spans in FromFile (the caller).
+type CallHierarchyIncomingCall struct {
+	From       CallHierarchyItem
+	FromFile   model.FileID
+	FromRanges []model.Span
+}
+
+// CallHierarchyOutgoingCall is one callee called by the queried function.
+// FromRanges are call-site spans in FromFile (the caller, not the callee).
+type CallHierarchyOutgoingCall struct {
+	To         CallHierarchyItem
+	FromFile   model.FileID
+	FromRanges []model.Span
+}
+
 // HighlightKind classifies a document highlight.
 type HighlightKind uint8
 

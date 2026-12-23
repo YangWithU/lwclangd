@@ -235,6 +235,9 @@ const (
 	queryReferences
 	queryPrepareRename
 	queryRename
+	queryPrepareCallHierarchy
+	queryIncomingCalls
+	queryOutgoingCalls
 	queryStatus
 )
 
@@ -276,6 +279,12 @@ func lookupMethod(method string) (methodSpec, bool) {
 		return methodSpec{kind: queryPrepareRename, heavy: true}, true
 	case protocol.MethodTextDocumentRename:
 		return methodSpec{kind: queryRename, heavy: true}, true
+	case protocol.MethodTextDocumentPrepareCallHierarchy:
+		return methodSpec{kind: queryPrepareCallHierarchy, heavy: true}, true
+	case protocol.MethodCallHierarchyIncomingCalls:
+		return methodSpec{kind: queryIncomingCalls, heavy: true}, true
+	case protocol.MethodCallHierarchyOutgoingCalls:
+		return methodSpec{kind: queryOutgoingCalls, heavy: true}, true
 	case MethodStatus:
 		return methodSpec{kind: queryStatus, heavy: false}, true
 	default:
@@ -866,6 +875,35 @@ func (sess *session) callService(ctx context.Context, kind queryKind, req queryR
 			return nil, nil
 		}
 		return sess.mapRenamePlan(plan)
+	case queryPrepareCallHierarchy:
+		items, err := svc.PrepareCallHierarchy(ctx, CallHierarchyRequest{File: req.file, Offset: req.offset})
+		if err != nil {
+			return nil, err
+		}
+		if len(items) == 0 {
+			return nil, nil
+		}
+		out := make([]protocol.CallHierarchyItem, 0, len(items))
+		for _, item := range items {
+			mapped, err := sess.mapCallHierarchyItem(item)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, mapped)
+		}
+		return out, nil
+	case queryIncomingCalls:
+		calls, err := svc.IncomingCalls(ctx, CallHierarchyRequest{File: req.file, Offset: req.offset})
+		if err != nil {
+			return nil, err
+		}
+		return sess.mapIncomingCalls(calls)
+	case queryOutgoingCalls:
+		calls, err := svc.OutgoingCalls(ctx, CallHierarchyRequest{File: req.file, Offset: req.offset})
+		if err != nil {
+			return nil, err
+		}
+		return sess.mapOutgoingCalls(calls)
 	case queryStatus:
 		st, err := svc.Status(ctx)
 		if err != nil {

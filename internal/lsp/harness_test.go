@@ -46,6 +46,9 @@ type fakeService struct {
 	highlights       func(context.Context, lsp.HighlightRequest) ([]lsp.Highlight, error)
 	references       func(context.Context, lsp.ReferencesRequest) ([]lsp.Location, error)
 	prepareRename    func(context.Context, lsp.PrepareRenameRequest) (*lsp.PrepareRenameResult, error)
+	prepareCalls     func(context.Context, lsp.CallHierarchyRequest) ([]lsp.CallHierarchyItem, error)
+	incomingCalls    func(context.Context, lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error)
+	outgoingCalls    func(context.Context, lsp.CallHierarchyRequest) ([]lsp.CallHierarchyOutgoingCall, error)
 	rename           func(context.Context, lsp.RenameRequest) (*lsp.RenamePlan, error)
 	didOpen          func(context.Context, model.FileID, []byte) error
 	didChange        func(context.Context, model.FileID, []lsp.Edit) error
@@ -156,6 +159,30 @@ func (f *fakeService) References(ctx context.Context, req lsp.ReferencesRequest)
 	f.record(callRecord{Method: "References", File: req.File, Offset: req.Offset})
 	if f.references != nil {
 		return f.references(ctx, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) PrepareCallHierarchy(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyItem, error) {
+	f.record(callRecord{Method: "PrepareCallHierarchy", File: req.File, Offset: req.Offset})
+	if f.prepareCalls != nil {
+		return f.prepareCalls(ctx, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) IncomingCalls(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error) {
+	f.record(callRecord{Method: "IncomingCalls", File: req.File, Offset: req.Offset})
+	if f.incomingCalls != nil {
+		return f.incomingCalls(ctx, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) OutgoingCalls(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyOutgoingCall, error) {
+	f.record(callRecord{Method: "OutgoingCalls", File: req.File, Offset: req.Offset})
+	if f.outgoingCalls != nil {
+		return f.outgoingCalls(ctx, req)
 	}
 	return nil, nil
 }

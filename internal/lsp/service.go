@@ -28,6 +28,9 @@ type Service interface {
 	WorkspaceSymbols(ctx context.Context, req WorkspaceSymbolRequest) ([]WorkspaceSymbol, error)
 	DocumentHighlights(ctx context.Context, req HighlightRequest) ([]Highlight, error)
 	References(ctx context.Context, req ReferencesRequest) ([]Location, error)
+	PrepareCallHierarchy(ctx context.Context, req CallHierarchyRequest) ([]CallHierarchyItem, error)
+	IncomingCalls(ctx context.Context, req CallHierarchyRequest) ([]CallHierarchyIncomingCall, error)
+	OutgoingCalls(ctx context.Context, req CallHierarchyRequest) ([]CallHierarchyOutgoingCall, error)
 	PrepareRename(ctx context.Context, req PrepareRenameRequest) (*PrepareRenameResult, error)
 	Rename(ctx context.Context, req RenameRequest) (*RenamePlan, error)
 

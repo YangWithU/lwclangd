@@ -121,6 +121,8 @@ func (sess *session) parseQuery(spec methodSpec, params jsonrpc2.RawMessage) (qu
 		return sess.parseDocumentSymbolQuery(params)
 	case queryRename:
 		return sess.parseRenameQuery(params)
+	case queryIncomingCalls, queryOutgoingCalls:
+		return sess.parseCallHierarchyCallQuery(spec.kind, params)
 	default:
 		return sess.parsePositionQuery(spec.kind, params)
 	}
@@ -218,6 +220,12 @@ func (sess *session) parsePositionQuery(kind queryKind, params jsonrpc2.RawMessa
 			return queryRequest{}, errInvalidParams("invalid params")
 		}
 		doc, pos = p.TextDocument, p.Position
+	case queryPrepareCallHierarchy:
+		var p protocol.CallHierarchyPrepareParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
 	default:
 		return queryRequest{}, errInvalidParams("invalid params")
 	}
@@ -276,4 +284,78 @@ func clampOffset(off int) uint32 {
 		return ^uint32(0)
 	}
 	return uint32(off)
+}
+
+// parseCallHierarchyCallQuery parses callHierarchy/incomingCalls and
+// callHierarchy/outgoingCalls params. The item is identified by its URI and
+// the start of its selectionRange (the symbol's name token); the server
+// deliberately keeps no cross-request state, so the item is re-resolved from
+// those two coordinates (D37/D74).
+// validateRawCallItemURI probes the raw item.uri before protocol.Unmarshal,
+// which normalizes a relative string into an absolute file URI and would
+// otherwise hide a malformed client request.
+func validateRawCallItemURI(params jsonrpc2.RawMessage) *jsonrpc2.Error {
+	var probe struct {
+		Item *struct {
+			URI *string `json:"uri"`
+		} `json:"item"`
+	}
+	if err := json.Unmarshal(params, &probe); err != nil {
+		return errInvalidParams("invalid params")
+	}
+	if probe.Item == nil || probe.Item.URI == nil {
+		return errInvalidParams("missing item.uri")
+	}
+	if err := validateURIString(*probe.Item.URI); err != nil {
+		return errInvalidParams("invalid URI")
+	}
+	return nil
+}
+
+func (sess *session) parseCallHierarchyCallQuery(kind queryKind, params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	if len(params) == 0 || isJSONNull(params) {
+		return queryRequest{}, errInvalidParams("missing params")
+	}
+	if rpcErr := validateRawCallItemURI(params); rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	var (
+		uriStr string
+		start  protocol.Position
+	)
+	switch kind {
+	case queryIncomingCalls:
+		var p protocol.CallHierarchyIncomingCallsParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		uriStr = string(p.Item.URI)
+		start = p.Item.SelectionRange.Start
+	case queryOutgoingCalls:
+		var p protocol.CallHierarchyOutgoingCallsParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		uriStr = string(p.Item.URI)
+		start = p.Item.SelectionRange.Start
+	default:
+		return queryRequest{}, errInvalidParams("invalid params")
+	}
+	if strings.TrimSpace(uriStr) == "" {
+		return queryRequest{}, errInvalidParams("missing item.uri")
+	}
+	if err := validateURIString(uriStr); err != nil {
+		return queryRequest{}, errInvalidParams("invalid URI")
+	}
+	file, _, rpcErr := sess.resolveURI(uri.URI(uriStr))
+	if rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	idx := sess.lineIndex(file)
+	off := idx.ByteOffsetAt(clampInt(start.Line), clampInt(start.Character))
+	return queryRequest{
+		kind:   kind,
+		file:   file,
+		offset: clampOffset(off),
+	}, nil
 }

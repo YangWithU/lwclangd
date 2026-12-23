@@ -34,6 +34,7 @@ func serverCapabilities() protocol.ServerCapabilities {
 		ReferencesProvider:        protocol.Boolean(true),
 		DocumentSymbolProvider:    protocol.Boolean(true),
 		WorkspaceSymbolProvider:   protocol.Boolean(true),
+		CallHierarchyProvider:     protocol.Boolean(true),
 	}
 	prepare := true
 	caps.RenameProvider = &protocol.RenameOptions{PrepareProvider: &prepare}
@@ -387,4 +388,71 @@ func (sess *session) mapRenamePlan(plan *RenamePlan) (protocol.WorkspaceEdit, er
 		changes[PathToURI(path)] = edits
 	}
 	return protocol.WorkspaceEdit{Changes: changes}, nil
+}
+
+// mapCallHierarchyItem converts one call hierarchy item to the protocol shape.
+// Range is the enclosing symbol span and SelectionRange the name token; both
+// are mapped through the per-file UTF-16 line index.
+func (sess *session) mapCallHierarchyItem(item CallHierarchyItem) (protocol.CallHierarchyItem, error) {
+	path, ok := sess.pathFor(item.File)
+	if !ok {
+		return protocol.CallHierarchyItem{}, fmt.Errorf("lsp: no path for file %d", item.File)
+	}
+	idx := sess.lineIndex(item.File)
+	rng := spanToRange(idx, item.Span)
+	sel := rng
+	if item.SelectionSpan.Valid() {
+		sel = spanToRange(idx, item.SelectionSpan)
+	}
+	out := protocol.CallHierarchyItem{
+		Name:           item.Name,
+		Kind:           symbolKind(item.Kind),
+		URI:            PathToURI(path),
+		Range:          rng,
+		SelectionRange: sel,
+	}
+	if item.Detail != "" {
+		detail := item.Detail
+		out.Detail = &detail
+	}
+	return out, nil
+}
+
+// mapIncomingCalls converts incoming edges. FromRanges are relative to the
+// caller item (FromFile), which may be a different file than the queried item.
+func (sess *session) mapIncomingCalls(calls []CallHierarchyIncomingCall) ([]protocol.CallHierarchyIncomingCall, error) {
+	out := make([]protocol.CallHierarchyIncomingCall, 0, len(calls))
+	for _, call := range calls {
+		from, err := sess.mapCallHierarchyItem(call.From)
+		if err != nil {
+			return nil, err
+		}
+		ranges := sess.mapCallRanges(call.FromFile, call.FromRanges)
+		out = append(out, protocol.CallHierarchyIncomingCall{From: from, FromRanges: ranges})
+	}
+	return out, nil
+}
+
+// mapOutgoingCalls converts outgoing edges. FromRanges are relative to the
+// queried caller (FromFile), not the callee item.
+func (sess *session) mapOutgoingCalls(calls []CallHierarchyOutgoingCall) ([]protocol.CallHierarchyOutgoingCall, error) {
+	out := make([]protocol.CallHierarchyOutgoingCall, 0, len(calls))
+	for _, call := range calls {
+		to, err := sess.mapCallHierarchyItem(call.To)
+		if err != nil {
+			return nil, err
+		}
+		ranges := sess.mapCallRanges(call.FromFile, call.FromRanges)
+		out = append(out, protocol.CallHierarchyOutgoingCall{To: to, FromRanges: ranges})
+	}
+	return out, nil
+}
+
+func (sess *session) mapCallRanges(file model.FileID, spans []model.Span) []protocol.Range {
+	idx := sess.lineIndex(file)
+	out := make([]protocol.Range, 0, len(spans))
+	for _, span := range spans {
+		out = append(out, spanToRange(idx, span))
+	}
+	return out
 }

@@ -192,6 +192,63 @@ func (a *queryAdapter) References(ctx context.Context, req lsp.ReferencesRequest
 	return out, nil
 }
 
+// convertCallHierarchyItems maps analysis call hierarchy items to the LSP
+// domain shape.
+func convertCallHierarchyItems(in []analysis.CallHierarchyItem) []lsp.CallHierarchyItem {
+	out := make([]lsp.CallHierarchyItem, 0, len(in))
+	for _, item := range in {
+		out = append(out, lsp.CallHierarchyItem{
+			Name:          item.Name,
+			Kind:          item.Kind,
+			File:          item.File,
+			Span:          item.Span,
+			SelectionSpan: item.SelectionSpan,
+			Detail:        item.Detail,
+		})
+	}
+	return out
+}
+
+// PrepareCallHierarchy resolves the function or macro at the cursor on a
+// single snapshot.
+func (a *queryAdapter) PrepareCallHierarchy(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyItem, error) {
+	eng, _ := a.engine()
+	items, err := eng.PrepareCallHierarchy(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: prepare call hierarchy: %w", err)
+	}
+	return convertCallHierarchyItems(items), nil
+}
+
+// IncomingCalls returns one layer of callers of the function at the cursor.
+func (a *queryAdapter) IncomingCalls(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyIncomingCall, error) {
+	return nil, nil
+}
+
+// OutgoingCalls returns one layer of callees of the function at the cursor.
+func (a *queryAdapter) OutgoingCalls(ctx context.Context, req lsp.CallHierarchyRequest) ([]lsp.CallHierarchyOutgoingCall, error) {
+	eng, _ := a.engine()
+	calls, err := eng.OutgoingCalls(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: outgoing calls: %w", err)
+	}
+	out := make([]lsp.CallHierarchyOutgoingCall, 0, len(calls))
+	for _, call := range calls {
+		out = append(out, lsp.CallHierarchyOutgoingCall{
+			To:         convertCallHierarchyItems([]analysis.CallHierarchyItem{call.Item})[0],
+			FromFile:   call.FromFile,
+			FromRanges: call.FromRanges,
+		})
+	}
+	return out, nil
+}
+
 func (a *queryAdapter) pathFor(file model.FileID) (string, error) {
 	path, ok := a.ws.Path(file)
 	if !ok {

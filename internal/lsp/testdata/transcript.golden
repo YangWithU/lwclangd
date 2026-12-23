@@ -3,6 +3,7 @@
   "jsonrpc": "2.0",
   "result": {
     "capabilities": {
+      "callHierarchyProvider": true,
       "declarationProvider": true,
       "definitionProvider": true,
       "documentHighlightProvider": true,

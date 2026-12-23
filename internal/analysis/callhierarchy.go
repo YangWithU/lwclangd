@@ -1,0 +1,640 @@
+package analysis
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"lwclangd/internal/model"
+)
+
+// This file implements the read-only call hierarchy pipeline (RENAME_
+// CALLHIERARCHY design Part B, D74). The call graph is never materialized and
+// never persisted: every request resolves one layer of edges on demand from
+// the occurrence facts (D37). A call edge is grounded in an OccurrenceCall
+// site; its callee is the call's callee name occurrence, resolved through the
+// same target resolution the definition/references pipelines use.
+//
+// Honest edge annotations are carried in the item's free-form detail field
+// (the LSP call hierarchy protocol has no dedicated cycle/ambiguity fields):
+// recursive, mutually recursive, ambiguous, indirect, via macro and guard
+// state. Annotations are derived per edge and merged when multiple call sites
+// collapse onto the same item.
+
+// CallHierarchyItem is one function or macro node in the call hierarchy.
+type CallHierarchyItem struct {
+	// Name is the unqualified symbol name.
+	Name string
+	// Kind is the model symbol kind (function, or macro for the unsupported
+	// macro-expansion placeholder).
+	Kind model.SymbolKind
+	// File is the file containing the symbol's declaration/definition.
+	File model.FileID
+	// Span covers the whole symbol (or the macro definition).
+	Span model.Span
+	// SelectionSpan covers the symbol's name token.
+	SelectionSpan model.Span
+	// Detail carries the qualified name plus honest edge annotations.
+	Detail string
+}
+
+// CallHierarchyCall is one call edge oriented by the query: for incoming
+// calls Item is the caller, for outgoing calls Item is the callee. FromRanges
+// are the call-site spans in FromFile (the caller for both directions).
+type CallHierarchyCall struct {
+	Item       CallHierarchyItem
+	FromFile   model.FileID
+	FromRanges []model.Span
+}
+
+// callAnnotations is the edge-level honesty metadata rendered into Detail.
+type callAnnotations struct {
+	recursive  bool
+	mutualWith string
+	ambiguous  int
+	indirect   string
+	viaMacro   string
+	guard      string
+}
+
+// String renders the annotations in the design's detail order. It returns ""
+// when the edge has nothing to report.
+func (a callAnnotations) String() string {
+	parts := make([]string, 0, 6)
+	if a.recursive {
+		parts = append(parts, "recursive")
+	}
+	if a.mutualWith != "" {
+		parts = append(parts, "mutually recursive with "+a.mutualWith)
+	}
+	if a.ambiguous > 1 {
+		parts = append(parts, fmt.Sprintf("ambiguous (%d candidates)", a.ambiguous))
+	}
+	if a.indirect != "" {
+		parts = append(parts, a.indirect)
+	}
+	if a.viaMacro != "" {
+		parts = append(parts, "via macro "+a.viaMacro)
+	}
+	if a.guard != "" {
+		parts = append(parts, a.guard)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// apply appends the rendered annotations to a base detail.
+func (a callAnnotations) apply(detail string) string {
+	ann := a.String()
+	if ann == "" {
+		return detail
+	}
+	if detail == "" {
+		return ann
+	}
+	return detail + " · " + ann
+}
+
+// merge folds another edge's annotations into a (grouping repeated call
+// sites of the same item). Ambiguity keeps the largest candidate count.
+func (a *callAnnotations) merge(b callAnnotations) {
+	a.recursive = a.recursive || b.recursive
+	if a.mutualWith == "" {
+		a.mutualWith = b.mutualWith
+	}
+	if b.ambiguous > a.ambiguous {
+		a.ambiguous = b.ambiguous
+	}
+	if a.indirect == "" {
+		a.indirect = b.indirect
+	}
+	if a.viaMacro == "" {
+		a.viaMacro = b.viaMacro
+	}
+	if a.guard == "" {
+		a.guard = b.guard
+	}
+}
+
+// PrepareCallHierarchy resolves the function or macro at q and returns the
+// matching hierarchy items. Functions follow the shared definition target
+// resolution (targetAt); overloads that do not merge into one entity each get
+// an item. Preparing on a macro name returns the honest "expand not
+// supported" placeholder (design B.3).
+func (e *Engine) PrepareCallHierarchy(ctx context.Context, q Query) ([]CallHierarchyItem, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	env, ok := e.newEnv(q.File)
+	if !ok {
+		return nil, errors.New("analysis: call hierarchy: file not found in facts")
+	}
+	ts := e.targetAt(env, q)
+	items := make([]CallHierarchyItem, 0, len(ts.symbols)+len(ts.macroCands)+len(ts.macros))
+	seenMacro := make(map[[3]uint32]bool)
+	addMacro := func(name string, file model.FileID, span, sel model.Span, guard model.GuardID) {
+		if !span.Valid() {
+			span = sel
+		}
+		if !sel.Valid() {
+			sel = span
+		}
+		if !span.Valid() {
+			return
+		}
+		key := [3]uint32{uint32(file), span.Start, span.End}
+		if seenMacro[key] {
+			return
+		}
+		seenMacro[key] = true
+		items = append(items, e.macroHierarchyItem(env, name, file, span, sel, guard))
+	}
+	for _, mc := range ts.macroCands {
+		addMacro(mc.macro.Name, mc.macro.File, mc.macro.Span, mc.macro.Span, mc.macro.Guard)
+	}
+	for _, m := range ts.macros {
+		addMacro(m.Name, m.File, m.Span, m.Span, m.Guard)
+	}
+	seen := make(map[model.SymbolID]bool)
+	for _, sym := range ts.symbols {
+		if sym.Kind == model.SymbolMacro {
+			addMacro(sym.Name, sym.File, sym.Span, sym.NameSpan, sym.Guard)
+			continue
+		}
+		if sym.Kind != model.SymbolFunction {
+			continue
+		}
+		if seen[sym.ID] {
+			continue
+		}
+		dup := false
+		for _, item := range items {
+			if item.Kind == model.SymbolFunction && item.File == sym.File && item.Name == sym.Name && item.Span == sym.Span {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
+		}
+		seen[sym.ID] = true
+		items = append(items, e.callItemForSymbol(env, sym))
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].File != items[j].File {
+			return items[i].File < items[j].File
+		}
+		if items[i].Span.Start != items[j].Span.Start {
+			return items[i].Span.Start < items[j].Span.Start
+		}
+		return items[i].Name < items[j].Name
+	})
+	return items, nil
+}
+
+// OutgoingCalls returns the calls made from the function at q. Only one layer
+// is computed; callers expand the tree by issuing one request per item.
+func (e *Engine) OutgoingCalls(ctx context.Context, q Query) ([]CallHierarchyCall, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	env, ok := e.newEnv(q.File)
+	if !ok {
+		return nil, errors.New("analysis: call hierarchy: file not found in facts")
+	}
+	targets := e.callTargetFunctions(env, q)
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	edges, err := e.outgoingEdges(ctx, targets[0])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CallHierarchyCall, 0, len(edges))
+	for _, edge := range edges {
+		out = append(out, CallHierarchyCall{Item: edge.item, FromFile: edge.fromFile, FromRanges: edge.ranges})
+	}
+	return out, nil
+}
+
+// hierarchyEdge is one resolved, grouped call edge. It keeps the target
+// symbol for the tree helper; only the exported CallHierarchyCall is part of
+// the LSP-facing surface.
+type hierarchyEdge struct {
+	item     CallHierarchyItem
+	symbol   model.Symbol
+	hasSym   bool
+	fromFile model.FileID
+	ranges   []model.Span
+	annos    callAnnotations
+}
+
+// outgoingEdges resolves every call site inside caller's body and groups the
+// results by target entity. The grouping key is the target symbol so repeated
+// calls collapse into one item with multiple FromRanges.
+func (e *Engine) outgoingEdges(ctx context.Context, caller model.Symbol) ([]hierarchyEdge, error) {
+	fenv, ok := e.newEnv(caller.File)
+	if !ok {
+		return nil, nil
+	}
+	sites := e.callSitesInFile(caller.File)
+	edges := make([]hierarchyEdge, 0)
+	for _, site := range sites {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		fn, ok := fenv.view.enclosingFunction(site.callSpan.Start)
+		if !ok || !fenv.sameEntity(fn, caller) {
+			continue
+		}
+		if e.callSiteGuardInactive(fenv, site) {
+			continue
+		}
+		res := e.resolveCallSite(fenv, site)
+		if res.macro || len(res.symbols) == 0 {
+			continue
+		}
+		for _, callee := range res.symbols {
+			item := e.callItemForSymbol(fenv, callee)
+			annos := e.outgoingAnnotations(ctx, fenv, caller, callee, site, res)
+			edges = append(edges, hierarchyEdge{
+				item:     item,
+				symbol:   callee,
+				hasSym:   true,
+				fromFile: caller.File,
+				ranges:   []model.Span{site.callSpan},
+				annos:    annos,
+			})
+		}
+	}
+	return mergeHierarchyEdges(edges), nil
+}
+
+// callSitesInFile reconstructs the call sites of one file from its persisted
+// occurrence facts. A call site is an OccurrenceCall plus the narrowest callee
+// occurrence inside it: for a direct call the callee is the leading identifier
+// occurrence; for a member call it is the member name. Occurrences inside a
+// nested call expression belong to that inner call, not the outer one.
+func (e *Engine) callSitesInFile(file model.FileID) []callSite {
+	facts, ok := e.factsFor(file)
+	if !ok {
+		return nil
+	}
+	occs := facts.Occurrences
+	if len(occs) == 0 {
+		return nil
+	}
+	callSpans := make([]model.Span, 0, 8)
+	for i := range occs {
+		if occs[i].Kind == model.OccurrenceCall && occs[i].Span.Valid() {
+			callSpans = append(callSpans, occs[i].Span)
+		}
+	}
+	if len(callSpans) == 0 {
+		return nil
+	}
+	sites := make([]callSite, 0, len(callSpans))
+	for i := range occs {
+		call := occs[i]
+		if call.Kind != model.OccurrenceCall || !call.Span.Valid() {
+			continue
+		}
+		memberIdx, identIdx := -1, -1
+		for j := range occs {
+			occ := occs[j]
+			if occ.Kind != model.OccurrenceIdent && occ.Kind != model.OccurrenceMember {
+				continue
+			}
+			if occ.Span.Start < call.Span.Start || occ.Span.End > call.Span.End {
+				continue
+			}
+			if inNestedCall(call.Span, occ.Span, callSpans) {
+				continue
+			}
+			if occ.Kind == model.OccurrenceMember {
+				if memberIdx < 0 || occ.Span.Start > occs[memberIdx].Span.Start ||
+					(occ.Span.Start == occs[memberIdx].Span.Start && occ.Span.End > occs[memberIdx].Span.End) {
+					memberIdx = j
+				}
+				continue
+			}
+			if identIdx < 0 || occ.Span.Start < occs[identIdx].Span.Start ||
+				(occ.Span.Start == occs[identIdx].Span.Start && occ.Span.End > occs[identIdx].Span.End) {
+				identIdx = j
+			}
+		}
+		chosen := memberIdx
+		if chosen < 0 {
+			chosen = identIdx
+		}
+		if chosen < 0 {
+			continue
+		}
+		callee := occs[chosen]
+		sites = append(sites, callSite{
+			file:       file,
+			callSpan:   call.Span,
+			calleeSpan: callee.Span,
+			name:       callee.Name,
+			kind:       callee.Kind,
+			ns:         callee.NS,
+			args:       call.Args,
+			guard:      callee.Guard,
+		})
+	}
+	sort.SliceStable(sites, func(i, j int) bool {
+		if sites[i].callSpan.Start != sites[j].callSpan.Start {
+			return sites[i].callSpan.Start < sites[j].callSpan.Start
+		}
+		return sites[i].calleeSpan.Start < sites[j].calleeSpan.Start
+	})
+	return sites
+}
+
+// inNestedCall reports whether occ sits inside a call span strictly nested
+// within call: such an occurrence belongs to the inner call.
+func inNestedCall(call, occ model.Span, calls []model.Span) bool {
+	for _, nested := range calls {
+		if nested == call {
+			continue
+		}
+		if nested.Start >= call.Start && nested.End <= call.End &&
+			occ.Start >= nested.Start && occ.End <= nested.End {
+			return true
+		}
+	}
+	return false
+}
+
+// callSite is one syntactic call site together with the callee occurrence
+// that identifies its target.
+type callSite struct {
+	file       model.FileID
+	callSpan   model.Span
+	calleeSpan model.Span
+	name       string
+	kind       model.OccurrenceKind
+	ns         model.NameSpace
+	args       uint16
+	guard      model.GuardID
+}
+
+// callResolution is the cached, annotated-agnostic outcome of resolving one
+// call site's callee.
+type callResolution struct {
+	macro         bool
+	symbols       []model.Symbol
+	ambiguous     int
+	indirect      bool
+	indirectLabel string
+}
+
+// resolveCallSite resolves the callee through the shared use-site target
+// resolution (targetAt, the same path hover/definition take). Function
+// candidates are arity-filtered and deduplicated by entity; macros are
+// reported separately because v1 does not expand them.
+func (e *Engine) resolveCallSite(env *queryEnv, site callSite) callResolution {
+	ts := e.targetAt(env, Query{File: site.file, Offset: site.calleeSpan.Start})
+	if len(ts.macroCands) > 0 || len(ts.macros) > 0 {
+		return callResolution{macro: true}
+	}
+	for _, sym := range ts.symbols {
+		if sym.Kind == model.SymbolMacro {
+			return callResolution{macro: true}
+		}
+	}
+	call := &callInfo{arity: int(site.args), known: true}
+	syms := filterTargetSymbolsByCall(ts.symbols, call)
+	out := make([]model.Symbol, 0, len(syms))
+	for _, sym := range syms {
+		if sym.Kind != model.SymbolFunction {
+			continue
+		}
+		dup := false
+		for _, kept := range out {
+			if env.sameEntity(kept, sym) {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
+		}
+		out = append(out, sym)
+	}
+	if len(out) > 0 {
+		res := callResolution{symbols: out}
+		if len(out) > 1 {
+			res.ambiguous = len(out)
+		}
+		return res
+	}
+	return callResolution{}
+}
+
+// callTargetFunctions returns the distinct function entities the cursor at q
+// resolves to (macros and non-callable targets yield none).
+func (e *Engine) callTargetFunctions(env *queryEnv, q Query) []model.Symbol {
+	ts := e.targetAt(env, q)
+	out := make([]model.Symbol, 0, len(ts.symbols))
+	for _, sym := range ts.symbols {
+		if sym.Kind != model.SymbolFunction {
+			continue
+		}
+		dup := false
+		for _, kept := range out {
+			if env.sameEntity(kept, sym) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, sym)
+		}
+	}
+	return out
+}
+
+// callItemForSymbol builds the base hierarchy item for a function symbol.
+func (e *Engine) callItemForSymbol(env *queryEnv, sym model.Symbol) CallHierarchyItem {
+	span := sym.Span
+	sel := sym.NameSpan
+	if !span.Valid() {
+		span = sel
+	}
+	if !sel.Valid() {
+		sel = span
+	}
+	return CallHierarchyItem{
+		Name:          sym.Name,
+		Kind:          sym.Kind,
+		File:          sym.File,
+		Span:          span,
+		SelectionSpan: sel,
+		Detail:        e.callSymbolDetail(env, sym),
+	}
+}
+
+// macroHierarchyItem builds the unsupported-expansion placeholder (design
+// B.3): the macro is visible in the hierarchy but its expansion is not
+// modelled, so it has no edges.
+func (e *Engine) macroHierarchyItem(env *queryEnv, name string, file model.FileID, span, sel model.Span, guard model.GuardID) CallHierarchyItem {
+	detail := "macro; expand not supported"
+	if g := e.guardLabel(env, file, guard); g != "" {
+		detail = g + " " + detail
+	}
+	return CallHierarchyItem{
+		Name:          name,
+		Kind:          model.SymbolMacro,
+		File:          file,
+		Span:          span,
+		SelectionSpan: sel,
+		Detail:        detail,
+	}
+}
+
+// callSymbolDetail is the base detail: optional guard prefix plus
+// "file::qualifiedName" (design B.2 template).
+func (e *Engine) callSymbolDetail(env *queryEnv, sym model.Symbol) string {
+	name := sym.QualifiedName
+	if name == "" {
+		name = sym.Name
+	}
+	base := name
+	if facts, ok := e.factsFor(sym.File); ok && facts.Path != "" {
+		base = filepath.Base(facts.Path) + "::" + name
+	}
+	if g := e.guardLabel(env, sym.File, sym.Guard); g != "" {
+		base = g + " " + base
+	}
+	return base
+}
+
+// guardLabel renders the guard state annotation for a guard region. Active
+// and unguarded sites need no annotation (D38 honesty: only deviations are
+// surfaced, and unknown is never silently treated as active).
+func (e *Engine) guardLabel(env *queryEnv, file model.FileID, g model.GuardID) string {
+	if g == model.NoGuard || g < 0 {
+		return ""
+	}
+	state, _, known := env.guardState(file, g)
+	if known && state == model.GuardActive {
+		return ""
+	}
+	cond := ""
+	if facts, ok := e.factsFor(file); ok && int(g) < len(facts.Guards) {
+		cond = facts.Guards[int(g)].CondText
+	}
+	if cond == "" {
+		cond = fmt.Sprintf("guard %d", g)
+	}
+	label := "[guard: " + cond
+	switch {
+	case !known || state == model.GuardUnknown:
+		label += " (unknown)"
+	case state == model.GuardInactive:
+		label += " (inactive)"
+	}
+	return label + "]"
+}
+
+// callSiteGuardInactive reports whether a call site sits in a guard branch
+// known to be inactive; such edges are not produced at all.
+func (e *Engine) callSiteGuardInactive(env *queryEnv, site callSite) bool {
+	state, _, known := env.guardState(site.file, site.guard)
+	return known && state == model.GuardInactive
+}
+
+// callSiteGuardLabel renders the call site's guard annotation (inactive sites
+// are dropped before this is called).
+func (e *Engine) callSiteGuardLabel(env *queryEnv, site callSite) string {
+	return e.guardLabel(env, site.file, site.guard)
+}
+
+// outgoingAnnotations derives the honest edge labels for caller -> callee.
+func (e *Engine) outgoingAnnotations(_ context.Context, env *queryEnv, caller, callee model.Symbol, site callSite, res callResolution) callAnnotations {
+	a := callAnnotations{}
+	if env.sameEntity(caller, callee) {
+		a.recursive = true
+	}
+	if res.ambiguous > 1 {
+		a.ambiguous = res.ambiguous
+	}
+	a.guard = e.callSiteGuardLabel(env, site)
+	return a
+}
+
+// mergeHierarchyEdges groups repeated call sites of the same item and applies
+// the merged annotations to the item detail.
+func mergeHierarchyEdges(edges []hierarchyEdge) []hierarchyEdge {
+	type groupKey struct {
+		file      model.FileID
+		id        model.SymbolID
+		indirect  bool
+		spanStart uint32
+		name      string
+	}
+	groups := make(map[groupKey]*hierarchyEdge)
+	order := make([]groupKey, 0, len(edges))
+	for i := range edges {
+		edge := &edges[i]
+		key := groupKey{file: edge.item.File, name: edge.item.Name}
+		if edge.hasSym {
+			key.id = edge.symbol.ID
+		} else {
+			key.indirect = true
+			key.spanStart = edge.item.Span.Start
+		}
+		group, ok := groups[key]
+		if !ok {
+			groups[key] = edge
+			order = append(order, key)
+			continue
+		}
+		group.ranges = append(group.ranges, edge.ranges...)
+		group.annos.merge(edge.annos)
+	}
+	out := make([]hierarchyEdge, 0, len(order))
+	for _, key := range order {
+		group := groups[key]
+		group.ranges = mergeRanges(group.ranges)
+		group.item.Detail = group.annos.apply(group.item.Detail)
+		out = append(out, *group)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].item.File != out[j].item.File {
+			return out[i].item.File < out[j].item.File
+		}
+		if out[i].item.Span.Start != out[j].item.Span.Start {
+			return out[i].item.Span.Start < out[j].item.Span.Start
+		}
+		if out[i].item.Name != out[j].item.Name {
+			return out[i].item.Name < out[j].item.Name
+		}
+		return out[i].item.Span.Start < out[j].item.Span.Start
+	})
+	return out
+}
+
+// mergeRanges deduplicates and orders call-site spans.
+func mergeRanges(ranges []model.Span) []model.Span {
+	if len(ranges) <= 1 {
+		return ranges
+	}
+	sort.SliceStable(ranges, func(i, j int) bool {
+		if ranges[i].Start != ranges[j].Start {
+			return ranges[i].Start < ranges[j].Start
+		}
+		return ranges[i].End < ranges[j].End
+	})
+	out := ranges[:0]
+	for _, r := range ranges {
+		if n := len(out); n > 0 && out[n-1] == r {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
