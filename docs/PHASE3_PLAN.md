@@ -69,7 +69,7 @@
 ### M4 protobuf-c 生成头统一处理
 
 - 决策：**不写专用解析器、不按 `*.pb-c.h` 特判**；按普通 C 头处理。生成头本质是 struct/enum/宏/函数声明，现有 extract 已能解析。
-- 配置：通过 `[[root]]` 指定生成头目录（`kind = "library"`、`headers_only = true`），或把目录加入 workspace root 的 `includes`：
+- 配置：通过 `[[root]]` 指定生成头目录（`kind = "library"`、`headers_only = true`），或把工作区内的目录加入 workspace root 的 `includes`：
   ```toml
   [[root]]
   name = "generated"
@@ -77,6 +77,7 @@
   kind = "library"
   headers_only = true
   ```
+  工作区外的目录必须用 library root 才能被扫描索引；若生成头位于工作区内且路径命中默认 exclude（`build`、`**/generated/**`、`**/.git/**`），需要调整 `[index] exclude` 或把生成头放在独立 root。
 - 同时保证 `protobuf-c/protobuf-c.h` 可达（把 protobuf-c 头目录加入 includes/root，或使用构建机已有路径）；否则 `PROTOBUF_C__BEGIN_DECLS`、`PROTOBUF_C_MESSAGE_INIT` 等宏不可见，类型/宏展开会降级。
 - 验收：合成工程放入 fake `protobuf-c/protobuf-c.h` 与 `*.pb-c.h`；验证生成头内 struct/枚举/函数声明索引、字段跳转、hover 类型、`FOO__...__INIT` 宏展开、include 解析。
 

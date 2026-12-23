@@ -158,6 +158,8 @@
 - **理由**：生成头本质是 struct/enum/宏/函数声明，现有 extract 已支持；已有 include 目录
   机制能统一处理，特判只增加维护面。唯一额外要求是 protobuf-c 公共头可见，否则相关宏
   不可见、类型与展开会降级。
+- **注意**：工作区外的生成头目录必须配置为 library root 才会被扫描索引；工作区内若命中默认
+  exclude（`build`、`**/generated/**`），需调整 `[index] exclude` 或改用独立 root。
 - **验收**：合成工程放 fake `protobuf-c/protobuf-c.h` 与 `*.pb-c.h`，验证索引、跳转、hover、
   宏展开与 include 解析。
 - **状态**：已定。
