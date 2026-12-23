@@ -1,16 +1,17 @@
 package config
 
 import (
+	"strings"
+
 	"lwclangd/internal/config/makefile"
-	"lwclangd/internal/model"
 )
 
 // WithMakefile returns a copy of cfg with a Makefile parse result imported.
-// Include directories and defines from the result are appended into the first
-// workspace root (existing values first, then Makefile values, deduplicated in
-// order), mirroring WithCompileCommands. The raw result is attached so
-// diagnostics can surface source/confidence provenance. cfg is not modified.
-// A nil result clears the attachment.
+// The result is attached for per-path lookup through MakefileFlagsFor; flags
+// are intentionally not flattened into workspace roots because each recursive
+// make invocation has its own directory scope and parent flags must not leak
+// into sibling or child directories. cfg is not modified. A nil result clears
+// the attachment.
 func (cfg *Config) WithMakefile(res *makefile.Result) *Config {
 	if cfg == nil {
 		return nil
@@ -21,24 +22,12 @@ func (cfg *Config) WithMakefile(res *makefile.Result) *Config {
 		return out
 	}
 	out.Makefile = res
-	for i := range out.Roots {
-		if out.Roots[i].Kind != model.RootWorkspace {
-			continue
-		}
-		for _, inc := range res.Flags.Includes {
-			out.Roots[i].Includes = appendUnique(out.Roots[i].Includes, inc.Path)
-		}
-		for _, def := range res.Flags.Defines {
-			out.Roots[i].Defines = appendUnique(out.Roots[i].Defines, def.Value)
-		}
-		break
-	}
 	return out
 }
 
-// MakefileStd returns the -std= value extracted from the Makefile, or empty
-// when none was found. Callers apply compile_commands std with priority over
-// it.
+// MakefileStd returns the aggregate -std= value extracted from the Makefile,
+// or empty when none was found. Per-path consumers should use
+// MakefileFlagsFor instead.
 func (cfg *Config) MakefileStd() string {
 	if cfg == nil || cfg.Makefile == nil {
 		return ""
@@ -53,4 +42,86 @@ func (cfg *Config) MakefileCaveats() []makefile.Caveat {
 		return nil
 	}
 	return cfg.Makefile.Caveats
+}
+
+// MakefileFlagsFor returns the flags of the Makefile scope whose Directory is
+// the longest directory-prefix match for path. Paths are normalized with the
+// same slash/cleaning/case rules as compile_commands lookup; relative paths
+// resolve against ConfigDir. It reports false when no Makefile is attached or
+// no scope matches.
+func (cfg *Config) MakefileFlagsFor(path string) (makefile.ExtractedFlags, bool) {
+	if cfg == nil || cfg.Makefile == nil || len(cfg.Makefile.Scopes) == 0 {
+		return makefile.ExtractedFlags{}, false
+	}
+	resolved, err := resolveSlash(cfg.ConfigDir, path)
+	if err != nil {
+		return makefile.ExtractedFlags{}, false
+	}
+	key := pathKey(resolved)
+	bestLen := -1
+	bestIdx := -1
+	for i, sc := range cfg.Makefile.Scopes {
+		dirKey, ok := cfg.makefileScopeDirKey(sc.Directory)
+		if !ok {
+			continue
+		}
+		if !dirPrefixMatch(key, dirKey) {
+			continue
+		}
+		if len(dirKey) > bestLen {
+			bestLen = len(dirKey)
+			bestIdx = i
+		}
+	}
+	if bestIdx < 0 {
+		return makefile.ExtractedFlags{}, false
+	}
+	return cloneExtractedFlags(cfg.Makefile.Scopes[bestIdx].Flags), true
+}
+
+func (cfg *Config) makefileScopeDirKey(dir string) (string, bool) {
+	s := normalizeSlash(dir)
+	if s == "" {
+		return "", false
+	}
+	if !isAbsSlash(s) {
+		resolved, err := resolveSlash(cfg.ConfigDir, s)
+		if err != nil {
+			return "", false
+		}
+		s = resolved
+	} else {
+		s = cleanSlash(s)
+	}
+	return pathKey(s), true
+}
+
+func dirPrefixMatch(pathKey, dirKey string) bool {
+	if dirKey == "" {
+		return false
+	}
+	if dirKey == "/" {
+		return strings.HasPrefix(pathKey, "/")
+	}
+	trimmed := strings.TrimSuffix(dirKey, "/")
+	if pathKey == trimmed {
+		return true
+	}
+	if strings.HasSuffix(dirKey, "/") {
+		return strings.HasPrefix(pathKey, dirKey)
+	}
+	return strings.HasPrefix(pathKey, dirKey+"/")
+}
+
+func cloneExtractedFlags(f makefile.ExtractedFlags) makefile.ExtractedFlags {
+	out := makefile.ExtractedFlags{Std: f.Std}
+	if f.Defines != nil {
+		out.Defines = make([]makefile.Define, len(f.Defines))
+		copy(out.Defines, f.Defines)
+	}
+	if f.Includes != nil {
+		out.Includes = make([]makefile.Include, len(f.Includes))
+		copy(out.Includes, f.Includes)
+	}
+	return out
 }

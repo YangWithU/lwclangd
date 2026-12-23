@@ -168,10 +168,10 @@ func loadConfig(args Args) (*config.Config, error) {
 // for one directory; the first existing name wins.
 var makefileNames = []string{"GNUmakefile", "makefile", "Makefile"}
 
-// importOptionalMakefile discovers a Makefile in CWD (one hit per root, no
-// subdirectory descent per docs/MAKEFILE_DESIGN.md 4.1), parses it through the
-// pure config/makefile package, and attaches the result. Parse and reader
-// problems only produce a warning: a broken Makefile must degrade, not abort.
+// importOptionalMakefile discovers a Makefile in CWD, parses it and any
+// recursive subdirectory makefiles through the pure config/makefile package,
+// and attaches the per-directory scopes. Parse and reader problems only
+// produce a warning: a broken Makefile must degrade, not abort.
 func importOptionalMakefile(args Args, cfg *config.Config) *config.Config {
 	var mkPath string
 	for _, name := range makefileNames {
@@ -191,20 +191,41 @@ func importOptionalMakefile(args Args, cfg *config.Config) *config.Config {
 	}
 	rootSlash := filepath.ToSlash(args.CWD)
 	read := func(resolved string) ([]byte, error) {
-		// Confine include reads to the workspace root (design 4.1).
+		// Confine makefile reads to the workspace root (design 4.1).
 		if !withinRoot(rootSlash, resolved) {
-			return nil, fmt.Errorf("include escapes workspace root: %s", resolved)
+			return nil, fmt.Errorf("path escapes workspace root: %s", resolved)
 		}
 		return os.ReadFile(filepath.FromSlash(resolved))
 	}
-	res, err := makefile.Parse(data, args.CWD, read, makefile.DefaultParseOptions())
+	opts := makefile.DefaultParseOptions()
+	opts.ListDirs = func(dirSlash string) ([]string, error) {
+		if !withinRoot(rootSlash, dirSlash) {
+			return nil, fmt.Errorf("scan escapes workspace root: %s", dirSlash)
+		}
+		entries, err := os.ReadDir(filepath.FromSlash(dirSlash))
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if e.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+		return names, nil
+	}
+	res, err := makefile.ParseTree(data, rootSlash, filepath.ToSlash(mkPath), read, opts)
 	if err != nil {
 		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: warning: skipping %s: %v\n", mkPath, err)
 		return cfg
 	}
 	for _, c := range res.Caveats {
+		path := mkPath
+		if c.MakefilePath != "" {
+			path = filepath.FromSlash(c.MakefilePath)
+		}
 		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: makefile: %s:%d: %s: %s\n",
-			mkPath, c.Line, c.Kind, c.Detail)
+			path, c.Line, c.Kind, c.Detail)
 	}
 	return cfg.WithMakefile(res)
 }
