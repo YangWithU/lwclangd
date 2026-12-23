@@ -1,0 +1,15 @@
+# Upstream research clones (shallow clones of third-party repositories)
+/research/repos/
+/research/logs/
+
+# Build outputs
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Local editor/tooling
+.idea/
+.vscode/
+.DS_Store
