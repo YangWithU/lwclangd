@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"lwclangd/internal/index"
 	"lwclangd/internal/model"
 )
 
@@ -21,6 +22,7 @@ type analysisFactsShape interface {
 	Roots() []model.Root
 	HeaderContext(file model.FileID) (model.FileID, bool)
 	Generation() uint64
+	OccurrencesByName(ctx context.Context, ns model.NameSpace, name string, pageSize int, cursor index.OccurrenceCursor) (index.OccurrencePage, error)
 }
 
 var _ analysisFactsShape = (*Snapshot)(nil)

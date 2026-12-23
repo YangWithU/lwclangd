@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"lwclangd/internal/index"
 	"lwclangd/internal/model"
 )
 
@@ -46,6 +47,18 @@ type testFacts struct {
 	inits  map[testInitKey]Expr
 	bases  map[testBaseKey][]model.SymbolID
 	hasSyn bool
+
+	// byOccName streams model.SymbolOccurrence rows per (ns, name), the
+	// in-memory stand-in for the store's OccurrencesByName cursor paging.
+	byOccName map[testOccNameKey][]model.SymbolOccurrence
+	// occLookupHook, when set, runs on every OccurrencesByName page fetch;
+	// tests use it to simulate a generation bump mid-stream.
+	occLookupHook func()
+}
+
+type testOccNameKey struct {
+	ns   model.NameSpace
+	name string
 }
 
 func newTestFacts() *testFacts {
@@ -62,6 +75,7 @@ func newTestFacts() *testFacts {
 		occs:      make(map[model.FileID][]Occurrence),
 		inits:     make(map[testInitKey]Expr),
 		bases:     make(map[testBaseKey][]model.SymbolID),
+		byOccName: make(map[testOccNameKey][]model.SymbolOccurrence),
 	}
 }
 
@@ -105,6 +119,52 @@ func (f *testFacts) addBases(file model.FileID, rec model.SymbolID, bases ...mod
 	f.bases[testBaseKey{file: file, rec: rec}] = bases
 }
 
+// addModelOcc registers a persisted use-site occurrence for a file. It feeds
+// both the per-file Occurrences provider and the by-name streaming lookup.
+func (f *testFacts) addModelOcc(file model.FileID, occ model.SymbolOccurrence) {
+	occ.File = file
+	f.byOccName[testOccNameKey{ns: occ.NS, name: occ.Name}] = append(f.byOccName[testOccNameKey{ns: occ.NS, name: occ.Name}], occ)
+}
+
+func (f *testFacts) OccurrencesByName(_ context.Context, ns model.NameSpace, name string, pageSize int, after index.OccurrenceCursor) (index.OccurrencePage, error) {
+	if f.occLookupHook != nil {
+		f.occLookupHook()
+	}
+	rows := f.byOccName[testOccNameKey{ns: ns, name: name}]
+	page := index.OccurrencePage{Items: make([]model.SymbolOccurrence, 0)}
+	if pageSize <= 0 {
+		pageSize = index.DefaultOccurrencePageSize
+	}
+	// Rows are appended in ascending span order per file; emulate the store's
+	// (file_id, file_order) cursor by slicing from the first row after the
+	// cursor position.
+	start := 0
+	if after.Valid {
+		for i, occ := range rows {
+			if occ.File > after.LastFileID {
+				start = i
+				goto found
+			}
+			if occ.File == after.LastFileID && int64(occ.Span.Start) > after.LastOrder {
+				start = i
+				goto found
+			}
+		}
+		return page, nil
+	}
+found:
+	end := start + pageSize
+	if end > len(rows) {
+		end = len(rows)
+	}
+	page.Items = append(page.Items, rows[start:end]...)
+	if end < len(rows) {
+		last := rows[end-1]
+		page.Next = index.OccurrenceCursor{LastFileID: last.File, LastOrder: int64(last.Span.Start), Valid: true}
+	}
+	return page, nil
+}
+
 func (f *testFacts) File(id model.FileID) (model.FileFacts, bool) {
 	v, ok := f.files[id]
 	return v, ok
@@ -138,7 +198,20 @@ func (f *testFacts) FileByPath(path string) (model.FileID, bool) {
 }
 
 func (f *testFacts) AllFileIDs() []model.FileID {
-	return f.allIDs
+	out := append([]model.FileID(nil), f.allIDs...)
+	for id := range f.overlays {
+		found := false
+		for _, existing := range out {
+			if existing == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (f *testFacts) Roots() []model.Root {

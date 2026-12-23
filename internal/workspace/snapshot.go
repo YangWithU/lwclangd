@@ -315,3 +315,15 @@ func (s *Snapshot) HeaderContext(file model.FileID) (model.FileID, bool) {
 
 // Generation returns the index generation captured by this snapshot.
 func (s *Snapshot) Generation() uint64 { return s.generation }
+
+// OccurrencesByName streams use-site occurrences matching (ns, name) exactly
+// from the store, ordered by (file_id, file_order). Overlay (open, unsaved)
+// files are not included: the references pipeline merges their in-memory
+// occurrences separately so unsaved content wins over disk rows.
+func (s *Snapshot) OccurrencesByName(ctx context.Context, ns model.NameSpace, name string,
+	pageSize int, after index.OccurrenceCursor) (index.OccurrencePage, error) {
+	if s.store == nil {
+		return index.OccurrencePage{Items: []model.SymbolOccurrence{}}, nil
+	}
+	return s.store.OccurrencesByName(ctx, ns, name, pageSize, after)
+}
