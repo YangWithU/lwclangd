@@ -94,24 +94,10 @@ func isRegularFile(path string) bool {
 }
 
 // includeSearchDirs returns the ordered explicit include directories for a
-// file: its root's configured includes followed by compile database includes.
+// file: compile database includes, then the matching Makefile scope includes,
+// then the owning root's configured includes.
 func (w *Workspace) includeSearchDirs(cfg *config.Config, roots []rootInfo, path string, rootIdx int) []string {
-	var out []string
-	seen := make(map[string]bool)
-	for _, d := range w.rootIncludeDirs(roots, rootIdx) {
-		out = appendUniquePath(out, seen, d)
-	}
-	if cfg != nil {
-		if cf, ok := cfg.CompileFlagsFor(path); ok {
-			for _, d := range cf.Includes {
-				out = appendUniquePath(out, seen, d)
-			}
-			for _, d := range cf.SystemIncludes {
-				out = appendUniquePath(out, seen, d)
-			}
-		}
-	}
-	return out
+	return w.includeDirsForPath(cfg, roots, path, rootIdx)
 }
 
 // ResolveIncludes resolves every raw include edge in facts in place. It

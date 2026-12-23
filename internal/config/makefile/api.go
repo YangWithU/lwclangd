@@ -37,10 +37,11 @@ func (c Confidence) String() string {
 type CaveatKind int
 
 const (
-	CaveatShellExpr    CaveatKind = iota // $(shell ...) / $(wildcard ...) dropped
-	CaveatUnknownCond                    // ifeq/ifneq could not be decided; both branches kept
-	CaveatIncludeLimit                   // include recursion depth or cycle exceeded
-	CaveatUnsupported                    // known-unsupported construct (define/endef, target-specific, wildcard include)
+	CaveatShellExpr      CaveatKind = iota // $(shell ...) / $(wildcard ...) dropped
+	CaveatUnknownCond                      // ifeq/ifneq could not be decided; both branches kept
+	CaveatIncludeLimit                     // include recursion depth or cycle exceeded
+	CaveatUnsupported                      // known-unsupported construct (define/endef, target-specific, wildcard include)
+	CaveatRecursionLimit                   // recursive make depth/file/cycle limit exceeded
 )
 
 func (k CaveatKind) String() string {
@@ -51,6 +52,8 @@ func (k CaveatKind) String() string {
 		return "unknown-cond"
 	case CaveatIncludeLimit:
 		return "include-limit"
+	case CaveatRecursionLimit:
+		return "recursion-limit"
 	default:
 		return "unsupported"
 	}
@@ -87,29 +90,72 @@ type ExtractedFlags struct {
 	Std      string
 }
 
-// Result is the immutable parse output.
+// Scope is the flags extracted for one make invocation. Directory is the
+// invocation working directory (cleaned, host path separator); Makefile is the
+// makefile read by that invocation (cleaned, host path separator, empty when
+// unknown for single-file Parse). Flags contain only flags extracted in that
+// invocation and its includes; Caveats contains that invocation's caveats.
+type Scope struct {
+	Directory string
+	Makefile  string
+	Flags     ExtractedFlags
+	Caveats   []Caveat
+}
+
+// Result is the immutable parse output. Scopes holds one entry per make
+// invocation (in parse order); Flags is the deduplicated union of all scopes'
+// flags for compatibility with single-file consumers.
 type Result struct {
 	Flags    ExtractedFlags
 	Caveats  []Caveat
 	Included []string
+	Scopes   []Scope
 }
 
-// ParseOptions tunes recursion and size limits.
+// ListDirsFunc returns the immediate subdirectory names of dirSlash (a cleaned
+// slash path). It is optional and only used for the bounded directory-scan
+// fallback when a recursive make invocation cannot be followed statically
+// (for example $(MAKE) --directory=$@).
+type ListDirsFunc func(dirSlash string) ([]string, error)
+
+// ParseOptions tunes recursion and size limits. Zero values select the
+// documented defaults in DefaultParseOptions.
 type ParseOptions struct {
 	MaxIncludeDepth int
 	MaxCondDepth    int
 	MaxExpandDepth  int
 	MaxFileSize     int
+	// MaxMakeDepth bounds recursive make nesting (root invocation is depth 0).
+	MaxMakeDepth int
+	// MaxMakeFiles bounds the total number of make files parsed in one tree
+	// (top makefiles and includes).
+	MaxMakeFiles int
+	// MaxCaveats bounds the total number of caveats recorded in a result.
+	MaxCaveats int
+	// MaxExpandSteps bounds function/variable expansion work per tree.
+	MaxExpandSteps int
+	// Env supplies environment variables visible to the root invocation. They
+	// are defined and exported to child invocations. The map is copied.
+	Env map[string]string
+	// ListDirs is an optional callback for the bounded directory-scan fallback
+	// used by recursive make invocations whose directory depends on automatic
+	// variables such as $@.
+	ListDirs ListDirsFunc
 }
 
-// DefaultParseOptions returns the documented defaults: include depth 3,
-// condition depth 32, expansion depth 32, file size 1 MiB.
+// DefaultParseOptions returns the documented defaults: include depth 8,
+// condition depth 32, expansion depth 32, file size 1 MiB, make recursion depth
+// 8, 512 total make files, 256 caveats, and 100000 expansion steps.
 func DefaultParseOptions() ParseOptions {
 	return ParseOptions{
-		MaxIncludeDepth: 3,
+		MaxIncludeDepth: 8,
 		MaxCondDepth:    32,
 		MaxExpandDepth:  32,
 		MaxFileSize:     1 << 20,
+		MaxMakeDepth:    8,
+		MaxMakeFiles:    512,
+		MaxCaveats:      256,
+		MaxExpandSteps:  100000,
 	}
 }
 
@@ -126,4 +172,12 @@ const (
 	// maxLineLength bounds one logical line after joining (binary-garbage
 	// protection); longer logical lines are truncated.
 	maxLineLength = 1 << 20
+	// maxExpansionBytes bounds one expansion result.
+	maxExpansionBytes = 4 << 20
+	// maxForeachItems bounds $(foreach) iteration count per call.
+	maxForeachItems = 1024
+	// maxCallParams bounds $(call) numbered parameters.
+	maxCallParams = 64
+	// maxScanDirs bounds the directory-scan fallback fan-out.
+	maxScanDirs = 64
 )

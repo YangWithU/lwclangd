@@ -5,6 +5,17 @@ import (
 	"strings"
 )
 
+// flags returns the flag accumulator of the current invocation scope.
+func (p *parser) flags() *ExtractedFlags {
+	if p.scope != nil {
+		return &p.scope.Flags
+	}
+	if p.res == nil {
+		p.res = &Result{}
+	}
+	return &p.res.Flags
+}
+
 // extractTokens classifies the whitespace-separated tokens of one expanded
 // assignment value (design 2.4). Only -D / -I / -isystem / -std= forms are
 // collected; everything else is ignored without a caveat. Extracted items are
@@ -57,9 +68,9 @@ func (p *parser) extractTokens(exp expansion, lineNo int, fc fileCtx) {
 			val := strings.TrimPrefix(a[len("-isystem"):], "=")
 			p.addInclude(val, true, lineNo, fc, conf)
 		case strings.HasPrefix(a, "-std=") && len(a) > len("-std="):
-			p.res.Flags.Std = a[len("-std="):]
+			p.flags().Std = a[len("-std="):]
 		case strings.HasPrefix(a, "--std=") && len(a) > len("--std="):
-			p.res.Flags.Std = a[len("--std="):]
+			p.flags().Std = a[len("--std="):]
 		}
 		// -U and all other tokens (-Wall, -O2, -L...) are ignored silently.
 	}
@@ -70,12 +81,12 @@ func (p *parser) addDefine(value string, lineNo int, fc fileCtx, conf Confidence
 	if value == "" {
 		return
 	}
-	for _, d := range p.res.Flags.Defines {
+	for _, d := range p.flags().Defines {
 		if d.Value == value {
 			return
 		}
 	}
-	p.res.Flags.Defines = append(p.res.Flags.Defines, Define{
+	p.flags().Defines = append(p.flags().Defines, Define{
 		Value:      value,
 		Source:     sourceTag(fc, lineNo),
 		Confidence: conf,
@@ -93,12 +104,12 @@ func (p *parser) addInclude(raw string, isSystem bool, lineNo int, fc fileCtx, c
 		return
 	}
 	path := filepath.FromSlash(resolved)
-	for _, inc := range p.res.Flags.Includes {
+	for _, inc := range p.flags().Includes {
 		if inc.Path == path && inc.IsSystem == isSystem {
 			return
 		}
 	}
-	p.res.Flags.Includes = append(p.res.Flags.Includes, Include{
+	p.flags().Includes = append(p.flags().Includes, Include{
 		Path:       path,
 		IsSystem:   isSystem,
 		Source:     sourceTag(fc, lineNo),

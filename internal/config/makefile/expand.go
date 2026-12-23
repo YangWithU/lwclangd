@@ -4,16 +4,11 @@ import (
 	"strings"
 )
 
-// This file implements variable expansion (design 2.2) and the three-valued
-// condition evaluation (design 2.3).
+// This file implements variable expansion (design 2.2), pure make functions,
+// and the three-valued condition evaluation (design 2.3).
 
 // expand expands one right-hand-side string against the current variable
-// table. Function calls are dropped (empty string + lossy). Cycles and the
-// depth limit expand to empty string + lossy. Undefined variables expand to
-// empty string (not lossy by themselves; the design treats plain undefined
-// refs as expandable-to-empty, but flags the *result* lossy so condition
-// evaluation becomes Unknown — handled via lossy=true here per 2.3 "引用了
-// shell/wildcard/未定义变量/环").
+// table.
 func (p *parser) expand(s string, fc fileCtx, depth int) expansion {
 	exp, _ := p.expandLossy(s, fc, depth, nil)
 	return exp
@@ -24,6 +19,9 @@ func (p *parser) expandLossy(s string, fc fileCtx, depth int, inProgress map[str
 	if depth > p.opts.MaxExpandDepth {
 		return expansion{lossy: true}, true
 	}
+	if !p.spendStep() {
+		return expansion{lossy: true}, true
+	}
 	if inProgress == nil {
 		inProgress = map[string]bool{}
 	}
@@ -31,6 +29,9 @@ func (p *parser) expandLossy(s string, fc fileCtx, depth int, inProgress map[str
 	lossy := false
 	i := 0
 	for i < len(s) {
+		if out.Len() > maxExpansionBytes {
+			return expansion{text: out.String(), lossy: true}, true
+		}
 		c := s[i]
 		if c != '$' {
 			out.WriteByte(c)
@@ -63,10 +64,34 @@ func (p *parser) expandLossy(s string, fc fileCtx, depth int, inProgress map[str
 	return expansion{text: out.String(), lossy: lossy}, lossy
 }
 
+func (p *parser) spendStep() bool {
+	max := p.opts.MaxExpandSteps
+	if max <= 0 {
+		max = DefaultParseOptions().MaxExpandSteps
+	}
+	if p.tree != nil {
+		p.tree.steps++
+		return p.tree.steps <= max
+	}
+	p.steps++
+	return p.steps <= max
+}
+
+func (p *parser) budgetExhausted() bool {
+	max := p.opts.MaxExpandSteps
+	if max <= 0 {
+		max = DefaultParseOptions().MaxExpandSteps
+	}
+	if p.tree != nil {
+		return p.tree.steps >= max
+	}
+	return p.steps >= max
+}
+
 // readRef reads one reference starting at "$" and returns its raw body plus
 // the number of bytes consumed. Supports $(NAME), ${NAME}, single-char $X,
 // and nested references inside the body (returned raw for recursive
-// expansion). Function calls like $(shell ...) are returned with kind=func.
+// expansion).
 func readRef(s string, fc fileCtx) (body string, n int) {
 	if len(s) < 2 {
 		return "", 0
@@ -104,10 +129,11 @@ func (p *parser) expandRef(body string, fc fileCtx, depth int, inProgress map[st
 	if depth+1 > p.opts.MaxExpandDepth {
 		return "", true
 	}
-	// Function call detection: first word is a known make function, or the
-	// body contains spaces (real function calls always have args separated by
-	// spaces; variable names never do).
-	if isFunctionCall(body) {
+	if name, argText, ok := splitFuncCall(body); ok {
+		return p.evalFunction(name, argText, fc, depth, inProgress)
+	}
+	if strings.ContainsAny(body, " \t\n") {
+		// Unknown function-like body: drop conservatively.
 		return "", true
 	}
 	// Expand the body itself first (computed names: $($(X))).
@@ -127,17 +153,15 @@ func (p *parser) expandRef(body string, fc fileCtx, depth int, inProgress map[st
 		return "", true
 	}
 	e, ok := p.vars[name]
-	if !ok {
+	if !ok || !e.defined {
 		// Undefined variable: expands to empty, marked lossy so condition
 		// evaluation becomes Unknown (design 2.3).
 		return "", true
 	}
 	if inProgress[name] {
-		// Cycle: expand to empty + caveat (design 2.2).
+		// Cycle: expand to empty.
 		return "", true
 	}
-	// Recursively expand the stored text (it may itself contain references,
-	// including lossy ones such as stored function calls).
 	if !strings.ContainsRune(e.text, '$') {
 		return e.text, e.lossy
 	}
@@ -147,14 +171,21 @@ func (p *parser) expandRef(body string, fc fileCtx, depth int, inProgress map[st
 	return res.text, lossy || e.lossy
 }
 
-// isFunctionCall reports whether a reference body is a make function call.
-// A body with whitespace is a function call (variable names never contain
-// whitespace); a leading word in the known-function set is one too.
-func isFunctionCall(body string) bool {
-	if strings.ContainsAny(body, " \t\n") {
-		return true
+// splitFuncCall splits a reference body into a function name and argument
+// text. It returns ok=false for variable names (including computed names).
+func splitFuncCall(body string) (name, argText string, ok bool) {
+	i := strings.IndexAny(body, " \t\n")
+	if i < 0 {
+		if knownFunction(body) {
+			return body, "", true
+		}
+		return "", "", false
 	}
-	return knownFunction(strings.ToLower(body))
+	name = body[:i]
+	if !knownFunction(name) {
+		return "", "", false
+	}
+	return name, strings.TrimLeft(body[i+1:], " \t"), true
 }
 
 func knownFunction(name string) bool {
@@ -168,11 +199,6 @@ func knownFunction(name string) bool {
 		return true
 	}
 	return false
-}
-
-// anchorInclude resolves a path against the anchor directory.
-func (p *parser) anchorInclude(raw string) (string, error) {
-	return resolveSlash(p.anchor, raw)
 }
 
 // --- condition evaluation (design 2.3) ---
@@ -296,11 +322,7 @@ func (p *parser) evalIfdef(dir, args string, fc fileCtx) condVerdict {
 		return condFalse
 	}
 	if validVarName(name) {
-		v := boolVerdict(p.isDefined(name))
-		if dir == "ifndef" {
-			return flipVerdict(v)
-		}
-		return v
+		return p.ifdefVerdict(dir, name)
 	}
 	// Computed name: expand it; if lossy, Unknown.
 	exp := p.expand(name, fc, 0)
@@ -311,11 +333,28 @@ func (p *parser) evalIfdef(dir, args string, fc fileCtx) condVerdict {
 	if !validVarName(n) {
 		return condUnknown
 	}
-	v := boolVerdict(p.isDefined(n))
+	return p.ifdefVerdict(dir, n)
+}
+
+func (p *parser) ifdefVerdict(dir, name string) condVerdict {
+	v := p.definedVerdict(name)
 	if dir == "ifndef" {
 		return flipVerdict(v)
 	}
 	return v
+}
+
+// definedVerdict returns true for assigned or builtin variables; a variable
+// that was never assigned in this parse graph is Unknown (it may come from
+// the environment, command line, or a generated config), per P3-011.
+func (p *parser) definedVerdict(name string) condVerdict {
+	if e, ok := p.vars[name]; ok && e.defined {
+		return condTrue
+	}
+	if isBuiltinVarName(name) {
+		return condTrue
+	}
+	return condUnknown
 }
 
 func (p *parser) evalIfeq(dir, args string, fc fileCtx) condVerdict {

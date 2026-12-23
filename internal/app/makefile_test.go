@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"lwclangd/internal/config"
 )
 
 // TestImportOptionalMakefile asserts discovery, flag attachment, and caveat
@@ -25,12 +27,22 @@ func TestImportOptionalMakefile(t *testing.T) {
 	if cfg.Makefile == nil {
 		t.Fatalf("Makefile result not attached")
 	}
-	if len(cfg.Roots[0].Defines) == 0 || cfg.Roots[0].Defines[0] != "FOO" {
-		t.Errorf("root defines = %v", cfg.Roots[0].Defines)
+	flags, ok := cfg.MakefileFlagsFor(filepath.Join(dir, "main.c"))
+	if !ok {
+		t.Fatalf("no Makefile scope for workspace file")
+	}
+	if len(flags.Defines) == 0 || flags.Defines[0].Value != "FOO" {
+		t.Errorf("scope defines = %v", flags.Defines)
 	}
 	wantInc := filepath.Join(dir, "inc")
-	if len(cfg.Roots[0].Includes) == 0 || cfg.Roots[0].Includes[0] != wantInc {
-		t.Errorf("root includes = %v, want [%s]", cfg.Roots[0].Includes, wantInc)
+	if len(flags.Includes) == 0 || flags.Includes[0].Path != wantInc {
+		t.Errorf("scope includes = %v, want [%s]", flags.Includes, wantInc)
+	}
+	// Makefile flags are scoped, not flattened into the workspace root.
+	for _, d := range cfg.Roots[0].Defines {
+		if d == "FOO" {
+			t.Errorf("Makefile define leaked into root defines: %v", cfg.Roots[0].Defines)
+		}
 	}
 	if !strings.Contains(stderr.String(), "include") {
 		t.Errorf("expected include caveat on stderr, got %q", stderr.String())
@@ -49,19 +61,28 @@ func TestMakefileDiscoveryOrder(t *testing.T) {
 	write("Makefile", "CFLAGS = -DFROM_CAPITAL\n")
 	var stderr bytes.Buffer
 	cfg, _ := loadConfig(Args{CWD: dir, Stderr: &stderr})
-	if cfg.Makefile == nil || len(cfg.Roots[0].Defines) == 0 || cfg.Roots[0].Defines[0] != "FROM_CAPITAL" {
-		t.Errorf("capital Makefile not discovered: %v", cfg.Roots[0].Defines)
+	if got := firstMakefileDefine(t, cfg, filepath.Join(dir, "main.c")); got != "FROM_CAPITAL" {
+		t.Errorf("capital Makefile not discovered: %q", got)
 	}
 	write("makefile", "CFLAGS = -DFROM_LOWER\n")
 	cfg, _ = loadConfig(Args{CWD: dir, Stderr: &stderr})
-	if cfg.Roots[0].Defines[0] != "FROM_LOWER" {
-		t.Errorf("lowercase makefile should win: %v", cfg.Roots[0].Defines)
+	if got := firstMakefileDefine(t, cfg, filepath.Join(dir, "main.c")); got != "FROM_LOWER" {
+		t.Errorf("lowercase makefile should win: %q", got)
 	}
 	write("GNUmakefile", "CFLAGS = -DFROM_GNU\n")
 	cfg, _ = loadConfig(Args{CWD: dir, Stderr: &stderr})
-	if cfg.Roots[0].Defines[0] != "FROM_GNU" {
-		t.Errorf("GNUmakefile should win: %v", cfg.Roots[0].Defines)
+	if got := firstMakefileDefine(t, cfg, filepath.Join(dir, "main.c")); got != "FROM_GNU" {
+		t.Errorf("GNUmakefile should win: %q", got)
 	}
+}
+
+func firstMakefileDefine(t *testing.T, cfg *config.Config, path string) string {
+	t.Helper()
+	flags, ok := cfg.MakefileFlagsFor(path)
+	if !ok || len(flags.Defines) == 0 {
+		return ""
+	}
+	return flags.Defines[0].Value
 }
 
 // TestMakefileIncludeConfined asserts the ReadFunc confines includes to the
@@ -135,5 +156,48 @@ func TestMakefileYieldsToCompileCommands(t *testing.T) {
 	flags, ok := cfg.CompileFlagsFor(filepath.Join(dir, "src", "main.c"))
 	if !ok || len(flags.Includes) == 0 || filepath.Base(flags.Includes[0]) != "FromCC" {
 		t.Errorf("compile_commands should win at query time: %+v", flags)
+	}
+	if mf, ok := cfg.MakefileFlagsFor(filepath.Join(dir, "src", "main.c")); !ok || len(mf.Defines) == 0 || mf.Defines[0].Value != "MK" {
+		t.Errorf("Makefile scope should remain available per path: %+v, %v", mf, ok)
+	}
+}
+
+// TestImportOptionalMakefileTree asserts the app boundary uses ParseTree so
+// recursive subdirectory makefiles produce per-directory scopes.
+func TestImportOptionalMakefileTree(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Makefile", "include common.mk\nall:\n\t$(MAKE) -C sub\n\t@echo \"$(MAKE) -C fake\"\n")
+	write("common.mk", "export TOPDIR := $(CURDIR)\n")
+	write(filepath.Join("sub", "Makefile"), "CFLAGS += -DSUB -I$(TOPDIR)/inc\n")
+	var stderr bytes.Buffer
+	cfg, err := loadConfig(Args{CWD: dir, Stderr: &stderr})
+	if err != nil {
+		t.Fatalf("loadConfig: %v", err)
+	}
+	if cfg.Makefile == nil || len(cfg.Makefile.Scopes) != 2 {
+		t.Fatalf("scopes = %+v, want root + sub", cfg.Makefile)
+	}
+	flags, ok := cfg.MakefileFlagsFor(filepath.Join(dir, "sub", "main.c"))
+	if !ok {
+		t.Fatalf("no scope for sub file")
+	}
+	if len(flags.Defines) == 0 || flags.Defines[0].Value != "SUB" {
+		t.Errorf("sub defines = %v", flags.Defines)
+	}
+	wantInc := filepath.Join(dir, "inc")
+	if len(flags.Includes) == 0 || flags.Includes[0].Path != wantInc {
+		t.Errorf("sub includes = %v, want %s", flags.Includes, wantInc)
+	}
+	if rootFlags, ok := cfg.MakefileFlagsFor(filepath.Join(dir, "main.c")); ok && len(rootFlags.Defines) != 0 {
+		t.Errorf("root scope leaked child flags: %v", rootFlags.Defines)
 	}
 }

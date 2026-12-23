@@ -264,8 +264,20 @@ ifdef BAZ
 CFLAGS += -DBAZ_DEF
 endif
 `)
-	if got := defineValues(res); strings.Join(got, ",") != "FOO_DEF,BAR_UNDEF" {
-		t.Errorf("defines = %v, want [FOO_DEF BAR_UNDEF]", got)
+	// FOO is assigned (empty) so ifdef is true. BAR and BAZ were never
+	// assigned and are not builtins, so they are Unknown (P3-011): both
+	// branches are collected with condition confidence and caveats.
+	if got := defineValues(res); strings.Join(got, ",") != "FOO_DEF,BAR_UNDEF,BAZ_DEF" {
+		t.Errorf("defines = %v, want [FOO_DEF BAR_UNDEF BAZ_DEF]", got)
+	}
+	unknown := 0
+	for _, c := range res.Caveats {
+		if c.Kind == CaveatUnknownCond {
+			unknown++
+		}
+	}
+	if unknown != 2 {
+		t.Errorf("unknown-cond caveats = %d, want 2", unknown)
 	}
 }
 
@@ -430,7 +442,9 @@ func TestIncludeDepthTruncation(t *testing.T) {
 		}
 		return nil, os.ErrNotExist
 	}
-	res, err := Parse([]byte("include b.mk\n"), "/proj", read, DefaultParseOptions())
+	opts := DefaultParseOptions()
+	opts.MaxIncludeDepth = 3
+	res, err := Parse([]byte("include b.mk\n"), "/proj", read, opts)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -459,7 +473,9 @@ func TestIncludeCycle(t *testing.T) {
 		}
 		return nil, os.ErrNotExist
 	}
-	res, err := Parse([]byte("include b.mk\n"), "/proj", read, DefaultParseOptions())
+	opts := DefaultParseOptions()
+	opts.MaxIncludeDepth = 3
+	res, err := Parse([]byte("include b.mk\n"), "/proj", read, opts)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
