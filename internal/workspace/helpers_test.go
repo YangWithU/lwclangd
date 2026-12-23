@@ -54,6 +54,7 @@ type testEnv struct {
 	ws       *Workspace
 	store    *fakeStore
 	pipeline *fakePipeline
+	facts    *fakeFactsPipeline
 	watcher  *fakeWatcher
 	clock    *fakeClock
 	root     string
@@ -66,10 +67,11 @@ func newTestEnv(t *testing.T, cfg *config.Config, facts bool) *testEnv {
 	clock := newFakeClock()
 	var pipeline *fakePipeline
 	var ws *Workspace
+	var factsP *fakeFactsPipeline
 	if facts {
-		fp := newFakeFactsPipeline()
-		pipeline = fp.fakePipeline
-		ws = New(cfg, store, fp, watcher, clock)
+		factsP = newFakeFactsPipeline()
+		pipeline = factsP.fakePipeline
+		ws = New(cfg, store, factsP, watcher, clock)
 	} else {
 		pipeline = newFakePipeline()
 		ws = New(cfg, store, pipeline, watcher, clock)
@@ -79,7 +81,7 @@ func newTestEnv(t *testing.T, cfg *config.Config, facts bool) *testEnv {
 		_ = ws.Close()
 		_ = store.Close()
 	})
-	return &testEnv{ws: ws, store: store, pipeline: pipeline, watcher: watcher, clock: clock}
+	return &testEnv{ws: ws, store: store, pipeline: pipeline, facts: factsP, watcher: watcher, clock: clock}
 }
 
 func mustScan(t *testing.T, ws *Workspace) {

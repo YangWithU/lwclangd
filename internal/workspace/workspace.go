@@ -148,6 +148,7 @@ type overlayEntry struct {
 	Seq       uint64
 	Lang      model.Lang
 	FlagsHash [32]byte
+	Defines   []string
 }
 
 type snapshotOverlay struct {
@@ -466,7 +467,7 @@ func (w *Workspace) Submit(ctx context.Context, path string) error {
 	if w.pipeline == nil {
 		return errors.New("workspace: submit: no pipeline")
 	}
-	req := buildIndexRequest(entry.ID, entry.Path, content, entry.Lang, flags.FlagsHash, true)
+	req := buildIndexRequestWithFlags(entry.ID, entry.Path, content, entry.Lang, flags, true)
 	if err := w.pipeline.Submit(ctx, req); err != nil {
 		w.recordError(err)
 		return err

@@ -399,7 +399,7 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 		if w.pipeline == nil {
 			break
 		}
-		req := buildIndexRequest(act.entry.ID, act.entry.Path, act.content, act.entry.Lang, act.flags.FlagsHash, act.force)
+		req := buildIndexRequestWithFlags(act.entry.ID, act.entry.Path, act.content, act.entry.Lang, act.flags, act.force)
 		if err := w.pipeline.Submit(ctx, req); err != nil {
 			w.recordError(err)
 		}
@@ -621,7 +621,7 @@ func (w *Workspace) processPathEvent(ctx context.Context, path string, kind Even
 	w.publishLocked()
 	w.mu.Unlock()
 	if w.pipeline != nil {
-		req := buildIndexRequest(newEntry.ID, newEntry.Path, content, newEntry.Lang, flags.FlagsHash, flagsChanged || extractChanged && !contentChanged)
+		req := buildIndexRequestWithFlags(newEntry.ID, newEntry.Path, content, newEntry.Lang, flags, flagsChanged || extractChanged && !contentChanged)
 		if err := w.pipeline.Submit(ctx, req); err != nil {
 			w.recordError(err)
 		}

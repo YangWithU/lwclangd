@@ -301,6 +301,7 @@ func (ix *Indexer) buildFacts(ctx context.Context, req model.IndexRequest, conte
 		ExtractVersion: ix.versions.extractVersion,
 		GrammarHash:    ix.versions.grammarHash,
 		QueryHash:      ix.versions.queryHash,
+		Defines:        req.Defines,
 	}
 	facts, err := ix.ex.Extract(ctx, tree, meta)
 	if err != nil {

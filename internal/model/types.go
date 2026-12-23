@@ -640,6 +640,13 @@ type IndexRequest struct {
 	Lang      Lang
 	FlagsHash [32]byte
 	Force     bool
+
+	// Defines carries the per-file -D defines (NAME=BODY or bare NAME,
+	// without the -D prefix) that reached the request through the workspace
+	// decode layer. The indexer injects them into extraction: #if evaluation
+	// and macro classification. When empty, extraction behaves exactly as
+	// before (no defines channel).
+	Defines []string
 }
 
 // PipelineStatus is a cheap snapshot of indexer work for progress reporting.

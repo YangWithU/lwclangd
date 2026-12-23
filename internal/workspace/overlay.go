@@ -19,6 +19,8 @@ type overlayExtract struct {
 	Lang      model.Lang
 	FlagsHash [32]byte
 	RootIndex int
+	// Defines is the per-file effective defines for extraction injection.
+	Defines []string
 }
 
 func (w *Workspace) overlayDecode(raw []byte) ([]byte, error) {
@@ -82,10 +84,12 @@ func (w *Workspace) DidOpen(ctx context.Context, path string, content []byte, ve
 	ov.FirstDue = time.Time{}
 	ov.Lang = entry.Lang
 	ov.FlagsHash = flags.FlagsHash
+	ov.Defines = flags.Defines
 	ov.Facts = nil
 	info := overlayExtract{
 		ID: entry.ID, Path: entry.Path, Content: decoded, Version: version,
 		Seq: ov.Seq, Lang: entry.Lang, FlagsHash: flags.FlagsHash, RootIndex: entry.RootIndex,
+		Defines: flags.Defines,
 	}
 	w.mu.Unlock()
 	w.extractAndApply(ctx, info)
@@ -196,6 +200,7 @@ func (w *Workspace) DidSave(ctx context.Context, path string, content []byte) er
 		info = overlayExtract{
 			ID: entry.ID, Path: entry.Path, Content: decoded, Version: ov.Version,
 			Seq: ov.Seq, Lang: entry.Lang, FlagsHash: flags.FlagsHash, RootIndex: entry.RootIndex,
+			Defines: flags.Defines,
 		}
 		hasOverlay = true
 	}
@@ -206,7 +211,7 @@ func (w *Workspace) DidSave(ctx context.Context, path string, content []byte) er
 	if w.pipeline == nil {
 		return errors.New("workspace: save: no pipeline")
 	}
-	req := buildIndexRequest(entry.ID, entry.Path, decoded, entry.Lang, flags.FlagsHash, true)
+	req := buildIndexRequestWithFlags(entry.ID, entry.Path, decoded, entry.Lang, flags, true)
 	if err := w.pipeline.Submit(ctx, req); err != nil {
 		w.recordError(err)
 		return err
@@ -269,6 +274,7 @@ func (w *Workspace) extractOverlayFacts(ctx context.Context, info overlayExtract
 		Content:   info.Content,
 		Lang:      info.Lang,
 		FlagsHash: info.FlagsHash,
+		Defines:   info.Defines,
 	}
 	facts, err := w.provider.FactsFor(ctx, req)
 	if err != nil {
@@ -317,6 +323,7 @@ func (w *Workspace) process(ctx context.Context, force bool) error {
 		due = append(due, overlayExtract{
 			ID: id, Path: ov.Path, Content: ov.Content, Version: ov.Version,
 			Seq: ov.Seq, Lang: ov.Lang, FlagsHash: ov.FlagsHash, RootIndex: entry.RootIndex,
+			Defines: ov.Defines,
 		})
 	}
 	w.mu.Unlock()

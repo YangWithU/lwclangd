@@ -231,3 +231,11 @@ func buildIndexRequest(file model.FileID, path string, content []byte, lang mode
 		Force:     force,
 	}
 }
+
+// buildIndexRequestWithFlags is buildIndexRequest plus the per-file effective
+// defines so extraction sees the same configuration that produced FlagsHash.
+func buildIndexRequestWithFlags(file model.FileID, path string, content []byte, lang model.Lang, flags effectiveFlags, force bool) model.IndexRequest {
+	req := buildIndexRequest(file, path, content, lang, flags.FlagsHash, force)
+	req.Defines = append([]string(nil), flags.Defines...)
+	return req
+}
