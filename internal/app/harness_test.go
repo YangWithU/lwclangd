@@ -223,6 +223,8 @@ func (c *testClient) waitReady(deadline time.Duration) {
 func (c *testClient) waitHeaderReady(deadline time.Duration) {
 	c.t.Helper()
 	limit := time.Now().Add(deadline)
+	sawError := false
+	lastErr := any(nil)
 	for time.Now().Before(limit) {
 		msg := c.response(c.request("textDocument/documentSymbol", map[string]any{
 			"textDocument": map[string]any{"uri": c.headerURI()},
@@ -230,12 +232,22 @@ func (c *testClient) waitHeaderReady(deadline time.Duration) {
 		if res, ok := msg["result"].([]any); ok && len(res) > 0 {
 			return
 		}
+		if e, ok := msg["error"]; ok && e != nil {
+			sawError = true
+			lastErr = e
+		}
 	}
+	// Diagnostics for the Windows CI timeout: report whether the server
+	// answered with JSON-RPC errors (URI/params problem) or only empty
+	// results (index never produced header facts).
+	status := c.response(c.request("lwclangd/status", nil), 5*time.Second)
+	c.t.Logf("header index diagnostics: uri=%s sawErrors=%v lastError=%v status=%v stderr=%s",
+		c.headerURI(), sawError, lastErr, status, c.stderr.String())
 	c.t.Fatal("header index never became ready")
 }
 
 func (c *testClient) mainURI() string {
-	return "file://" + filepath.ToSlash(filepath.Join(c.cwd, "src", "main.c"))
+	return fileURIFromPath(filepath.Join(c.cwd, "src", "main.c"))
 }
 
 // progressNotifications returns a copy of every recorded $/progress params.
@@ -248,5 +260,17 @@ func (c *testClient) progressNotifications() []map[string]any {
 }
 
 func (c *testClient) headerURI() string {
-	return "file://" + filepath.ToSlash(filepath.Join(c.cwd, "include", "api.h"))
+	return fileURIFromPath(filepath.Join(c.cwd, "include", "api.h"))
+}
+
+// fileURIFromPath builds a canonical file URI for a host path. On Windows the
+// naive "file://" + ToSlash(join) form puts the drive letter in the URI
+// authority ("file://C:/..."), which is not the canonical form clients emit
+// ("file:///C:/..."); produce the canonical form on every platform.
+func fileURIFromPath(path string) string {
+	slash := filepath.ToSlash(path)
+	if len(slash) >= 2 && slash[1] == ':' {
+		return "file:///" + slash
+	}
+	return "file://" + slash
 }
