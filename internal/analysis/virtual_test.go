@@ -52,8 +52,18 @@ func virtualFixture(t *testing.T) (*testFacts, model.FileID, model.Symbol, model
 func TestHoverVirtualDispatchSection(t *testing.T) {
 	f, file, base, derived, hide := virtualFixture(t)
 	e := newEngine(f)
-	// Hovering the base virtual reports the derived overrides.
+	// Default hover stays concise: no virtual/inheritance/evidence sections.
 	h, err := e.Hover(ctxBG(), Query{File: file, Offset: 120})
+	if err != nil {
+		t.Fatalf("hover base concise: %v", err)
+	}
+	for _, forbidden := range []string{"- virtual:", "- inherits:", "- kind:", "- declared in:"} {
+		if strings.Contains(h.Markdown, forbidden) {
+			t.Fatalf("concise hover contains %q:\n%s", forbidden, h.Markdown)
+		}
+	}
+	// Hovering the base virtual reports the derived overrides.
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 120, Debug: true})
 	if err != nil {
 		t.Fatalf("hover base: %v", err)
 	}
@@ -67,7 +77,7 @@ func TestHoverVirtualDispatchSection(t *testing.T) {
 		}
 	}
 	// Hovering an override resolves upward to the static base binding.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 320})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 320, Debug: true})
 	if err != nil {
 		t.Fatalf("hover derived: %v", err)
 	}
@@ -75,7 +85,7 @@ func TestHoverVirtualDispatchSection(t *testing.T) {
 		t.Fatalf("derived hover missing virtual line:\n%s", h.Markdown)
 	}
 	// Pure virtual base is marked (pure).
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 340})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 340, Debug: true})
 	if err != nil {
 		t.Fatalf("hover pure: %v", err)
 	}
@@ -83,7 +93,7 @@ func TestHoverVirtualDispatchSection(t *testing.T) {
 		t.Fatalf("pure hover missing pure marking:\n%s", h.Markdown)
 	}
 	// Non-virtual methods do not get the section.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 360})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 360, Debug: true})
 	if err != nil {
 		t.Fatalf("hover hide: %v", err)
 	}
@@ -91,14 +101,14 @@ func TestHoverVirtualDispatchSection(t *testing.T) {
 		t.Fatalf("non-virtual hover has virtual section:\n%s", h.Markdown)
 	}
 	// Record hover reports single inheritance.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 300})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 300, Debug: true})
 	if err != nil {
 		t.Fatalf("hover derived record: %v", err)
 	}
 	if !strings.Contains(h.Markdown, "- inherits: Base (/w/a.cpp)") {
 		t.Fatalf("record hover missing inherits line:\n%s", h.Markdown)
 	}
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 100})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 100, Debug: true})
 	if err != nil {
 		t.Fatalf("hover base record: %v", err)
 	}

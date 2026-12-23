@@ -20,7 +20,7 @@ Box<int> gbox;
 	if off < 0 {
 		t.Fatal("Box<int> use not found")
 	}
-	h, err := e.Hover(ctxBG(), Query{File: facts.File, Offset: uint32(off)})
+	h, err := e.Hover(ctxBG(), Query{File: facts.File, Offset: uint32(off), Debug: true})
 	if err != nil {
 		t.Fatalf("hover: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestTemplateLiteUnresolvedStaysUnknownTemplate(t *testing.T) {
 	facts, f := extractSemanticFacts(t, "missing_template.cpp", src, model.LangCPP)
 	e := newEngine(f)
 	off := strings.Index(src, "Nope<int>")
-	h, err := e.Hover(ctxBG(), Query{File: facts.File, Offset: uint32(off)})
+	h, err := e.Hover(ctxBG(), Query{File: facts.File, Offset: uint32(off), Debug: true})
 	if err != nil {
 		t.Fatalf("hover: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestTemplateLiteExplicitSpecializationWins(t *testing.T) {
 	f.addExpr(fileA, 100, Expr{Kind: ExprType, Name: "Box<int>", Span: model.Span{Start: 100, End: 108}})
 	f.addOcc(fileA, Occurrence{Span: model.Span{Start: 100, End: 108}, Name: "Box<int>", Kind: OccurrenceType, NS: model.NameSpaceTag})
 	e := newEngine(f)
-	h, err := e.Hover(ctxBG(), Query{File: fileA, Offset: 100})
+	h, err := e.Hover(ctxBG(), Query{File: fileA, Offset: 100, Debug: true})
 	if err != nil {
 		t.Fatalf("hover: %v", err)
 	}

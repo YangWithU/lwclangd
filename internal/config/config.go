@@ -84,6 +84,13 @@ type WorkspaceConfig struct {
 	MemoryLimitMB  int
 }
 
+// HoverConfig holds [hover] settings.
+type HoverConfig struct {
+	// Debug includes detailed evidence in hover output. The default is false:
+	// hover shows only a concise signature/type (and macro expansion).
+	Debug bool
+}
+
 // Config is the validated, immutable result of parsing .lwclangd.toml.
 type Config struct {
 	// AssumeUndefined makes undefined identifiers in #if evaluate to 0. The
@@ -97,6 +104,8 @@ type Config struct {
 	Workspace WorkspaceConfig
 	// MacroTable controls built-in vendor macro table namespace selection.
 	MacroTable MacroTableConfig
+	// Hover controls hover verbosity.
+	Hover HoverConfig
 	// ConfigDir is the normalized directory of the configuration file. An
 	// empty base directory passed to Parse is normalized to ".".
 	ConfigDir string
@@ -140,6 +149,11 @@ type rawConfig struct {
 	Root            []rawRoot     `toml:"root"`
 	Workspace       rawWorkspace  `toml:"workspace"`
 	MacroTable      rawMacroTable `toml:"macro_table"`
+	Hover           rawHover      `toml:"hover"`
+}
+
+type rawHover struct {
+	Debug bool `toml:"debug"`
 }
 
 type rawMacroTable struct {
@@ -204,6 +218,7 @@ func Parse(data []byte, baseDir string) (*Config, error) {
 			Encoding:       EncodingAuto,
 			MemoryLimitMB:  DefaultMemoryLimitMB,
 		},
+		Hover: HoverConfig{Debug: raw.Hover.Debug},
 	}
 	if err := parseIndex(&raw, md, base, &cfg.Index); err != nil {
 		return nil, err

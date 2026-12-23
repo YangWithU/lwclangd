@@ -65,6 +65,7 @@ func TestHoverMarkdownMapping(t *testing.T) {
 			Markdown:   "```c\nint foo(int a);\n```",
 			Kind:       model.SymbolFunction,
 			Confidence: model.ConfidenceWeak,
+			Debug:      true,
 			Evidence: model.Evidence{
 				Fidelity:     model.FidelitySyntactic,
 				Completeness: model.CompletenessScopePartial,
@@ -105,6 +106,53 @@ func TestHoverMarkdownMapping(t *testing.T) {
 		t.Fatalf("hover range = %+v, want %+v..%+v", got.Range, wantStart, wantEnd)
 	}
 	_ = fileID
+}
+
+func TestHoverMarkdownDefaultConcise(t *testing.T) {
+	h := newHarness(t)
+	content := "int foo(int a);\n"
+	h.initializeAndOpen("/w/h.c", content)
+	off := strings.Index(content, "foo")
+	span := modelSpanAt(off, off+3)
+	markdown := "```c\nint foo(int a);\n```"
+	h.svc.hover = func(ctx context.Context, req lsp.HoverRequest) (*lsp.Hover, error) {
+		return &lsp.Hover{
+			Span:       span,
+			Markdown:   markdown,
+			Kind:       model.SymbolFunction,
+			Confidence: model.ConfidenceWeak,
+			Evidence: model.Evidence{
+				Fidelity:     model.FidelitySyntactic,
+				Completeness: model.CompletenessScopePartial,
+				Status:       model.StatusDegraded,
+				Caveats:      []model.Caveat{model.CaveatGuardUnknown},
+				Answered:     true,
+			},
+			UnknownWhy: model.UnknownParseError,
+		}, nil
+	}
+	resp := h.request(2, protocol.MethodTextDocumentHover, docPos("/w/h.c", 0, 4))
+	if resp.Error != nil {
+		t.Fatalf("hover: %+v", resp.Error)
+	}
+	var got struct {
+		Contents struct {
+			Kind  string `json:"kind"`
+			Value string `json:"value"`
+		} `json:"contents"`
+	}
+	decodeResult(t, resp, &got)
+	if got.Contents.Kind != "markdown" {
+		t.Fatalf("markup kind = %q", got.Contents.Kind)
+	}
+	if got.Contents.Value != markdown {
+		t.Fatalf("concise hover = %q, want %q", got.Contents.Value, markdown)
+	}
+	for _, forbidden := range []string{"**Kind:**", "**Unknown:**", "**Evidence:**", "**Caveats:**", "parse-error", "confidence="} {
+		if strings.Contains(got.Contents.Value, forbidden) {
+			t.Errorf("concise hover contains %q:\n%s", forbidden, got.Contents.Value)
+		}
+	}
 }
 
 func TestDocumentSymbolMapping(t *testing.T) {

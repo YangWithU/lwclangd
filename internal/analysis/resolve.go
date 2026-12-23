@@ -1711,10 +1711,11 @@ func (r *typeResolver) pickMacro(name string, offset uint32) (model.Macro, bool)
 	if len(cands) == 0 {
 		return model.Macro{}, false
 	}
+	bestReal := cands[0].macro.Span.Valid()
 	bestDist := cands[0].distance
 	var top []macroCandidate
 	for _, c := range cands {
-		if c.distance != bestDist {
+		if c.macro.Span.Valid() != bestReal || c.distance != bestDist {
 			break
 		}
 		top = append(top, c)

@@ -318,6 +318,14 @@ func (s *Snapshot) HeaderContext(file model.FileID) (model.FileID, bool) {
 // Generation returns the index generation captured by this snapshot.
 func (s *Snapshot) Generation() uint64 { return s.generation }
 
+// HoverDebug reports whether hover output includes detailed evidence.
+func (s *Snapshot) HoverDebug() bool {
+	if s == nil || s.cfg == nil {
+		return false
+	}
+	return s.cfg.Hover.Debug
+}
+
 // OccurrencesByName streams use-site occurrences matching (ns, name) exactly
 // from the store, ordered by (file_id, file_order). Overlay (open, unsaved)
 // files are not included: the references pipeline merges their in-memory

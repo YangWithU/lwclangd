@@ -116,7 +116,7 @@ func TestHoverSymbolMacroAndUnknown(t *testing.T) {
 	f := newTestFacts().addFile(ff)
 	e := newEngine(f)
 
-	h, err := e.Hover(ctxBG(), Query{File: file, Offset: 10})
+	h, err := e.Hover(ctxBG(), Query{File: file, Offset: 10, Debug: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestHoverSymbolMacroAndUnknown(t *testing.T) {
 	}
 
 	// Macro hover shows the definition line, kind and guard.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 55})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 55, Debug: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestHoverSymbolMacroAndUnknown(t *testing.T) {
 		t.Fatalf("macro hover kind = %v", h.Kind)
 	}
 	// Inactive macro hover carries the guard caveat.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 85})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 85, Debug: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestHoverSymbolMacroAndUnknown(t *testing.T) {
 
 	// Unresolved named type hover explains the unknown and does not invent a
 	// concrete type.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 30})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 30, Debug: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestHoverSymbolMacroAndUnknown(t *testing.T) {
 	}
 
 	// No symbol at offset: explicit unknown, not an error.
-	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 300})
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 300, Debug: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestHoverExpressionType(t *testing.T) {
 	f.addExpr(file, 100, call)
 	f.addOcc(file, Occurrence{Span: model.Span{Start: 100, End: 105}, Name: "count", Kind: OccurrenceCall, NS: model.NameSpaceOrdinary, Expr: &call})
 	e := newEngine(f)
-	h, err := e.Hover(ctxBG(), Query{File: file, Offset: 100})
+	h, err := e.Hover(ctxBG(), Query{File: file, Offset: 100, Debug: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +199,113 @@ func TestHoverExpressionType(t *testing.T) {
 	}
 	if h.Evidence.Fidelity == model.FidelityResolved {
 		t.Fatalf("hover must not claim Resolved: %+v", h.Evidence)
+	}
+}
+
+func TestHoverDefaultConcise(t *testing.T) {
+	const file = model.FileID(1)
+	count := symAt(1, file, "count", model.SymbolVariable, model.NameSpaceOrdinary, 10, builtin("int", 0))
+	count.Signature = "int count"
+	missing := symAt(2, file, "v", model.SymbolVariable, model.NameSpaceOrdinary, 30, named("MissingType", 0, 0))
+	macro := model.Macro{File: file, Name: "FULL_NAME_FORMAT", Body: "\"%s\"", Class: model.MacroObject, Guard: model.NoGuard, Span: model.Span{Start: 50, End: 75}}
+	ff := fileFacts(file, "/w/a.c", count, missing)
+	ff.Macros = []model.Macro{macro}
+	f := newTestFacts().addFile(ff)
+	lit := Expr{Kind: ExprLiteral, Type: builtin("long", 0), Span: model.Span{Start: 100, End: 104}}
+	f.addExpr(file, 100, lit)
+	ident := Expr{Kind: ExprIdent, Name: "missing_value", Span: model.Span{Start: 120, End: 133}}
+	f.addExpr(file, 120, ident)
+	f.addOcc(file, Occurrence{Span: model.Span{Start: 120, End: 133}, Name: "missing_value", Kind: OccurrenceIdent, NS: model.NameSpaceOrdinary, Expr: &ident})
+	e := newEngine(f)
+
+	h, err := e.Hover(ctxBG(), Query{File: file, Offset: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "```c\nint count\n```\n"; h.Markdown != want {
+		t.Fatalf("concise symbol hover = %q, want %q", h.Markdown, want)
+	}
+	if h.Debug {
+		t.Fatal("default hover must have Debug=false")
+	}
+
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 55})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "```c\n#define FULL_NAME_FORMAT \"%s\"\n```\n"; h.Markdown != want {
+		t.Fatalf("concise macro hover = %q, want %q", h.Markdown, want)
+	}
+
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "```c\nlong\n```\n"; h.Markdown != want {
+		t.Fatalf("concise expression hover = %q, want %q", h.Markdown, want)
+	}
+
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "```c\nunknown (unresolved-typedef)\n```\n"; h.Markdown != want {
+		t.Fatalf("concise unknown expression hover = %q, want %q", h.Markdown, want)
+	}
+
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Markdown != "unknown (unsupported)" {
+		t.Fatalf("concise unsupported hover = %q", h.Markdown)
+	}
+
+	h, err = e.Hover(ctxBG(), Query{File: 999, Offset: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Markdown != "file not found in facts" {
+		t.Fatalf("concise missing-file hover = %q", h.Markdown)
+	}
+
+	// Debug mode preserves the detailed evidence blocks.
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 10, Debug: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h.Debug {
+		t.Fatal("debug hover must have Debug=true")
+	}
+	for _, want := range []string{"- kind: variable", "- type: int", "- declared in: /w/a.c", "- guard: active", "- origin: indexed"} {
+		if !strings.Contains(h.Markdown, want) {
+			t.Errorf("debug symbol hover missing %q:\n%s", want, h.Markdown)
+		}
+	}
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 55, Debug: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"#define FULL_NAME_FORMAT", "- kind: macro (object)", "- defined in: /w/a.c", "- guard: active", "- origin: syntactic"} {
+		if !strings.Contains(h.Markdown, want) {
+			t.Errorf("debug macro hover missing %q:\n%s", want, h.Markdown)
+		}
+	}
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 100, Debug: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.Markdown, "- type: long (confidence:") {
+		t.Fatalf("debug expression hover missing type bullet:\n%s", h.Markdown)
+	}
+	h, err = e.Hover(ctxBG(), Query{File: file, Offset: 120, Debug: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"```c\nunknown\n```", "- type: unknown (unresolved-typedef)"} {
+		if !strings.Contains(h.Markdown, want) {
+			t.Errorf("debug unknown expression hover missing %q:\n%s", want, h.Markdown)
+		}
 	}
 }
 
