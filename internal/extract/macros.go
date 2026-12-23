@@ -134,6 +134,19 @@ func isAttributeKeyword(name string) bool {
 }
 
 func transparentKindOf(m *macroDef, byName map[string]*macroDef) (kind string, mods []string, ok bool) {
+	return transparentKindOfVisited(m, byName, make(map[*macroDef]bool))
+}
+
+// transparentKindOfVisited is transparentKindOf with a recursion guard.
+// Mutually recursive alias definitions (for example GCC stdbool.h defines
+// bool as _Bool and _Bool as bool in opposite preprocessor branches) must not
+// recurse forever; a cycle simply fails the transparent classification.
+func transparentKindOfVisited(m *macroDef, byName map[string]*macroDef, visiting map[*macroDef]bool) (kind string, mods []string, ok bool) {
+	if visiting[m] {
+		return "", nil, false
+	}
+	visiting[m] = true
+	defer delete(visiting, m)
 	toks := tokenizeMacroBody(m.body)
 	if len(toks) == 0 {
 		if m.functionLike {
@@ -195,7 +208,7 @@ func transparentKindOf(m *macroDef, byName map[string]*macroDef) (kind string, m
 			continue
 		}
 		if target, found := byName[name]; found && target != m {
-			tk, tmods, tok := transparentKindOf(target, byName)
+			tk, tmods, tok := transparentKindOfVisited(target, byName, visiting)
 			if !tok {
 				return "", nil, false
 			}

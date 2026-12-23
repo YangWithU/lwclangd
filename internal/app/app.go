@@ -31,6 +31,7 @@ import (
 	"lwclangd/internal/model"
 	"lwclangd/internal/parse"
 	"lwclangd/internal/parse/gotree"
+	"lwclangd/internal/sysroot"
 	"lwclangd/internal/workspace"
 )
 
@@ -351,7 +352,41 @@ type indexEnv struct {
 	cfg     *config.Config
 }
 
-func newIndexEnv(args Args) (*indexEnv, error) {
+// applyBundledSysroot materializes the embedded Linux/glibc/x86_64 sysroot
+// under cacheRoot and attaches it to cfg as an implicit headers-only library
+// root plus its include dirs and platform defines. A materialization failure
+// is a warning, not a startup error: the workspace still works with project
+// headers and whatever the host provides.
+func applyBundledSysroot(ctx context.Context, cfg *config.Config, cacheRoot string, stderr io.Writer) *config.Config {
+	if cfg == nil {
+		return nil
+	}
+	inst, err := sysroot.Materialize(ctx, cacheRoot)
+	if err != nil {
+		if stderr != nil {
+			_, _ = fmt.Fprintf(stderr, "lwclangd: warning: bundled sysroot unavailable: %v\n", err)
+		}
+		return cfg
+	}
+	name := config.DefaultSysrootRootName
+	for _, r := range cfg.Roots {
+		if r.Name == name {
+			name = config.DefaultSysrootRootName + "-" + sysroot.Profile
+			break
+		}
+	}
+	root := model.Root{
+		Name:        name,
+		Path:        inst.Root,
+		Kind:        model.RootLibrary,
+		Priority:    config.DefaultLibraryPriority,
+		HeadersOnly: true,
+		Includes:    append([]string(nil), inst.IncludeDirs()...),
+	}
+	return cfg.WithSysroot(root, inst.IncludeDirs(), sysroot.PredefinedDefines())
+}
+
+func newIndexEnv(ctx context.Context, args Args) (*indexEnv, error) {
 	cfg, err := loadConfig(args)
 	if err != nil {
 		return nil, err
@@ -363,6 +398,7 @@ func newIndexEnv(args Args) (*indexEnv, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("app: create cache dir %s: %w", dir, err)
 	}
+	cfg = applyBundledSysroot(ctx, cfg, dir, args.Stderr)
 	dbPath := filepath.Join(dir, "index.db")
 	store, err := sqlite.Open(dbPath, versionHashOptions()...)
 	if err != nil {
@@ -420,7 +456,7 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 2, err
 	}
-	env, err := newIndexEnv(args)
+	env, err := newIndexEnv(ctx, args)
 	if err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 1, err
@@ -453,7 +489,7 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 }
 
 func runIndex(ctx context.Context, args Args) (int, error) {
-	env, err := newIndexEnv(args)
+	env, err := newIndexEnv(ctx, args)
 	if err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 1, err

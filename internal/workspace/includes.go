@@ -110,6 +110,9 @@ func (w *Workspace) includeSearchDirs(cfg *config.Config, roots []rootInfo, path
 				out = appendUniquePath(out, seen, d)
 			}
 		}
+		for _, d := range cfg.ImplicitIncludes {
+			out = appendUniquePath(out, seen, d)
+		}
 	}
 	return out
 }
@@ -136,6 +139,7 @@ func (w *Workspace) ResolveIncludes(ctx context.Context, facts *model.FileFacts)
 	}
 	includeDirs := w.includeSearchDirs(cfg, roots, facts.Path, rootIdx)
 	fileDir := filepath.Dir(facts.Path)
+	var lazyTargets []string
 
 	for i := range facts.Includes {
 		if err := ctx.Err(); err != nil {
@@ -162,8 +166,41 @@ func (w *Workspace) ResolveIncludes(ctx context.Context, facts *model.FileFacts)
 		}
 		edge.Resolved = fileIDForPath(target)
 		edge.Resolution = resolution
+		if lazy, ok := rootForPath(roots, target); ok && roots[lazy].lazy {
+			lazyTargets = append(lazyTargets, target)
+		}
 	}
+	w.requestLazyIndex(ctx, lazyTargets)
 	return nil
+}
+
+// requestLazyIndex schedules on-demand indexing for headers resolved inside a
+// lazy root (the bundled sysroot). Each path is requested once per workspace;
+// the resulting request goes through the normal pipeline, so its own includes
+// are resolved and lazily scheduled in turn.
+func (w *Workspace) requestLazyIndex(ctx context.Context, targets []string) {
+	if w.pipeline == nil || len(targets) == 0 {
+		return
+	}
+	for _, target := range targets {
+		key := PathKey(canonicalPath(target))
+		w.mu.Lock()
+		if w.lazyRequested == nil {
+			w.lazyRequested = make(map[string]bool)
+		}
+		if w.lazyRequested[key] {
+			w.mu.Unlock()
+			continue
+		}
+		w.lazyRequested[key] = true
+		w.mu.Unlock()
+		if err := w.Submit(ctx, target); err != nil {
+			w.mu.Lock()
+			delete(w.lazyRequested, key)
+			w.mu.Unlock()
+			w.recordError(err)
+		}
+	}
 }
 
 func (w *Workspace) resolveInclude(ctx context.Context, spelling string, quoted bool, fileDir string, includeDirs []string) (string, model.Resolution, bool) {
@@ -322,6 +359,9 @@ func buildFuzzyIndex(roots []rootInfo) *fuzzyIndex {
 	for i := range roots {
 		if count >= fuzzyMaxFiles {
 			break
+		}
+		if roots[i].lazy {
+			continue
 		}
 		rootPath := roots[i].path
 		starts := []string{rootPath}

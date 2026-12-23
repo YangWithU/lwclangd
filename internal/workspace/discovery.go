@@ -86,6 +86,9 @@ func (w *Workspace) discover() ([]discoveredFile, []string) {
 
 	for i := range roots {
 		ri := roots[i]
+		if ri.lazy {
+			continue
+		}
 		if ri.kind == model.RootLibrary {
 			w.discoverLibrary(i, ri, roots, exclude, addDir, addFile)
 			continue

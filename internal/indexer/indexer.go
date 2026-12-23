@@ -109,6 +109,8 @@ type Indexer struct {
 	errHandler ErrorHandler
 	versions   versionHashes
 
+	indexedHook func(context.Context, model.FileID)
+
 	mu         sync.Mutex
 	cond       *sync.Cond
 	closed     bool
@@ -176,6 +178,16 @@ func detectVersionHashes(ex extractor) (versionHashes, bool) {
 	return versionHashes{}, false
 }
 
+// SetIndexedHook installs a callback invoked after IndexContent stores facts
+// for a file. It is used by the workspace to re-resolve include edges that
+// pointed at a lazily indexed header. The callback runs on the indexing
+// goroutine and must not call back into the same file's indexing.
+func (ix *Indexer) SetIndexedHook(fn func(context.Context, model.FileID)) {
+	ix.mu.Lock()
+	ix.indexedHook = fn
+	ix.mu.Unlock()
+}
+
 // IndexContent indexes one file synchronously.
 func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) error {
 	if ctx == nil {
@@ -221,6 +233,12 @@ func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) err
 	}
 	if err := ix.store.ReplaceFile(ctx, facts); err != nil {
 		return fmt.Errorf("indexer: store file %d: %w", req.File, err)
+	}
+	ix.mu.Lock()
+	hook := ix.indexedHook
+	ix.mu.Unlock()
+	if hook != nil {
+		hook(ctx, req.File)
 	}
 	return nil
 }
