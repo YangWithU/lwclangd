@@ -303,7 +303,7 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 			sym.Flags |= model.FlagAssumed
 		}
 	}
-	resolveTargets(st.symbols)
+	resolveTargets(st.symbols, st.baseNames)
 	markSplitByDirective(st.symbols)
 	sortFacts(st.symbols, st.scopes)
 
@@ -626,11 +626,13 @@ func namedTargetID(t model.Type) model.SymbolID {
 	return 0
 }
 
-func resolveTargets(symbols []model.Symbol) {
+func resolveTargets(symbols []model.Symbol, baseNames map[model.SymbolID]string) {
 	byName := make(map[string][]int, len(symbols))
 	byQual := make(map[string][]int, len(symbols))
+	byID := make(map[model.SymbolID]int, len(symbols))
 	for i := range symbols {
 		s := &symbols[i]
+		byID[s.ID] = i
 		switch s.Kind {
 		case model.SymbolTypedef, model.SymbolTypeAlias, model.SymbolStruct,
 			model.SymbolUnion, model.SymbolClass, model.SymbolEnum:
@@ -720,6 +722,31 @@ func resolveTargets(symbols []model.Symbol) {
 			if id := namedTargetID(s.Type); id != 0 && id != s.ID {
 				s.Target = id
 			}
+		}
+	}
+	// Single-inheritance base facts are carried as the record's Target, the
+	// same field the analysis base lookup already falls back to. Multiple
+	// bases and virtual inheritance are left unresolved.
+	for i := range symbols {
+		s := &symbols[i]
+		baseName, ok := baseNames[s.ID]
+		if !ok || baseName == "" || s.Target != 0 {
+			continue
+		}
+		if s.Kind != model.SymbolClass && s.Kind != model.SymbolStruct {
+			continue
+		}
+		id := lookup(baseName, s.ScopePath, s.ID)
+		if id == 0 || id == s.ID {
+			continue
+		}
+		idx, ok := byID[id]
+		if !ok {
+			continue
+		}
+		switch symbols[idx].Kind {
+		case model.SymbolClass, model.SymbolStruct, model.SymbolUnion:
+			s.Target = id
 		}
 	}
 }

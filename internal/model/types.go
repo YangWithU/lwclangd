@@ -163,6 +163,11 @@ const (
 	FlagAnonymous
 	FlagImplicit
 	FlagAssumed
+	// FlagVirtual marks a method declared virtual or with an explicit
+	// override specifier (single-inheritance resolution only).
+	FlagVirtual
+	// FlagPureVirtual marks a virtual method declared with "= 0".
+	FlagPureVirtual
 )
 
 // Has reports whether all bits in mask are set.

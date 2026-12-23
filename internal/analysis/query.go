@@ -197,6 +197,9 @@ func isPureVirtual(s model.Symbol) bool {
 	if s.Kind != model.SymbolFunction {
 		return false
 	}
+	if s.Flags.Has(model.FlagPureVirtual) {
+		return true
+	}
 	sig := strings.TrimSpace(s.Signature)
 	sig = strings.TrimSuffix(sig, ";")
 	sig = strings.TrimSpace(sig)
@@ -696,6 +699,8 @@ func (e *Engine) hoverSymbol(env *queryEnv, ts targetSet, q Query) (*Hover, erro
 	if primary.sym.Doc != "" {
 		b.WriteString("- doc: " + strings.TrimSpace(primary.sym.Doc) + "\n")
 	}
+	e.appendInheritsHover(env, &b, primary.sym)
+	e.appendVirtualHover(env, &b, primary.sym, prepared)
 	if len(ans.Locations) > 1 {
 		b.WriteString("- other candidates:\n")
 		for _, loc := range ans.Locations[1:] {
@@ -716,6 +721,252 @@ func (e *Engine) hoverSymbol(env *queryEnv, ts targetSet, q Query) (*Hover, erro
 		Evidence:   ans.Evidence,
 		UnknownWhy: unknownWhy,
 	}, nil
+}
+
+// appendInheritsHover adds the single-inheritance base line for record
+// symbols. Multi-inheritance and virtual bases never produce a base fact, so
+// they are never presented as an inheritance edge.
+func (e *Engine) appendInheritsHover(env *queryEnv, b *strings.Builder, primary model.Symbol) {
+	if primary.Kind != model.SymbolClass && primary.Kind != model.SymbolStruct {
+		return
+	}
+	base, ok := env.singleBaseRecord(primary)
+	if !ok {
+		return
+	}
+	b.WriteString("- inherits: " + base.Name)
+	if path := e.symbolPath(base); path != "" {
+		b.WriteString(" (" + path + ")")
+	}
+	b.WriteString("\n")
+}
+
+// appendVirtualHover adds the virtual dispatch section for methods. It walks
+// the single-inheritance base chain upward to find the statically bound base
+// virtual and scans same-named methods to report derived overrides. Both sides
+// stay within the single-inheritance model; multi/virtual inheritance produce
+// no base facts.
+func (e *Engine) appendVirtualHover(env *queryEnv, b *strings.Builder, primary model.Symbol, prepared []candidate) {
+	entity := e.virtualEntity(env, primary, prepared)
+	if entity.Kind != model.SymbolFunction {
+		return
+	}
+	rec, ok := env.symbolRecord(entity)
+	if !ok {
+		return
+	}
+	root := entity
+	rootRec := rec
+	if bases := env.baseVirtualMethods(rec, entity); len(bases) > 0 {
+		root = bases[0]
+		if br, ok := env.symbolRecord(root); ok {
+			rootRec = br
+		}
+	}
+	isVirtual := entity.Flags.Has(model.FlagVirtual) || entity.Flags.Has(model.FlagPureVirtual) ||
+		root.Flags.Has(model.FlagVirtual) || root.Flags.Has(model.FlagPureVirtual)
+	if !isVirtual {
+		return
+	}
+	overrides := e.derivedOverrides(env, root, rootRec, entity)
+	pure := root.Flags.Has(model.FlagPureVirtual) || entity.Flags.Has(model.FlagPureVirtual)
+	name := root.QualifiedName
+	if name == "" {
+		name = root.Name
+	}
+	b.WriteString("- virtual: 静态绑定到 " + name)
+	if pure {
+		b.WriteString(" (pure)")
+	}
+	b.WriteString("；运行时可能分派到 " + strconv.Itoa(len(overrides)) + " 个 override\n")
+	for _, ov := range overrides {
+		ovName := ov.QualifiedName
+		if ovName == "" {
+			ovName = ov.Name
+		}
+		b.WriteString("  - " + ovName)
+		if path := e.symbolPath(ov); path != "" {
+			b.WriteString(" (" + path + ")")
+		}
+		b.WriteString("\n")
+	}
+}
+
+func (e *Engine) virtualEntity(env *queryEnv, primary model.Symbol, prepared []candidate) model.Symbol {
+	best := primary
+	found := primary.Flags.Has(model.FlagVirtual) || primary.Flags.Has(model.FlagPureVirtual)
+	for _, c := range prepared {
+		if !env.sameEntity(primary, c.sym) {
+			continue
+		}
+		if c.sym.Flags.Has(model.FlagPureVirtual) {
+			return c.sym
+		}
+		if !found && (c.sym.Flags.Has(model.FlagVirtual) || c.sym.Flags.Has(model.FlagPureVirtual)) {
+			best = c.sym
+			found = true
+		}
+	}
+	return best
+}
+
+func (e *Engine) symbolPath(s model.Symbol) string {
+	f, ok := e.factsFor(s.File)
+	if !ok {
+		return ""
+	}
+	return f.Path
+}
+
+func (env *queryEnv) symbolRecord(s model.Symbol) (model.Symbol, bool) {
+	if s.Kind != model.SymbolFunction {
+		return model.Symbol{}, false
+	}
+	if fv, ok := env.e.view(s.File); ok {
+		if sc, ok := fv.scopes[s.Scope]; ok {
+			switch sc.Kind {
+			case model.ScopeClass, model.ScopeRecord:
+				if rec, ok := fv.containerForScope(sc); ok {
+					return rec, true
+				}
+			}
+		}
+	}
+	parent := parentQualified(env.qualifiedName(s))
+	if parent == "" {
+		return model.Symbol{}, false
+	}
+	return env.findRecordByQualified(parent)
+}
+
+func (env *queryEnv) singleBaseRecord(rec model.Symbol) (model.Symbol, bool) {
+	bases := env.baseRecords(rec)
+	if len(bases) != 1 {
+		return model.Symbol{}, false
+	}
+	return bases[0], true
+}
+
+func (env *queryEnv) baseVirtualMethods(rec, method model.Symbol) []model.Symbol {
+	base, ok := env.singleBaseRecord(rec)
+	if !ok {
+		return nil
+	}
+	visited := map[model.SymbolID]bool{rec.ID: true}
+	level := []model.Symbol{base}
+	for depth := 0; depth < maxMemberChainDepth && len(level) > 0; depth++ {
+		var hits []model.Symbol
+		var next []model.Symbol
+		for _, baseRec := range level {
+			if visited[baseRec.ID] {
+				continue
+			}
+			visited[baseRec.ID] = true
+			for _, m := range env.memberSymbols(baseRec, method.Name) {
+				if m.Kind != model.SymbolFunction || !sameMethodArity(m, method) {
+					continue
+				}
+				if !m.Flags.Has(model.FlagVirtual) && !m.Flags.Has(model.FlagPureVirtual) {
+					continue
+				}
+				hits = append(hits, m)
+			}
+			if nextBase, ok := env.singleBaseRecord(baseRec); ok {
+				next = append(next, nextBase)
+			}
+		}
+		if len(hits) > 0 {
+			return dedupeSymbols(hits)
+		}
+		level = next
+	}
+	return nil
+}
+
+func sameMethodArity(a, b model.Symbol) bool {
+	aa, av, ak := symbolArity(a)
+	ba, bv, bk := symbolArity(b)
+	if ak && bk {
+		return aa == ba && av == bv
+	}
+	return true
+}
+
+func (e *Engine) derivedOverrides(env *queryEnv, root, rootRec, method model.Symbol) []model.Symbol {
+	type overrideKey struct {
+		rec  model.SymbolID
+		name string
+	}
+	kept := make(map[overrideKey]model.Symbol)
+	var order []overrideKey
+	add := func(s model.Symbol) {
+		if s.Kind != model.SymbolFunction || env.e.isTemplateSymbol(s) {
+			return
+		}
+		if s.Name != root.Name || !sameMethodArity(s, method) {
+			return
+		}
+		rec, ok := env.symbolRecord(s)
+		if !ok || rec.ID == rootRec.ID {
+			return
+		}
+		if !env.recordDerivesFrom(rec, rootRec.ID) {
+			return
+		}
+		key := overrideKey{rec: rec.ID, name: env.qualifiedName(s)}
+		if prev, ok := kept[key]; ok {
+			if s.IsDefinition() && !prev.IsDefinition() {
+				kept[key] = s
+			}
+			return
+		}
+		kept[key] = s
+		order = append(order, key)
+	}
+	for _, ns := range []model.NameSpace{model.NameSpaceMember, model.NameSpaceOrdinary} {
+		for _, s := range env.e.facts.SymbolsByName(ns, root.Name) {
+			add(s)
+		}
+	}
+	for _, s := range env.view.symbolList {
+		add(s)
+	}
+	if env.ctxView != nil {
+		for _, s := range env.ctxView.symbolList {
+			add(s)
+		}
+	}
+	out := make([]model.Symbol, 0, len(order))
+	for _, key := range order {
+		out = append(out, kept[key])
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		qi, qj := env.qualifiedName(out[i]), env.qualifiedName(out[j])
+		if qi != qj {
+			return qi < qj
+		}
+		return e.symbolPath(out[i]) < e.symbolPath(out[j])
+	})
+	return out
+}
+
+func (env *queryEnv) recordDerivesFrom(rec model.Symbol, target model.SymbolID) bool {
+	seen := map[model.SymbolID]bool{rec.ID: true}
+	for depth := 0; depth < maxMemberChainDepth; depth++ {
+		base, ok := env.singleBaseRecord(rec)
+		if !ok {
+			return false
+		}
+		if base.ID == target {
+			return true
+		}
+		if seen[base.ID] {
+			return false
+		}
+		seen[base.ID] = true
+		rec = base
+	}
+	return false
 }
 
 func (e *Engine) hoverExpr(env *queryEnv, ts targetSet, q Query) (*Hover, error) {

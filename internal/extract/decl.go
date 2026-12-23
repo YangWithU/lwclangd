@@ -63,6 +63,7 @@ type extractState struct {
 	blankToks  []blankToken
 	modsAt     map[int][]string
 	typedefs   map[string]bool
+	baseNames  map[model.SymbolID]string
 	guards     *guardBuild
 	macroClean map[int]bool
 	srcLen     int
@@ -87,6 +88,7 @@ func newExtractState(file model.FileID, src []byte, lang model.Lang, gb *guardBu
 		blankToks: blankToks,
 		modsAt:    make(map[int][]string),
 		typedefs:  make(map[string]bool),
+		baseNames: make(map[model.SymbolID]string),
 		guards:    gb,
 		srcLen:    len(src),
 	}
@@ -407,6 +409,103 @@ func (st *extractState) flagsFromModsAndText(mods []string, text string) (flags 
 		flags |= model.FlagInline
 	}
 	return flags
+}
+
+// functionVirtualFlags detects the C++ virtual/override/"= 0" surface on a
+// function declaration or definition. The checker skips bodies so a local
+// class cannot leak virtual from an enclosing function scope.
+func (st *extractState) functionVirtualFlags(node parse.Node) model.SymbolFlags {
+	if !node.Valid() {
+		return 0
+	}
+	var flags model.SymbolFlags
+	hasVirtual := false
+	var walk func(n parse.Node, depth int)
+	walk = func(n parse.Node, depth int) {
+		if hasVirtual || !n.Valid() || depth > maxWalkDepth {
+			return
+		}
+		if n.Field() == "body" {
+			return
+		}
+		switch n.Kind() {
+		case "virtual":
+			hasVirtual = true
+			return
+		case "virtual_specifier":
+			if strings.Contains(collapseWS(st.textOf(n)), "override") {
+				hasVirtual = true
+				return
+			}
+		}
+		for i := 0; i < n.ChildCount(); i++ {
+			walk(n.Child(i), depth+1)
+		}
+	}
+	walk(node, 0)
+	hasPure := false
+	if node.Kind() == "field_declaration" {
+		if dv := node.ChildByField("default_value"); dv.Valid() && collapseWS(st.textOf(dv)) == "0" {
+			hasPure = true
+			hasVirtual = true
+		}
+	}
+	if hasVirtual {
+		flags |= model.FlagVirtual
+	}
+	if hasPure {
+		flags |= model.FlagPureVirtual
+	}
+	return flags
+}
+
+// singleBaseName returns the sole direct base of a record specifier. Multiple
+// bases and virtual inheritance are deliberately unsupported and yield no
+// base fact.
+func (st *extractState) singleBaseName(n parse.Node) (string, bool) {
+	if !n.Valid() {
+		return "", false
+	}
+	var clause parse.Node
+	for i := 0; i < n.ChildCount(); i++ {
+		ch := n.Child(i)
+		if ch.Valid() && ch.Kind() == "base_class_clause" {
+			clause = ch
+			break
+		}
+	}
+	if !clause.Valid() {
+		return "", false
+	}
+	for _, w := range scanWords(st.textOf(clause)) {
+		if w == "virtual" {
+			return "", false
+		}
+	}
+	name := ""
+	count := 0
+	for i := 0; i < clause.NamedChildCount(); i++ {
+		ch := clause.NamedChild(i)
+		if !ch.Valid() {
+			continue
+		}
+		switch ch.Kind() {
+		case "access_specifier":
+			continue
+		case "type_identifier", "qualified_identifier":
+			count++
+			if count > 1 {
+				return "", false
+			}
+			name = collapseWS(st.textOf(ch))
+		default:
+			return "", false
+		}
+	}
+	if count != 1 || name == "" {
+		return "", false
+	}
+	return name, true
 }
 
 func scanWords(s string) []string {
@@ -1131,6 +1230,9 @@ func (st *extractState) handleTypeSpecifierOpt(c *cursor, n parse.Node, anonName
 	if qualified != "" {
 		st.typeSyms[qualified] = recID
 	}
+	if baseName, ok := st.singleBaseName(n); ok {
+		st.baseNames[recID] = baseName
+	}
 	recCursor := cursor{
 		scope:     scopeID,
 		scopePath: qualified,
@@ -1452,6 +1554,7 @@ func (st *extractState) emitFunction(c cursor, node, typeNode, declNode parse.No
 	}
 	mods := st.modsFor(span.Start, res.nameSpan.Start, startOf(typeNode, span.Start))
 	flags := st.flagsFromModsAndText(mods, st.prefixText(node, typeNode))
+	flags |= st.functionVirtualFlags(node)
 	if definition {
 		flags |= model.FlagDefinition
 	} else {

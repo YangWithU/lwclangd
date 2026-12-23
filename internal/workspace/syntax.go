@@ -18,6 +18,7 @@ import (
 // Ensure the provider is always available; it degrades to per-file empty
 // results when a file has no occurrence facts.
 var _ analysis.SyntaxProvider = (*Snapshot)(nil)
+var _ analysis.BaseProvider = (*Snapshot)(nil)
 
 // ExprAt returns the expression covering offset, or false when the offset
 // does not fall inside any occurrence span.
@@ -41,6 +42,30 @@ func (s *Snapshot) Occurrences(file model.FileID) []analysis.Occurrence {
 		out = append(out, analysisOccurrence(&facts.Occurrences[i]))
 	}
 	return out
+}
+
+// Bases exposes the single direct base recorded on a record symbol. The
+// extractor stores it in Symbol.Target; unsupported multi/virtual inheritance
+// leaves Target zero, so the provider reports no base.
+func (s *Snapshot) Bases(file model.FileID, rec model.SymbolID) []model.SymbolID {
+	facts, ok := s.factsForFile(file)
+	if !ok {
+		return nil
+	}
+	for i := range facts.Symbols {
+		sym := &facts.Symbols[i]
+		if sym.ID != rec {
+			continue
+		}
+		if sym.Kind != model.SymbolClass && sym.Kind != model.SymbolStruct {
+			return nil
+		}
+		if sym.Target == 0 {
+			return nil
+		}
+		return []model.SymbolID{sym.Target}
+	}
+	return nil
 }
 
 // factsForFile returns the overlay facts for id when present, otherwise the
