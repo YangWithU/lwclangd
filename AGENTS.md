@@ -73,10 +73,15 @@ profiling is deferred to its own phase).
    Exact per-file flags remain an optional external `compile_commands.json`
    path; do not add a built-in capture-make command. Undefined external make
    variables evaluate to Unknown (both branches) where statically unresolvable.
+   Semantic flags are only `-D`/`-I`/`-isystem`/`-std=`; `-O2`/`-fPIC` and other
+   non-semantic flags are intentionally not extracted.
 3. Bundle Linux/glibc system headers and Linux UAPI headers (`linux/`, `asm/`,
    `asm-generic/`) as the sysroot, plus platform predefined macros; default
    target is Linux/glibc/x86_64 (configurable). On a Windows host, activate
-   `__linux__` and similar branches using target semantics.
+   `__linux__` and similar branches using target semantics. Phase 3 supports
+   only this one target profile: do not add per-root targets yet. STM32CubeF4
+   and libopencm3 are macro/navigation smoke tests without ARM branch
+   assertions.
 4. Concise hover: by default only a concise signature/type, and `Expands to:`
    for macros; no paths or evidence metadata. Definition locations are reached
    via Ctrl+click; Debug Mode reveals the detailed evidence block and is

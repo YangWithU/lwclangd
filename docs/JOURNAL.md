@@ -134,6 +134,22 @@
   设计只做查询期展开，不改变索引事实。后续如需要再单独设计。
 - **状态**：已定（实现待做）。
 
+### P3-014 Makefile flags 口径
+- **决策**：语义索引只提取 `-D`、`-I`、`-isystem`、`-std=`；`-O2`、`-fPIC`、告警等非语义
+  flags 不进入 `makefile.Result`，不做语义断言。合成工程保留这些 flags，用于验证解析器
+  遇到它们不会误收；验收只断言 `-D/-I/-std`。
+- **理由**：这些 flags 不改变 include/define/std，当前也没有消费方；用户需求是让语义解析
+  正确，而不是保存完整构建命令行。确需展示完整 flags 时另做 Debug/原始接口，不塞进索引。
+- **状态**：已定。
+
+### P3-015 多目标 profile
+- **决策**：第三期只支持默认 Linux 目标 profile，不新增 per-root `target` 字段。STM32CubeF4
+  与 libopencm3 语料只做宏定义/导航 smoke，不对 ARM 条件分支做硬断言；Linux 语料承担
+  条件分支验证。后续若要同时分析 Linux 与 bare-metal，再单独立项加 per-root profile。
+- **理由**：用户产品是 Linux；ARM bare-metal 还需对应的 newlib/CMSIS 系统头和预定义宏，
+  超出本期；不为了测试语料扩充生产配置。当前 Config/Root 没有 target 字段，保持现状。
+- **状态**：已定（本期不做）。
+
 ---
 
 ## 2026-12-23（一期/二期）
