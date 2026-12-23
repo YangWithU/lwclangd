@@ -44,6 +44,7 @@ type fakeService struct {
 	documentSymbols  func(context.Context, model.FileID) ([]lsp.DocumentSymbol, error)
 	workspaceSymbols func(context.Context, lsp.WorkspaceSymbolRequest) ([]lsp.WorkspaceSymbol, error)
 	highlights       func(context.Context, lsp.HighlightRequest) ([]lsp.Highlight, error)
+	references       func(context.Context, lsp.ReferencesRequest) ([]lsp.Location, error)
 	didOpen          func(context.Context, model.FileID, []byte) error
 	didChange        func(context.Context, model.FileID, []lsp.Edit) error
 	didSave          func(context.Context, model.FileID, []byte) error
@@ -145,6 +146,14 @@ func (f *fakeService) DocumentHighlights(ctx context.Context, req lsp.HighlightR
 	f.record(callRecord{Method: "DocumentHighlights", File: req.File, Offset: req.Offset})
 	if f.highlights != nil {
 		return f.highlights(ctx, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) References(ctx context.Context, req lsp.ReferencesRequest) ([]lsp.Location, error) {
+	f.record(callRecord{Method: "References", File: req.File, Offset: req.Offset})
+	if f.references != nil {
+		return f.references(ctx, req)
 	}
 	return nil, nil
 }

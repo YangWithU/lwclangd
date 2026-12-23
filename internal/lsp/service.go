@@ -27,6 +27,7 @@ type Service interface {
 	DocumentSymbols(ctx context.Context, file model.FileID) ([]DocumentSymbol, error)
 	WorkspaceSymbols(ctx context.Context, req WorkspaceSymbolRequest) ([]WorkspaceSymbol, error)
 	DocumentHighlights(ctx context.Context, req HighlightRequest) ([]Highlight, error)
+	References(ctx context.Context, req ReferencesRequest) ([]Location, error)
 
 	DidOpen(ctx context.Context, file model.FileID, text []byte) error
 	DidChange(ctx context.Context, file model.FileID, edits []Edit) error

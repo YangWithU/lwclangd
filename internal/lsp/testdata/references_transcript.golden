@@ -1,0 +1,128 @@
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "capabilities": {
+      "declarationProvider": true,
+      "definitionProvider": true,
+      "documentHighlightProvider": true,
+      "documentSymbolProvider": true,
+      "hoverProvider": true,
+      "implementationProvider": true,
+      "positionEncoding": "utf-16",
+      "referencesProvider": true,
+      "textDocumentSync": {
+        "change": 1,
+        "openClose": true,
+        "save": true
+      },
+      "typeDefinitionProvider": true,
+      "workspaceSymbolProvider": true
+    },
+    "serverInfo": {
+      "name": "lwclangd",
+      "version": "<VERSION>"
+    }
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 11,
+          "line": 0
+        },
+        "start": {
+          "character": 4,
+          "line": 0
+        }
+      },
+      "uri": "file://<ROOT>/a.c"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 31,
+          "line": 1
+        },
+        "start": {
+          "character": 24,
+          "line": 1
+        }
+      },
+      "uri": "file://<ROOT>/b.c"
+    }
+  ]
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 11,
+          "line": 0
+        },
+        "start": {
+          "character": 4,
+          "line": 0
+        }
+      },
+      "uri": "file://<ROOT>/a.c"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 31,
+          "line": 1
+        },
+        "start": {
+          "character": 24,
+          "line": 1
+        }
+      },
+      "uri": "file://<ROOT>/b.c"
+    }
+  ]
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 31,
+          "line": 1
+        },
+        "start": {
+          "character": 24,
+          "line": 1
+        }
+      },
+      "uri": "file://<ROOT>/b.c"
+    }
+  ]
+}
+
+{
+  "error": {
+    "code": -32800,
+    "message": "request cancelled"
+  },
+  "id": "<ID>",
+  "jsonrpc": "2.0"
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": null
+}

@@ -29,6 +29,7 @@ func serverCapabilities() protocol.ServerCapabilities {
 		TypeDefinitionProvider:    protocol.Boolean(true),
 		ImplementationProvider:    protocol.Boolean(true),
 		DocumentHighlightProvider: protocol.Boolean(true),
+		ReferencesProvider:        protocol.Boolean(true),
 		DocumentSymbolProvider:    protocol.Boolean(true),
 		WorkspaceSymbolProvider:   protocol.Boolean(true),
 	}

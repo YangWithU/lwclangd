@@ -10,6 +10,7 @@
       "hoverProvider": true,
       "implementationProvider": true,
       "positionEncoding": "utf-16",
+      "referencesProvider": true,
       "textDocumentSync": {
         "change": 1,
         "openClose": true,

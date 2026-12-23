@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"go.lsp.dev/protocol"
 
@@ -72,8 +73,136 @@ func normalizeFrame(t *testing.T, raw []byte) []byte {
 	return marshalIndentNoEscape(t, normalizeValue(v))
 }
 
-func TestGoldenCapabilities(t *testing.T) {
+// TestGoldenReferencesTranscript records the wire transcript of a references
+// session: initialize, didOpen two files, references with and without
+// includeDeclaration, an overlay edit followed by references, a canceled
+// in-flight references request, and shutdown/exit.
+func TestGoldenReferencesTranscript(t *testing.T) {
 	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
+	aID, err := h.res.EnsureFile("/w/a.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bID, err := h.res.EnsureFile("/w/b.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	aContent := "int counter;\nvoid bump(void) { counter++; }\n"
+	bContent := "#include \"a.c\"\nint read(void) { return counter; }\n"
+
+	var frames [][]byte
+	initResp := h.request(1, protocol.MethodInitialize, map[string]any{
+		"rootUri":      nil,
+		"capabilities": map[string]any{},
+	})
+	if initResp.Error != nil {
+		t.Fatalf("initialize: %+v", initResp.Error)
+	}
+	frames = append(frames, initResp.Raw)
+	h.sendNotification(protocol.MethodInitialized, map[string]any{})
+	h.sendNotification(protocol.MethodTextDocumentDidOpen, map[string]any{
+		"textDocument": map[string]any{
+			"uri":        string(lsp.PathToURI("/w/a.c")),
+			"languageId": "c",
+			"version":    1,
+			"text":       aContent,
+		},
+	})
+	h.sendNotification(protocol.MethodTextDocumentDidOpen, map[string]any{
+		"textDocument": map[string]any{
+			"uri":        string(lsp.PathToURI("/w/b.c")),
+			"languageId": "c",
+			"version":    1,
+			"text":       bContent,
+		},
+	})
+
+	counterInA := strings.Index(aContent, "counter")
+	counterInB := strings.Index(bContent, "counter")
+	h.svc.references = func(ctx context.Context, req lsp.ReferencesRequest) ([]lsp.Location, error) {
+		switch req.File {
+		case aID:
+			return []lsp.Location{
+				{File: aID, Span: model.Span{Start: uint32(counterInA), End: uint32(counterInA + 7)}},
+				{File: bID, Span: model.Span{Start: uint32(counterInB), End: uint32(counterInB + 7)}},
+			}, nil
+		case bID:
+			return []lsp.Location{{File: bID, Span: model.Span{Start: uint32(counterInB), End: uint32(counterInB + 7)}}}, nil
+		}
+		return nil, nil
+	}
+
+	withDecl := h.request(2, protocol.MethodTextDocumentReferences, map[string]any{
+		"textDocument": map[string]any{"uri": string(lsp.PathToURI("/w/a.c"))},
+		"position":     map[string]any{"line": 0, "character": 4},
+		"context":      map[string]any{"includeDeclaration": true},
+	})
+	frames = append(frames, withDecl.Raw)
+	withoutDecl := h.request(3, protocol.MethodTextDocumentReferences, map[string]any{
+		"textDocument": map[string]any{"uri": string(lsp.PathToURI("/w/a.c"))},
+		"position":     map[string]any{"line": 0, "character": 4},
+		"context":      map[string]any{"includeDeclaration": false},
+	})
+	frames = append(frames, withoutDecl.Raw)
+
+	// Overlay edit on b.c then references immediately: the transport forwards
+	// the request; the service is expected to observe the overlay facts.
+	h.sendNotification(protocol.MethodTextDocumentDidChange, map[string]any{
+		"textDocument": map[string]any{"uri": string(lsp.PathToURI("/w/b.c")), "version": 2},
+		"contentChanges": []map[string]any{
+			{"text": bContent + "int also_read(void) { return counter; }\n"},
+		},
+	})
+	overlayResp := h.request(4, protocol.MethodTextDocumentReferences, map[string]any{
+		"textDocument": map[string]any{"uri": string(lsp.PathToURI("/w/b.c"))},
+		"position":     map[string]any{"line": 1, "character": 22},
+		"context":      map[string]any{"includeDeclaration": false},
+	})
+	frames = append(frames, overlayResp.Raw)
+
+	// Canceled in-flight request (service blocks until the cancel lands).
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	h.svc.references = func(ctx context.Context, _ lsp.ReferencesRequest) ([]lsp.Location, error) {
+		entered <- struct{}{}
+		<-ctx.Done()
+		close(release)
+		return nil, ctx.Err()
+	}
+	h.sendRawRequest(5, protocol.MethodTextDocumentReferences, map[string]any{
+		"textDocument": map[string]any{"uri": string(lsp.PathToURI("/w/a.c"))},
+		"position":     map[string]any{"line": 0, "character": 4},
+		"context":      map[string]any{"includeDeclaration": false},
+	})
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("references did not enter service")
+	}
+	h.sendNotification(protocol.MethodCancelRequest, map[string]any{"id": 5})
+	cancelResp := h.nextFrame()
+	frames = append(frames, cancelResp.Raw)
+	<-release
+
+	shutdownResp := h.request(6, protocol.MethodShutdown, nil)
+	frames = append(frames, shutdownResp.Raw)
+	h.sendNotification(protocol.MethodExit, nil)
+	res := h.waitServe()
+	if res.code != lsp.ExitSuccess || res.err != nil {
+		t.Fatalf("serve result = %+v", res)
+	}
+
+	var b strings.Builder
+	for i, raw := range frames {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.Write(normalizeFrame(t, raw))
+	}
+	testkit.CompareGolden(t, filepath.Join("testdata", "references_transcript.golden"), []byte(b.String()), *update)
+}
+
+func TestGoldenCapabilities(t *testing.T) {	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
 	resp := h.request(1, protocol.MethodInitialize, map[string]any{
 		"rootUri":      nil,
 		"capabilities": map[string]any{},

@@ -72,6 +72,14 @@ type HighlightRequest struct {
 	Offset uint32
 }
 
+// ReferencesRequest asks for all references of the symbol at Offset in File.
+// IncludeDeclaration mirrors the LSP ReferenceContext flag.
+type ReferencesRequest struct {
+	File               model.FileID
+	Offset             uint32
+	IncludeDeclaration bool
+}
+
 // HighlightKind classifies a document highlight.
 type HighlightKind uint8
 

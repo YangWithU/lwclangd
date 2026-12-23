@@ -167,6 +167,22 @@ func (sess *session) parsePositionQuery(kind queryKind, params jsonrpc2.RawMessa
 			return queryRequest{}, errInvalidParams("invalid params")
 		}
 		doc, pos = p.TextDocument, p.Position
+	case queryReferences:
+		var p protocol.ReferenceParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+		req := queryRequest{kind: kind, includeDeclaration: p.Context.IncludeDeclaration}
+		file, _, rpcErr := sess.resolveURI(doc.URI)
+		if rpcErr != nil {
+			return req, rpcErr
+		}
+		idx := sess.lineIndex(file)
+		off := idx.ByteOffsetAt(clampInt(pos.Line), clampInt(pos.Character))
+		req.file = file
+		req.offset = clampOffset(off)
+		return req, nil
 	default:
 		return queryRequest{}, errInvalidParams("invalid params")
 	}

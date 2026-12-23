@@ -232,6 +232,7 @@ const (
 	queryDocumentSymbol
 	queryWorkspaceSymbol
 	queryDocumentHighlight
+	queryReferences
 	queryStatus
 )
 
@@ -241,10 +242,11 @@ type methodSpec struct {
 }
 
 type queryRequest struct {
-	kind   queryKind
-	file   model.FileID
-	offset uint32
-	query  string
+	kind               queryKind
+	file               model.FileID
+	offset             uint32
+	query              string
+	includeDeclaration bool
 }
 
 func lookupMethod(method string) (methodSpec, bool) {
@@ -265,6 +267,8 @@ func lookupMethod(method string) (methodSpec, bool) {
 		return methodSpec{kind: queryHover, heavy: false}, true
 	case protocol.MethodTextDocumentDocumentHighlight:
 		return methodSpec{kind: queryDocumentHighlight, heavy: false}, true
+	case protocol.MethodTextDocumentReferences:
+		return methodSpec{kind: queryReferences, heavy: true}, true
 	case MethodStatus:
 		return methodSpec{kind: queryStatus, heavy: false}, true
 	default:
@@ -825,6 +829,12 @@ func (sess *session) callService(ctx context.Context, kind queryKind, req queryR
 			return nil, err
 		}
 		return sess.mapHighlights(req.file, hs), nil
+	case queryReferences:
+		locs, err := svc.References(ctx, ReferencesRequest{File: req.file, Offset: req.offset, IncludeDeclaration: req.includeDeclaration})
+		if err != nil {
+			return nil, err
+		}
+		return sess.mapLocations(locs)
 	case queryStatus:
 		st, err := svc.Status(ctx)
 		if err != nil {

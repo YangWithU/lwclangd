@@ -161,6 +161,36 @@ func (a *queryAdapter) DocumentHighlights(ctx context.Context, req lsp.Highlight
 	return out, nil
 }
 
+// References runs the references pipeline on a single snapshot. The snapshot
+// is captured once so streaming pages, overlay facts and generation checks
+// all observe the same index state.
+func (a *queryAdapter) References(ctx context.Context, req lsp.ReferencesRequest) ([]lsp.Location, error) {
+	eng, _ := a.engine()
+	locs, err := eng.References(ctx, analysis.ReferencesRequest{
+		File:               req.File,
+		Offset:             req.Offset,
+		IncludeDeclaration: req.IncludeDeclaration,
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: references: %w", err)
+	}
+	out := make([]lsp.Location, 0, len(locs))
+	for _, loc := range locs {
+		out = append(out, lsp.Location{
+			File:       loc.File,
+			Span:       loc.Span,
+			NameSpan:   loc.NameSpan,
+			Kind:       loc.Kind,
+			Confidence: loc.Confidence,
+			Evidence:   loc.Evidence,
+		})
+	}
+	return out, nil
+}
+
 func (a *queryAdapter) pathFor(file model.FileID) (string, error) {
 	path, ok := a.ws.Path(file)
 	if !ok {

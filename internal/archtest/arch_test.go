@@ -194,3 +194,51 @@ func TestNoInitFunctions(t *testing.T) {
 		}
 	}
 }
+
+// TestReferencesPipelineIsolation enforces the references (C3/C4) invariants:
+// the analysis references pipeline must not depend on the concrete SQLite
+// store (it consumes the Facts/OccurrencesByName interface seam), and the
+// transport and workspace adapter must not import SQLite or the indexer
+// directly (they go through the narrow Service/Facts interfaces).
+func TestReferencesPipelineIsolation(t *testing.T) {
+	root := moduleRoot(t)
+	pkgs := make(map[string]pkgInfo, 16)
+	for _, info := range listPackages(t, root) {
+		pkgs[info.ImportPath] = info
+	}
+	check := func(pkg string, forbidden []string) {
+		info, ok := pkgs[pkg]
+		if !ok {
+			t.Fatalf("package %s missing from module graph", pkg)
+		}
+		for _, imp := range info.Imports {
+			for _, fp := range forbidden {
+				if imp == fp || strings.HasPrefix(imp, fp+"/") {
+					t.Errorf("%s imports %s (references pipeline must go through interfaces)", pkg, imp)
+				}
+			}
+		}
+	}
+	check(modulePath+"/internal/analysis", []string{modulePath + "/internal/index/sqlite", modulePath + "/internal/indexer"})
+	check(modulePath+"/internal/lsp", []string{modulePath + "/internal/index/sqlite", modulePath + "/internal/indexer"})
+	check(modulePath+"/internal/workspace", []string{modulePath + "/internal/index/sqlite", modulePath + "/internal/indexer"})
+	// The references query adapter must not touch the concrete store; app
+	// wiring (newIndexEnv) is the one sanctioned composition point.
+	checkFileImportsOnly(t, root, filepath.Join("internal", "app", "adapter.go"), modulePath+"/internal/index/sqlite")
+}
+
+// checkFileImportsOnly parses one file and rejects the forbidden imports.
+func checkFileImportsOnly(t *testing.T, root, rel string, forbidden string) {
+	t.Helper()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("parse %s: %v", rel, err)
+	}
+	for _, imp := range file.Imports {
+		path := strings.Trim(imp.Path.Value, `"`)
+		if path == forbidden || strings.HasPrefix(path, forbidden+"/") {
+			t.Errorf("%s imports %s (query adapter must go through interfaces)", rel, forbidden)
+		}
+	}
+}
