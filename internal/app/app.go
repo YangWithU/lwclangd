@@ -36,7 +36,7 @@ import (
 
 // Version is the CLI version reported by the version subcommand and by
 // initialize's serverInfo.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Subcommand identifies the requested CLI operation.
 type Subcommand string

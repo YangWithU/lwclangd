@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.2.0
 
 - Initial release: VS Code client for the lwclangd language server.
 - Bundled binaries for windows-amd64 and linux-amd64 (single multi-platform VSIX).

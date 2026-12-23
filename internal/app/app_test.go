@@ -527,7 +527,7 @@ func TestCLICommandCodes(t *testing.T) {
 	code, err := app.Run(context.Background(), app.Args{
 		Subcommand: app.SubcommandVersion, Stdout: &out, Stderr: &stderr,
 	})
-	if err != nil || code != 0 || out.String() != "lwclangd 0.1.0\n" {
+	if err != nil || code != 0 || out.String() != "lwclangd 0.2.0\n" {
 		t.Fatalf("version: code=%d err=%v out=%q", code, err, out.String())
 	}
 	code, err = app.Run(context.Background(), app.Args{

@@ -1,8 +1,8 @@
 {
   "name": "lwclangd",
   "displayName": "lwclangd",
-  "description": "Lightweight pure-Go C/C++ language server: definitions, hover, symbols, document highlights.",
-  "version": "0.1.0",
+  "description": "Lightweight pure-Go C/C++ language server: definitions, hover, symbols, references, rename, call hierarchy, semantic tokens, completion, signature help.",
+  "version": "0.2.0",
   "license": "MIT",
   "publisher": "YangWithU",
   "repository": {
