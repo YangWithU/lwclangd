@@ -23,6 +23,7 @@ import (
 	"lwclangd/internal/config"
 	"lwclangd/internal/config/makefile"
 	"lwclangd/internal/extract"
+	"lwclangd/internal/extract/macrotable"
 	"lwclangd/internal/index"
 	"lwclangd/internal/index/sqlite"
 	"lwclangd/internal/indexer"
@@ -240,8 +241,33 @@ func importOptionalCDB(args Args, cfg *config.Config) *config.Config {
 
 // cacheDir returns the configured cache directory or the platform user cache
 // directory plus a sha256 hash of the absolute workspace path.
-func cacheDir(cfg *config.Config, cwd string) (string, error) {
-	if cfg != nil && cfg.Index.CacheDir != "" {
+// macroTableNamespaces resolves [macro_table] enable/disable into the active
+// namespace list. Empty enable means all known namespaces; disable removes
+// entries afterwards (disable wins).
+func macroTableNamespaces(mt config.MacroTableConfig) []string {
+	var active []string
+	if len(mt.Enable) == 0 {
+		active = macrotable.Namespaces()
+	} else {
+		active = append([]string(nil), mt.Enable...)
+	}
+	if len(mt.Disable) == 0 {
+		return active
+	}
+	off := make(map[string]bool, len(mt.Disable))
+	for _, ns := range mt.Disable {
+		off[ns] = true
+	}
+	out := make([]string, 0, len(active))
+	for _, ns := range active {
+		if !off[ns] {
+			out = append(out, ns)
+		}
+	}
+	return out
+}
+
+func cacheDir(cfg *config.Config, cwd string) (string, error) {	if cfg != nil && cfg.Index.CacheDir != "" {
 		return cfg.Index.CacheDir, nil
 	}
 	base := os.Getenv("XDG_CACHE_HOME")
@@ -343,7 +369,10 @@ func newIndexEnv(args Args) (*indexEnv, error) {
 	}
 
 	rt := gotree.New(parse.Config{})
-	ex := extract.New(rt, extract.WithAssumeUndefined(cfg.AssumeUndefined))
+	ex := extract.New(rt,
+		extract.WithAssumeUndefined(cfg.AssumeUndefined),
+		extract.WithMacroTable(macrotable.Select(macroTableNamespaces(cfg.MacroTable))),
+	)
 	resolver := &resolverAdapter{}
 	ix := indexer.New(rt, ex, store,
 		indexer.WithWorkers(2),

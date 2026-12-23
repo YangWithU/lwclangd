@@ -11,6 +11,7 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 
 	"lwclangd/internal/config/makefile"
+	"lwclangd/internal/extract/macrotable"
 	"lwclangd/internal/model"
 )
 
@@ -63,6 +64,19 @@ type IndexConfig struct {
 	Exclude []string
 }
 
+// MacroTableConfig holds [macro_table] settings controlling which built-in
+// vendor macro table namespaces participate in extraction. The table is
+// enabled for every known namespace by default; Enable restricts it to the
+// listed namespaces, Disable then removes entries (Disable wins over Enable).
+// Unknown namespace names fail validation so typos cannot silently turn the
+// table off.
+type MacroTableConfig struct {
+	// Enable lists namespaces to activate. Empty means all known namespaces.
+	Enable []string
+	// Disable lists namespaces to turn off after Enable resolution.
+	Disable []string
+}
+
 // WorkspaceConfig holds [workspace] settings.
 type WorkspaceConfig struct {
 	HeaderLanguage HeaderLanguage
@@ -81,6 +95,8 @@ type Config struct {
 	// list means the root path itself.
 	Roots     []model.Root
 	Workspace WorkspaceConfig
+	// MacroTable controls built-in vendor macro table namespace selection.
+	MacroTable MacroTableConfig
 	// ConfigDir is the normalized directory of the configuration file. An
 	// empty base directory passed to Parse is normalized to ".".
 	ConfigDir string
@@ -103,7 +119,8 @@ func Default() *Config {
 			Encoding:       EncodingAuto,
 			MemoryLimitMB:  DefaultMemoryLimitMB,
 		},
-		ConfigDir: ".",
+		ConfigDir:  ".",
+		MacroTable: MacroTableConfig{}, // default: all namespaces enabled
 	}
 }
 
@@ -118,10 +135,16 @@ func defaultWorkspaceRoot(baseSlash string) model.Root {
 }
 
 type rawConfig struct {
-	AssumeUndefined bool         `toml:"assume_undefined"`
-	Index           rawIndex     `toml:"index"`
-	Root            []rawRoot    `toml:"root"`
-	Workspace       rawWorkspace `toml:"workspace"`
+	AssumeUndefined bool          `toml:"assume_undefined"`
+	Index           rawIndex      `toml:"index"`
+	Root            []rawRoot     `toml:"root"`
+	Workspace       rawWorkspace  `toml:"workspace"`
+	MacroTable      rawMacroTable `toml:"macro_table"`
+}
+
+type rawMacroTable struct {
+	Enable  []string `toml:"enable"`
+	Disable []string `toml:"disable"`
 }
 
 type rawIndex struct {
@@ -188,12 +211,46 @@ func Parse(data []byte, baseDir string) (*Config, error) {
 	if err := parseWorkspace(&raw, &cfg.Workspace); err != nil {
 		return nil, err
 	}
+	if err := parseMacroTable(&raw, &cfg.MacroTable); err != nil {
+		return nil, err
+	}
 	roots, err := parseRoots(raw.Root, base)
 	if err != nil {
 		return nil, err
 	}
 	cfg.Roots = roots
 	return cfg, nil
+}
+
+func parseMacroTable(raw *rawConfig, out *MacroTableConfig) error {
+	known := map[string]bool{}
+	for _, ns := range macrotable.Namespaces() {
+		known[ns] = true
+	}
+	validate := func(field string, list []string) ([]string, error) {
+		outList := make([]string, 0, len(list))
+		for i, ns := range list {
+			if ns == "" {
+				return nil, fmt.Errorf("config: macro_table.%s[%d]: empty namespace", field, i)
+			}
+			if !known[ns] {
+				return nil, fmt.Errorf("config: macro_table.%s[%d]: unknown namespace %q", field, i, ns)
+			}
+			outList = append(outList, ns)
+		}
+		return outList, nil
+	}
+	enable, err := validate("enable", raw.MacroTable.Enable)
+	if err != nil {
+		return err
+	}
+	disable, err := validate("disable", raw.MacroTable.Disable)
+	if err != nil {
+		return err
+	}
+	out.Enable = enable
+	out.Disable = disable
+	return nil
 }
 
 func parseIndex(raw *rawConfig, md toml.MetaData, base string, out *IndexConfig) error {
@@ -452,6 +509,8 @@ func cloneRoot(r model.Root) model.Root {
 func cloneConfig(cfg *Config) *Config {
 	out := *cfg
 	out.Index.Exclude = cloneStrings(cfg.Index.Exclude)
+	out.MacroTable.Enable = cloneStrings(cfg.MacroTable.Enable)
+	out.MacroTable.Disable = cloneStrings(cfg.MacroTable.Disable)
 	if cfg.Roots != nil {
 		out.Roots = make([]model.Root, len(cfg.Roots))
 		for i, r := range cfg.Roots {
