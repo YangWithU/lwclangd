@@ -141,7 +141,7 @@ func (w *Workspace) ResolveIncludes(ctx context.Context, facts *model.FileFacts)
 			continue
 		}
 		quoted := !edge.Angled && edge.Form != model.IncludeAngled
-		target, resolution, ok := w.resolveInclude(ctx, spelling, quoted, fileDir, includeDirs)
+		target, resolution, ok := w.resolveInclude(ctx, spelling, quoted, edge.IsNext, fileDir, includeDirs)
 		if !ok {
 			edge.Resolved = 0
 			edge.Resolution = model.ResolutionUnresolved
@@ -186,7 +186,7 @@ func (w *Workspace) requestLazyIndex(ctx context.Context, targets []string) {
 	}
 }
 
-func (w *Workspace) resolveInclude(ctx context.Context, spelling string, quoted bool, fileDir string, includeDirs []string) (string, model.Resolution, bool) {
+func (w *Workspace) resolveInclude(ctx context.Context, spelling string, quoted, isNext bool, fileDir string, includeDirs []string) (string, model.Resolution, bool) {
 	if ctx.Err() != nil {
 		return "", model.ResolutionUnresolved, false
 	}
@@ -203,40 +203,46 @@ func (w *Workspace) resolveInclude(ctx context.Context, spelling string, quoted 
 		return "", model.ResolutionUnresolved, false
 	}
 	rel := filepath.FromSlash(spelling)
-	if quoted && fileDir != "" {
+	searchDirs := includeDirs
+	if isNext {
+		searchDirs = includeNextDirs(includeDirs, fileDir)
+	}
+	if !isNext && quoted && fileDir != "" {
 		cand := filepath.Join(fileDir, rel)
 		if isRegularFile(cand) {
 			return cand, model.ResolutionExact, true
 		}
 	}
-	for _, dir := range includeDirs {
+	for _, dir := range searchDirs {
 		cand := filepath.Join(dir, rel)
 		if isRegularFile(cand) {
 			return cand, model.ResolutionIncludeRoot, true
 		}
 	}
-	if quoted && fileDir != "" {
-		if cand, ok := findIncludeAbove(fileDir, rel); ok {
-			return cand, model.ResolutionAbove, true
+	if !isNext {
+		if quoted && fileDir != "" {
+			if cand, ok := findIncludeAbove(fileDir, rel); ok {
+				return cand, model.ResolutionAbove, true
+			}
 		}
-	}
-	if w.opts.fuzzy {
-		if target, ok := w.fuzzyResolve(spelling, quoted); ok {
-			return target, model.ResolutionTailMatch, true
+		if w.opts.fuzzy {
+			if target, ok := w.fuzzyResolve(spelling, quoted); ok {
+				return target, model.ResolutionTailMatch, true
+			}
 		}
 	}
 	if w.opts.caseInsensitive {
-		if quoted && fileDir != "" {
+		if !isNext && quoted && fileDir != "" {
 			if actual, ok := existsCaseInsensitive(filepath.Join(fileDir, rel)); ok {
 				return actual, model.ResolutionCaseInsensitive, true
 			}
 		}
-		for _, dir := range includeDirs {
+		for _, dir := range searchDirs {
 			if actual, ok := existsCaseInsensitive(filepath.Join(dir, rel)); ok {
 				return actual, model.ResolutionCaseInsensitive, true
 			}
 		}
-		if quoted && fileDir != "" {
+		if !isNext && quoted && fileDir != "" {
 			ancestor := fileDir
 			for i := 0; i < aboveMaxLevels; i++ {
 				if actual, ok := existsCaseInsensitive(filepath.Join(ancestor, "include", rel)); ok {
@@ -251,6 +257,33 @@ func (w *Workspace) resolveInclude(ctx context.Context, spelling string, quoted 
 		}
 	}
 	return "", model.ResolutionUnresolved, false
+}
+
+// includeNextDirs returns the search path used by #include_next for a file in
+// fileDir: the effective include directories strictly after the directory that
+// provided the file. If fileDir is not itself on the search path, every
+// directory is searched except fileDir, so include_next can never resolve back
+// to a header in the current file's own directory. Like GCC, quoted and angled
+// include_next skip the current-file-directory-first rule and do not use the
+// above-directory or fuzzy fallbacks.
+func includeNextDirs(includeDirs []string, fileDir string) []string {
+	if fileDir == "" || len(includeDirs) == 0 {
+		return includeDirs
+	}
+	dirKey := PathKey(canonicalPath(fileDir))
+	for i, dir := range includeDirs {
+		if PathKey(canonicalPath(dir)) == dirKey {
+			return includeDirs[i+1:]
+		}
+	}
+	out := make([]string, 0, len(includeDirs))
+	for _, dir := range includeDirs {
+		if PathKey(canonicalPath(dir)) == dirKey {
+			continue
+		}
+		out = append(out, dir)
+	}
+	return out
 }
 
 func findIncludeAbove(fileDir, rel string) (string, bool) {

@@ -246,3 +246,17 @@
   启动与 E2E 超时；按需索引只覆盖实际 include 闭包，默认工程几乎零开销。`extract` 的透明宏递归补环检测，
   处理 GCC `stdbool.h` 的 `bool`/`_Bool` 条件分支互定义。
 - **状态**：已定（已实现）。
+
+### P3-023 `#include_next` 解析
+- **决策**：`IncludeEdge.IsNext` 为真时，`Workspace.ResolveIncludes` 通过 `includeNextDirs` 仅保留
+  有效搜索目录（compile_commands → Makefile scope → root includes → 隐式/sysroot includes）中
+  位于当前文件目录之后的项；当前文件目录按清理后的路径精确匹配，找到则从下一项开始搜索，
+  不先搜自身目录，也不在剩余目录耗尽后回退到当前文件目录、向上查找或 fuzzy 匹配。找不到当前
+  文件目录时保守回退：搜索全部有效目录但排除当前文件目录本身，避免自解析；找不到则记为
+  unresolved。`include_next` 不再区分引号/尖括号（与 GCC 一致，都走剩余搜索路径），普通
+  `#include` 的引号规则与解析顺序不变。
+- **理由**：GCC 内建头（如 `gcc-include/stdint.h`、`limits.h`）用 `#include_next` 转发到 glibc；
+  旧解析会回到同一 gcc-include 文件形成自环，且 glibc 头尾部的 `#include_next` 也需在无剩余
+  目录时保持 unresolved。按当前文件目录精确匹配可覆盖 sysroot 与显式 `-I` 场景；当前目录不在
+  搜索路径时（如子目录内的头文件通过根目录 `-I` 找到）采用排除自身的保守回退，不猜测祖先目录位置。
+- **状态**：已定（已实现，含单元测试与 sysroot 端到端回归）。

@@ -340,3 +340,94 @@ func TestWorkspaceWorksWhenSysrootUnavailable(t *testing.T) {
 		t.Fatalf("plain_symbol not indexed: %+v", facts.Symbols)
 	}
 }
+
+func TestBundledSysrootIncludeNext(t *testing.T) {
+	dir := t.TempDir()
+	cache := filepath.Join(dir, "cache")
+	srcPath := filepath.Join(dir, "src", "main.c")
+	writeAppFile(t, srcPath, "#include <stdint.h>\n#include <limits.h>\nint main(void) { return 0; }\n")
+	configText := fmt.Sprintf("[index]\ncache_dir = %q\n", filepath.ToSlash(cache))
+	env, stderr := newSysrootTestEnv(t, dir, cache, configText)
+	if stderr.Len() != 0 {
+		t.Fatalf("unexpected startup warning: %s", stderr.String())
+	}
+	var sysrootRoot string
+	for _, r := range env.cfg.Roots {
+		if r.Kind == model.RootLibrary && r.HeadersOnly && r.Name == config.DefaultSysrootRootName {
+			sysrootRoot = r.Path
+		}
+	}
+	if sysrootRoot == "" {
+		t.Fatalf("implicit sysroot root missing: %+v", env.cfg.Roots)
+	}
+	if err := env.ws.Scan(context.Background()); err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	waitPipelineIdle(t, env)
+
+	gccDir := filepath.Join(sysrootRoot, "gcc-include")
+	incDir := filepath.Join(sysrootRoot, "include")
+	mainFacts := waitFileFacts(t, env, srcPath)
+
+	// Normal includes still resolve to the first matching search directory:
+	// the GCC wrapper in gcc-include, not the glibc header.
+	for raw, wrapper := range map[string]string{
+		"stdint.h": filepath.Join(gccDir, "stdint.h"),
+		"limits.h": filepath.Join(gccDir, "limits.h"),
+	} {
+		edge := findIncludeEdge(t, mainFacts, raw)
+		if edge.IsNext {
+			t.Fatalf("main include <%s> unexpectedly marked include_next", raw)
+		}
+		if got := resolvedPath(t, env, edge); got != wrapper {
+			t.Errorf("main include <%s> resolved to %s, want wrapper %s", raw, got, wrapper)
+		}
+	}
+
+	// gcc-include/stdint.h has #include_next <stdint.h>; it must skip its own
+	// directory and resolve to glibc's include/stdint.h.
+	stdintFacts := waitFileFacts(t, env, filepath.Join(gccDir, "stdint.h"))
+	stdintNext := findIncludeEdge(t, stdintFacts, "stdint.h")
+	if !stdintNext.IsNext {
+		t.Fatalf("gcc-include/stdint.h edge is not include_next: %+v", stdintNext)
+	}
+	if got, want := resolvedPath(t, env, stdintNext), filepath.Join(incDir, "stdint.h"); got != want {
+		t.Errorf("gcc-include/stdint.h include_next resolved to %s, want %s", got, want)
+	}
+
+	// The glibc header's own nested includes resolve normally.
+	glibcStdint := waitFileFacts(t, env, filepath.Join(incDir, "stdint.h"))
+	bitsEdge := findIncludeEdge(t, glibcStdint, "bits/types.h")
+	if got, want := resolvedPath(t, env, bitsEdge), filepath.Join(incDir, "bits", "types.h"); got != want {
+		t.Errorf("include/stdint.h <bits/types.h> resolved to %s, want %s", got, want)
+	}
+	waitFileFacts(t, env, filepath.Join(incDir, "bits", "types.h"))
+
+	// Transitive chain: gcc-include/limits.h -> "syslimits.h" (normal quoted)
+	// -> include_next <limits.h> -> glibc include/limits.h.
+	limitsFacts := waitFileFacts(t, env, filepath.Join(gccDir, "limits.h"))
+	sysEdge := findIncludeEdge(t, limitsFacts, "syslimits.h")
+	if got, want := resolvedPath(t, env, sysEdge), filepath.Join(gccDir, "syslimits.h"); got != want {
+		t.Errorf("gcc-include/limits.h \"syslimits.h\" resolved to %s, want %s", got, want)
+	}
+	sysFacts := waitFileFacts(t, env, filepath.Join(gccDir, "syslimits.h"))
+	sysNext := findIncludeEdge(t, sysFacts, "limits.h")
+	if !sysNext.IsNext {
+		t.Fatalf("gcc-include/syslimits.h edge is not include_next: %+v", sysNext)
+	}
+	if got, want := resolvedPath(t, env, sysNext), filepath.Join(incDir, "limits.h"); got != want {
+		t.Errorf("syslimits.h include_next resolved to %s, want %s", got, want)
+	}
+
+	// glibc include/limits.h is the last search directory. Its guarded
+	// #include_next <limits.h> has no remaining directory and must stay
+	// unresolved instead of resolving back to itself.
+	glibcLimits := waitFileFacts(t, env, filepath.Join(incDir, "limits.h"))
+	glibcNext := findIncludeEdge(t, glibcLimits, "limits.h")
+	if !glibcNext.IsNext {
+		t.Fatalf("include/limits.h edge is not include_next: %+v", glibcNext)
+	}
+	if glibcNext.Resolved != 0 || glibcNext.Resolution != model.ResolutionUnresolved {
+		t.Errorf("include/limits.h include_next resolved=%d (%s), want unresolved", glibcNext.Resolved, glibcNext.Resolution)
+	}
+}
