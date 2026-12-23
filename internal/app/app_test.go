@@ -453,7 +453,7 @@ func TestProgressNotificationsE2E(t *testing.T) {
 	// Give the scan a chance to run and emit progress while the client stays
 	// idle, then shut down. Poll the status query for readiness with a
 	// deadline instead of sleeping.
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(90 * time.Second)
 	for {
 		st := c.response(c.request("lwclangd/status", nil), 10*time.Second)
 		if res, ok := st["result"].(map[string]any); ok && res["ready"] == true {

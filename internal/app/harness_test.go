@@ -37,7 +37,10 @@ func startServe(t *testing.T, cwd string, configPath string) *testClient {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	var stderr bytes.Buffer
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Large synthetic workspaces are materially slower under -race; keep the
+	// serve context generous enough that the race job does not kill the server
+	// while TestProgressNotificationsE2E is still waiting for indexing.
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	t.Cleanup(cancel)
 	done := make(chan int, 1)
 	c := &testClient{
