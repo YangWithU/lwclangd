@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,9 @@ func buildBinary(t *testing.T) string {
 		t.Skip("go toolchain not in PATH; skipping CLI smoke test")
 	}
 	bin := filepath.Join(t.TempDir(), "lwclangd")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	cmd := exec.Command("go", "build", "-o", bin, "./cmd/lwclangd")
 	cmd.Dir = repoRoot(t)
 	out, err := cmd.CombinedOutput()

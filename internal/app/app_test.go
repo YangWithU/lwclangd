@@ -179,14 +179,23 @@ func TestEndToEndStdio(t *testing.T) {
 		}
 	}
 
-	// Cancellation of an in-flight request returns -32800.
+	// Cancellation of an in-flight request returns -32800. The cancel
+	// notification races the query itself: on a fast machine the query may
+	// complete before the cancel is processed, and LSP allows the server to
+	// answer a cancelled-but-finished request with its normal result. Accept
+	// either the cancellation error or the completed result; refuse anything
+	// else (timeout, internal error).
 	reqID := c.request("textDocument/documentSymbol", map[string]any{
 		"textDocument": map[string]any{"uri": c.headerURI()},
 	})
 	c.notify("$/cancelRequest", map[string]any{"id": reqID})
 	cancelResp := c.response(reqID, 10*time.Second)
-	if e, ok := cancelResp["error"].(map[string]any); !ok || e["code"] != float64(-32800) {
-		t.Fatalf("cancel response = %v, want -32800", cancelResp)
+	if e, ok := cancelResp["error"].(map[string]any); ok && e["code"] == float64(-32800) {
+		// cancelled before completion: fine
+	} else if _, ok := cancelResp["result"].([]any); ok {
+		// completed before the cancel arrived: also fine
+	} else {
+		t.Fatalf("cancel response = %v, want -32800 or a completed result", cancelResp)
 	}
 
 	shutdownID := c.request("shutdown", nil)
