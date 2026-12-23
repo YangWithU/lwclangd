@@ -2275,6 +2275,84 @@
     {
       "File": 9030359832456843964,
       "Span": {
+        "Start": 725,
+        "End": 728
+      },
+      "Name": "MAX",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 725,
+        "End": 746
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 2,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 729,
+        "End": 734
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 735,
+        "End": 736
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 738,
+        "End": 743
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 744,
+        "End": 745
+      },
+      "Name": "y",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
         "Start": 764,
         "End": 769
       },
@@ -2386,6 +2464,58 @@
       "Kind": 1,
       "NS": 1,
       "Args": 2,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 875,
+        "End": 880
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 881,
+        "End": 882
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 884,
+        "End": 889
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 890,
+        "End": 891
+      },
+      "Name": "y",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
       "Write": false,
       "Guard": -1
     },

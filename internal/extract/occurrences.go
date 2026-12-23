@@ -62,13 +62,13 @@ func (st *extractState) walkOccurrenceTree(n parse.Node, depth int, guard model.
 		}
 		return
 	case "template_type":
-		st.recordTemplateType(n, guard)
+		st.recordTemplateType(n, depth, guard)
 		return
 	case "call_expression":
-		st.recordCall(n, guard)
+		st.recordCall(n, depth, guard)
 		return
 	case "field_expression":
-		st.recordFieldAccess(n, guard)
+		st.recordFieldAccess(n, depth, guard)
 		return
 	case "type_identifier":
 		st.recordType(n, guard)
@@ -105,33 +105,29 @@ func (st *extractState) occGuardAt(off uint32) model.GuardID {
 	return st.guards.guardAt(off)
 }
 
-// recordCall records a call_expression: the callee name as an ident
-// occurrence and the call site itself with the argument count for arity
-// filtering at query time.
-func (st *extractState) recordCall(n parse.Node, guard model.GuardID) {
+// recordCall records a call_expression: the callee and every argument
+// expression are walked for their own occurrences (identifiers, nested calls,
+// member accesses, type names) and the call site itself is recorded with the
+// argument count for arity filtering at query time.
+func (st *extractState) recordCall(n parse.Node, depth int, guard model.GuardID) {
 	callee := n.ChildByField("function")
-	args := n.ChildByField("arguments")
-	arity := countCallArgs(args)
 	if callee.Valid() {
-		if callee.Kind() == "field_expression" {
-			// Member call: record the call site and the accessed method name.
-			st.recordFieldAccess(callee, guard)
-			if name := callee.ChildByField("field"); name.Valid() && name.Kind() == "field_identifier" {
-				st.addOccurrence(name, model.OccurrenceMember, model.NameSpaceMember, guard, false)
-			}
-		} else if name := calleeNameNode(callee); name.Valid() {
-			st.addOccurrence(name, model.OccurrenceIdent, model.NameSpaceOrdinary, guard, false)
-		}
+		st.walkOccurrenceTree(callee, depth+1, guard)
 	}
+	args := n.ChildByField("arguments")
+	if args.Valid() {
+		st.walkOccurrenceTree(args, depth+1, guard)
+	}
+	arity := countCallArgs(args)
 	st.addSpanOccurrence(st.spanOf(n), "", model.OccurrenceCall, model.NameSpaceOrdinary, guard, false, uint16(arity))
 }
 
 // recordFieldAccess records a non-call field_expression: the object
 // expression is descended into (it may contain nested calls or identifiers)
 // and the accessed field name is recorded as a member occurrence.
-func (st *extractState) recordFieldAccess(n parse.Node, guard model.GuardID) {
+func (st *extractState) recordFieldAccess(n parse.Node, depth int, guard model.GuardID) {
 	if obj := n.ChildByField("argument"); obj.Valid() {
-		st.walkOccurrenceTree(obj, 0, guard)
+		st.walkOccurrenceTree(obj, depth+1, guard)
 	}
 	if name := n.ChildByField("field"); name.Valid() && name.Kind() == "field_identifier" {
 		st.addOccurrence(name, model.OccurrenceMember, model.NameSpaceMember, guard, false)
@@ -143,14 +139,14 @@ func (st *extractState) recordFieldAccess(n parse.Node, guard model.GuardID) {
 // names still get their own occurrences. Template-lite uses the full spelling
 // (splitTemplateName) to find the declaration and display the arguments; no
 // per-instance symbol is created.
-func (st *extractState) recordTemplateType(n parse.Node, guard model.GuardID) {
+func (st *extractState) recordTemplateType(n parse.Node, depth int, guard model.GuardID) {
 	sp := st.spanOf(n)
 	name := collapseWS(st.textOf(n))
 	if sp.Valid() && name != "" {
 		st.addSpanOccurrence(sp, name, model.OccurrenceType, model.NameSpaceTag, guard, false, 0)
 	}
 	if args := n.ChildByField("arguments"); args.Valid() {
-		st.walkOccurrenceTree(args, 0, guard)
+		st.walkOccurrenceTree(args, depth+1, guard)
 	}
 }
 
@@ -207,28 +203,6 @@ func (st *extractState) addSpanOccurrence(sp model.Span, name string, kind model
 		Write: write,
 		Guard: guard,
 	})
-}
-
-// calleeNameNode unwraps a callee to its name node: parenthesized or
-// dereferenced callees keep their inner identifier.
-func calleeNameNode(n parse.Node) parse.Node {
-	switch n.Kind() {
-	case "identifier":
-		return n
-	case "parenthesized_expression", "pointer_expression", "parenthesized_declarator":
-		for i := 0; i < n.ChildCount(); i++ {
-			ch := n.Child(i)
-			if !ch.Valid() {
-				continue
-			}
-			if inner := calleeNameNode(ch); inner.Valid() {
-				return inner
-			}
-		}
-		return parse.Node{}
-	default:
-		return parse.Node{}
-	}
 }
 
 // countCallArgs counts top-level argument nodes of an argument_list.

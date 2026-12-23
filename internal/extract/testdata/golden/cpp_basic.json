@@ -2488,19 +2488,6 @@
     {
       "File": 9066839433471537117,
       "Span": {
-        "Start": 626,
-        "End": 630
-      },
-      "Name": "draw",
-      "Kind": 4,
-      "NS": 3,
-      "Args": 0,
-      "Write": false,
-      "Guard": -1
-    },
-    {
-      "File": 9066839433471537117,
-      "Span": {
         "Start": 643,
         "End": 644
       },
@@ -2553,12 +2540,12 @@
     {
       "File": 9066839433471537117,
       "Span": {
-        "Start": 650,
-        "End": 655
+        "Start": 667,
+        "End": 668
       },
-      "Name": "value",
-      "Kind": 4,
-      "NS": 3,
+      "Name": "m",
+      "Kind": 0,
+      "NS": 1,
       "Args": 0,
       "Write": false,
       "Guard": -1
@@ -2566,10 +2553,10 @@
     {
       "File": 9066839433471537117,
       "Span": {
-        "Start": 667,
-        "End": 668
+        "Start": 671,
+        "End": 680
       },
-      "Name": "m",
+      "Name": "max_value",
       "Kind": 0,
       "NS": 1,
       "Args": 0,
@@ -2586,6 +2573,45 @@
       "Kind": 1,
       "NS": 1,
       "Args": 2,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 686,
+        "End": 687
+      },
+      "Name": "v",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 689,
+        "End": 690
+      },
+      "Name": "n",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 692,
+        "End": 698
+      },
+      "Name": "weight",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
       "Write": false,
       "Guard": -1
     },

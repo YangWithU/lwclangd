@@ -28,9 +28,9 @@ import (
 // the known-gap list are updated deliberately.
 //
 // Baseline (see TestSynthCorpusQueries summary):
-//   45 pass, 5 known gaps, 0 failures out of 50 queries.
+//   46 pass, 4 known gaps, 0 failures out of 50 queries.
 //   definition 16/16, typeDefinition 6/8 (2 gaps), hover 6/7 (1 gap),
-//   macro-hover 7/9 (2 gaps), include 8/8, negative 2/2.
+//   macro-hover 8/9 (1 gap), include 8/8, negative 2/2.
 
 var synthKnownGaps = map[string]string{
 	"T-005": "typeDefinition on function-pointer typedef rpc_done_cb returns no candidates " +
@@ -42,14 +42,11 @@ var synthKnownGaps = map[string]string{
 	"H-006": "hover signature renders a duplicated 'typedef typedef' prefix " +
 		"(extractor prepends 'typedef ' to buildSignature, which already includes it); " +
 		"the expected signature matches after removing the duplicated prefix.",
-	"M-004": "macro hover on nested macro argument AC_CAT(auth_, local) returns unknown " +
-		"(unsupported): the occurrence extractor's recordCall does not descend into " +
-		"call_expression arguments, so the inner macro has no occurrence and the query " +
-		"falls back to the enclosing AC_STR call expression.",
 	"M-008": "macro hover on AC_RPC_SOCKET_PATH inside uv_pipe_connect(...) call arguments " +
-		"returns unknown (unsupported): recordCall does not descend into call_expression " +
-		"arguments, so the macro argument has no occurrence and the query falls back to " +
-		"the enclosing call expression.",
+		"resolves the macro (occurrence walking now descends into call arguments) but " +
+		"reports 'Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)': " +
+		"the extractor marks the two guard-exclusive definitions (__linux__ vs #else) as " +
+		"conflicting and downgrades both to MacroOpaque instead of selecting the active branch.",
 }
 
 // Pinned baseline counts per tier. Updating these is a deliberate baseline
@@ -57,10 +54,10 @@ var synthKnownGaps = map[string]string{
 var (
 	synthBaselinePass = map[string]int{
 		"definition": 16, "typeDefinition": 6, "hover": 6,
-		"macro-hover": 7, "include": 8, "negative": 2,
+		"macro-hover": 8, "include": 8, "negative": 2,
 	}
 	synthBaselineGap = map[string]int{
-		"typeDefinition": 2, "hover": 1, "macro-hover": 2,
+		"typeDefinition": 2, "hover": 1, "macro-hover": 1,
 	}
 )
 
@@ -533,15 +530,15 @@ func (r *synthRunner) knownGapBehavior(q synthQuery) (bool, string) {
 		}
 		code := synthCodeBlock(h.Markdown)
 		return strings.HasPrefix(code, "typedef typedef "), code
-	case "M-004", "M-008":
+	case "M-008":
 		h, err := r.eng.Hover(r.ctx, query)
 		if err != nil || h == nil {
 			return false, fmt.Sprintf("hover error: %v", err)
 		}
 		actual := fmt.Sprintf("kind=%s unknownWhy=%s markdown=%q", h.Kind, h.UnknownWhy, h.Markdown)
-		matches := h.UnknownWhy == model.UnknownUnsupported &&
-			strings.Contains(h.Markdown, "unknown (unsupported)") &&
-			!strings.Contains(h.Markdown, "Expands to:")
+		matches := h.UnknownWhy == model.UnknownNone &&
+			strings.Contains(h.Markdown, "#define AC_RPC_SOCKET_PATH") &&
+			strings.Contains(h.Markdown, "Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)")
 		return matches, actual
 	default:
 		return false, "no known-gap assertion defined"

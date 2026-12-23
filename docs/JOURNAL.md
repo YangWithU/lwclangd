@@ -260,3 +260,17 @@
   目录时保持 unresolved。按当前文件目录精确匹配可覆盖 sysroot 与显式 `-I` 场景；当前目录不在
   搜索路径时（如子目录内的头文件通过根目录 `-I` 找到）采用排除自身的保守回退，不猜测祖先目录位置。
 - **状态**：已定（已实现，含单元测试与 sysroot 端到端回归）。
+
+### P3-024 调用表达式出现位置递归采集
+- **决策**：`recordCall` 不再只为调用名写一个标识符出现位置，而是把 `call_expression` 的
+  callee（function）与 arguments 子树交给同一套 `walkOccurrenceTree` 递归采集；callee 为
+  `field_expression` 时由字段访问逻辑统一记录对象与成员，去掉原先额外补写成员导致的重复项。
+  调用点本身仍记录 `OccurrenceCall` 与顶层实参数量，供 arity 过滤使用。递归深度沿用
+  `maxWalkDepth`，实参里的宏样标识符、成员访问、嵌套调用、cast 类型名、一元/二元表达式均按
+  语法节点类型落到对应 occurrence kind/namespace；字符串/字符字面量不产生标识符出现位置。
+- **理由**：此前实参子树不进入 occurrence 表，analysis 的 targetAt 只能回退到外层
+  `ExprCall`，导致嵌套宏/标识符 hover 返回 `unknown (unsupported)`（reason: call without
+  callee）。递归复用现有分类逻辑避免为每种表达式维护特例，同时保留成员调用的成员名与调用点
+  span/arity 语义。合成语料 M-004 已通过；M-008 现能解析 `AC_RPC_SOCKET_PATH`，剩余差距改为
+  条件分支冲突导致宏退化为 opaque、`Expands to` 不可用，已在 known-gap 中如实记录。
+- **状态**：已实现。
