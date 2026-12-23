@@ -1,0 +1,35 @@
+package lsp
+
+import (
+	"context"
+
+	"lwclangd/internal/model"
+)
+
+// Resolver maps between OS paths and domain FileIDs. The app adapter
+// implements it; the LSP layer uses it for URI conversion.
+type Resolver interface {
+	FileID(path string) (model.FileID, bool)
+	Path(id model.FileID) (string, bool)
+}
+
+// Service is the narrow domain interface consumed by the LSP transport. The
+// app query adapter implements it; tests use a hand-written fake.
+type Service interface {
+	Definition(ctx context.Context, req DefinitionRequest) ([]Location, error)
+	Implementation(ctx context.Context, req DefinitionRequest) ([]Location, error)
+	Declaration(ctx context.Context, req DefinitionRequest) ([]Location, error)
+	TypeDefinition(ctx context.Context, req DefinitionRequest) ([]Location, error)
+	Hover(ctx context.Context, req HoverRequest) (*Hover, error)
+	DocumentSymbols(ctx context.Context, file model.FileID) ([]DocumentSymbol, error)
+	WorkspaceSymbols(ctx context.Context, req WorkspaceSymbolRequest) ([]WorkspaceSymbol, error)
+	DocumentHighlights(ctx context.Context, req HighlightRequest) ([]Highlight, error)
+
+	DidOpen(ctx context.Context, file model.FileID, text []byte) error
+	DidChange(ctx context.Context, file model.FileID, edits []Edit) error
+	DidSave(ctx context.Context, file model.FileID, text []byte) error
+	DidClose(ctx context.Context, file model.FileID) error
+	DidChangeWatchedFiles(ctx context.Context, events []FileEvent) error
+
+	Status(ctx context.Context) (Status, error)
+}

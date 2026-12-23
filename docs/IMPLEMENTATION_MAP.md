@@ -321,63 +321,21 @@ model      -> 无
 
 ### 4.2 核心数据契约
 
-```go
-type FileFacts struct {
-    File        FileID
-    Lang        Lang
-    ContentHash [32]byte
-    Symbols     []Symbol
-    Scopes      []Scope
-    Macros      []Macro
-    Includes    []IncludeEdge
-    Guards      []Guard
-    ParseErrors int
-}
-```
+契约代码已冻结在以下包（Wave 0，2026-12-23）：
+
+- `internal/model`：`FileFacts`、`Symbol`、`Scope`、`Macro`、`IncludeEdge`、`Guard`、`Type`、`Root`、`Evidence`/`Fidelity`/`Completeness`/`Caveats`/`Status`、`Result`、错误哨兵。
+- `internal/parse`：`Runtime`、`Tree`、`Node`、`TreeOps`、`Edit`、`QueryKind`、`Tag`、`Config`、`WorkLimits`、停止原因与错误哨兵。
+- `internal/index`：`Store`（含 generation、`Status()`、raw include 反查）。
+- `internal/analysis`：`Facts` 接口与查询结果类型；`Engine` 方法签名冻结。
+- `internal/lsp`：`Service`、`Resolver` 与领域请求/结果类型。
+- `internal/workspace`：`Pipeline`、`Watcher`、`Clock` 端口。
+- `internal/extract`：`Meta`、`Extractor.Extract` 签名；`internal/indexer`：`New`/`IndexContent`/`DeleteFile` 签名。
+
+`FileFacts` 现包含 `Path`、`FlagsHash`、`ExtractVersion`、`GrammarHash`、`QueryHash`、`ParseStopped`、`Caveats` 等字段；`IncludeEdge` 保留 `RawNorm`/`TailKey`/`Angled`/`Resolution`；`Symbol` 保留 `QualifiedName`/`ScopePath`/`Flags`/`Linkage`/`Guard` 等字段。完整字段以 `internal/model/types.go` 为准。
 
 `extract` 产出 `FileFacts`，`indexer` 写入存储，`analysis` 读取，`lsp` 转协议类型。`analysis` 不需要 AST，`lsp` 不需要解析细节。
 
-四个窄接口：
-
-```go
-// internal/parse
-type Runtime interface {
-    Parse(lang model.Lang, src []byte) (Tree, error)
-}
-
-// internal/index
-type Store interface {
-    ReplaceFile(ctx context.Context, facts model.FileFacts) error
-    DeleteFile(ctx context.Context, id model.FileID) error
-    SymbolsByName(ctx context.Context, ns model.NameSpace, name string) ([]model.Symbol, error)
-    FileFacts(ctx context.Context, id model.FileID) (model.FileFacts, error)
-    Includes(ctx context.Context, id model.FileID) ([]model.IncludeEdge, error)
-    Includers(ctx context.Context, id model.FileID) ([]model.FileID, error)
-    Close() error
-}
-
-// internal/analysis（由 workspace 快照实现）
-type Facts interface {
-    File(id model.FileID) (model.FileFacts, bool)
-    SymbolsByName(ns model.NameSpace, name string) []model.Symbol
-    Includes(id model.FileID) []model.IncludeEdge
-    Includers(id model.FileID) []model.FileID
-    Overlay(id model.FileID) (model.FileFacts, bool)
-}
-
-// internal/lsp（由 app 的适配器实现）
-type Service interface {
-    Definition(ctx context.Context, req DefinitionRequest) ([]Location, error)
-    Implementation(ctx context.Context, req DefinitionRequest) ([]Location, error)
-    Declaration(ctx context.Context, req DefinitionRequest) ([]Location, error)
-    Hover(ctx context.Context, req HoverRequest) (*Hover, error)
-    DocumentSymbols(ctx context.Context, file model.FileID) ([]DocumentSymbol, error)
-    WorkspaceSymbols(ctx context.Context, query string) ([]WorkspaceSymbol, error)
-    DidOpen(ctx context.Context, file model.FileID, text []byte) error
-    DidChange(ctx context.Context, file model.FileID, edits []Edit) error
-    DidClose(ctx context.Context, file model.FileID) error
-}
-```
+`parse.Node` 采用值类型 + `TreeOps` 适配器接口（避免每节点堆分配）；`parse.Runtime` 带 `context.Context`，支持 `Parse`/`Reparse`/`Query`/`Tags`/UTF-16/`ValidateQueryPatterns`/`Close`。
 
 编译期断言放在 `app`：
 
@@ -471,7 +429,7 @@ func run(ctx context.Context, cfg config.Config) error {
     }
     defer store.Close()
 
-    pipeline := indexer.New(rt, extract.New(), store, indexer.WithWorkers(cfg.Workers))
+    pipeline := indexer.New(rt, extract.New(rt), store, indexer.WithWorkers(cfg.Workers))
     ws := workspace.New(cfg, store, pipeline, fsnotify.NewWatcher(), clock.System())
     engine := analysis.New(ws, cfg.Roots)
 
