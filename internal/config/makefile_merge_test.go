@@ -16,8 +16,8 @@ func mkResult() *makefile.Result {
 				{Value: "BAR=1", Confidence: makefile.ConfidenceLow},
 			},
 			Includes: []makefile.Include{
-				{Path: "/proj/inc", Confidence: makefile.ConfidenceHigh},
-				{Path: "/proj/sys", IsSystem: true, Confidence: makefile.ConfidenceCondition},
+				{Path: host("/proj/inc"), Confidence: makefile.ConfidenceHigh},
+				{Path: host("/proj/sys"), IsSystem: true, Confidence: makefile.ConfidenceCondition},
 			},
 			Std: "c11",
 		},
