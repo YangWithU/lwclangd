@@ -1,0 +1,918 @@
+{
+  "File": 8550055163597424799,
+  "Path": "c/guards.c",
+  "Lang": 1,
+  "ContentHash": [
+    140,
+    176,
+    107,
+    154,
+    143,
+    234,
+    163,
+    177,
+    33,
+    231,
+    242,
+    162,
+    152,
+    138,
+    64,
+    129,
+    244,
+    139,
+    115,
+    35,
+    110,
+    88,
+    213,
+    251,
+    118,
+    57,
+    111,
+    183,
+    140,
+    213,
+    17,
+    97
+  ],
+  "FlagsHash": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "ExtractVersion": "lwclangd-extract-v1",
+  "GrammarHash": "gotreesitter-c-cpp-v1",
+  "QueryHash": "lwclangd-queries-v1",
+  "Symbols": [
+    {
+      "ID": 1256527081232108526,
+      "File": 8550055163597424799,
+      "Name": "GUARDS_H",
+      "QualifiedName": "GUARDS_H",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 17,
+        "End": 33
+      },
+      "NameSpan": {
+        "Start": 25,
+        "End": 33
+      },
+      "Signature": "#define GUARDS_H",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 1
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 6370990841892267905,
+      "File": 8550055163597424799,
+      "Name": "D",
+      "QualifiedName": "D",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 61,
+        "End": 72
+      },
+      "NameSpan": {
+        "Start": 69,
+        "End": 70
+      },
+      "Signature": "#define D 1",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 10553323487312018994,
+      "File": 8550055163597424799,
+      "Name": "yes_d",
+      "QualifiedName": "yes_d",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 82,
+        "End": 92
+      },
+      "NameSpan": {
+        "Start": 86,
+        "End": 91
+      },
+      "Signature": "int yes_d",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 1
+    },
+    {
+      "ID": 17577412784130635492,
+      "File": 8550055163597424799,
+      "Name": "no_d",
+      "QualifiedName": "no_d",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 118,
+        "End": 127
+      },
+      "NameSpan": {
+        "Start": 122,
+        "End": 126
+      },
+      "Signature": "int no_d",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 3
+    },
+    {
+      "ID": 1416540074844991420,
+      "File": 8550055163597424799,
+      "Name": "sc_true",
+      "QualifiedName": "sc_true",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 153,
+        "End": 165
+      },
+      "NameSpan": {
+        "Start": 157,
+        "End": 164
+      },
+      "Signature": "int sc_true",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 5
+    },
+    {
+      "ID": 10006530200707939675,
+      "File": 8550055163597424799,
+      "Name": "sc_false",
+      "QualifiedName": "sc_false",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 190,
+        "End": 203
+      },
+      "NameSpan": {
+        "Start": 194,
+        "End": 202
+      },
+      "Signature": "int sc_false",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 7
+    },
+    {
+      "ID": 75691875107658810,
+      "File": 8550055163597424799,
+      "Name": "branch_unknown",
+      "QualifiedName": "branch_unknown",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 237,
+        "End": 256
+      },
+      "NameSpan": {
+        "Start": 241,
+        "End": 255
+      },
+      "Signature": "int branch_unknown",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 9
+    },
+    {
+      "ID": 2974955659753763917,
+      "File": 8550055163597424799,
+      "Name": "branch_dead",
+      "QualifiedName": "branch_dead",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 265,
+        "End": 281
+      },
+      "NameSpan": {
+        "Start": 269,
+        "End": 280
+      },
+      "Signature": "int branch_dead",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 10
+    },
+    {
+      "ID": 8353364350503353181,
+      "File": 8550055163597424799,
+      "Name": "branch_else",
+      "QualifiedName": "branch_else",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 288,
+        "End": 304
+      },
+      "NameSpan": {
+        "Start": 292,
+        "End": 303
+      },
+      "Signature": "int branch_else",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 11
+    },
+    {
+      "ID": 4507318320864564944,
+      "File": 8550055163597424799,
+      "Name": "DEAD_MACRO",
+      "QualifiedName": "DEAD_MACRO",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 319,
+        "End": 339
+      },
+      "NameSpan": {
+        "Start": 327,
+        "End": 337
+      },
+      "Signature": "#define DEAD_MACRO 1",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": 13
+    },
+    {
+      "ID": 12925979506219057838,
+      "File": 8550055163597424799,
+      "Name": "dead_symbol",
+      "QualifiedName": "dead_symbol",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 366,
+        "End": 382
+      },
+      "NameSpan": {
+        "Start": 370,
+        "End": 381
+      },
+      "Signature": "int dead_symbol",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 13
+    },
+    {
+      "ID": 319349703775903708,
+      "File": 8550055163597424799,
+      "Name": "maybe_dead",
+      "QualifiedName": "maybe_dead",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2214108771252824027,
+      "ScopePath": "",
+      "Span": {
+        "Start": 409,
+        "End": 424
+      },
+      "NameSpan": {
+        "Start": 413,
+        "End": 423
+      },
+      "Signature": "int maybe_dead",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 15
+    }
+  ],
+  "Scopes": [
+    {
+      "ID": 2214108771252824027,
+      "Parent": 0,
+      "Kind": 0,
+      "Name": "",
+      "Qualified": "",
+      "Span": {
+        "Start": 0,
+        "End": 454
+      }
+    }
+  ],
+  "Macros": [
+    {
+      "File": 8550055163597424799,
+      "Name": "GUARDS_H",
+      "Body": "",
+      "BodySpan": {
+        "Start": 33,
+        "End": 33
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 1,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 17,
+        "End": 33
+      },
+      "Value": null,
+      "Alias": ""
+    },
+    {
+      "File": 8550055163597424799,
+      "Name": "D",
+      "Body": "1",
+      "BodySpan": {
+        "Start": 71,
+        "End": 72
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 8,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 61,
+        "End": 72
+      },
+      "Value": 1,
+      "Alias": ""
+    },
+    {
+      "File": 8550055163597424799,
+      "Name": "DEAD_MACRO",
+      "Body": "1",
+      "BodySpan": {
+        "Start": 338,
+        "End": 339
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 8,
+      "Mods": null,
+      "Guard": 13,
+      "Span": {
+        "Start": 319,
+        "End": 339
+      },
+      "Value": 1,
+      "Alias": ""
+    }
+  ],
+  "Includes": [
+    {
+      "File": 8550055163597424799,
+      "Line": 2,
+      "Raw": "\"inside_guard.h\"",
+      "RawNorm": "inside_guard.h",
+      "TailKey": "inside_guard.h",
+      "Angled": false,
+      "Form": 1,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    },
+    {
+      "File": 8550055163597424799,
+      "Line": 30,
+      "Raw": "\"dead_include.h\"",
+      "RawNorm": "dead_include.h",
+      "TailKey": "dead_include.h",
+      "Angled": false,
+      "Form": 1,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": 13,
+      "IsNext": false
+    }
+  ],
+  "Guards": [
+    {
+      "Parent": -1,
+      "Kind": 7,
+      "CondText": "GUARDS_H",
+      "Branch": 0,
+      "Span": {
+        "Start": 0,
+        "End": 16
+      },
+      "Region": {
+        "Start": 17,
+        "End": 447
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 1,
+      "CondText": "D",
+      "Branch": 0,
+      "Span": {
+        "Start": 73,
+        "End": 81
+      },
+      "Region": {
+        "Start": 82,
+        "End": 93
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": 1,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 93,
+        "End": 99
+      },
+      "Region": {
+        "Start": 93,
+        "End": 99
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 1,
+      "CondText": "D",
+      "Branch": 0,
+      "Span": {
+        "Start": 109,
+        "End": 117
+      },
+      "Region": {
+        "Start": 118,
+        "End": 128
+      },
+      "State": 2,
+      "Assumed": false
+    },
+    {
+      "Parent": 3,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 128,
+        "End": 134
+      },
+      "Region": {
+        "Start": 128,
+        "End": 134
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 0,
+      "CondText": "UNKNOWN || 1",
+      "Branch": 0,
+      "Span": {
+        "Start": 136,
+        "End": 152
+      },
+      "Region": {
+        "Start": 153,
+        "End": 166
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": 5,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 166,
+        "End": 172
+      },
+      "Region": {
+        "Start": 166,
+        "End": 172
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 0,
+      "CondText": "UNKNOWN \u0026\u0026 0",
+      "Branch": 0,
+      "Span": {
+        "Start": 173,
+        "End": 189
+      },
+      "Region": {
+        "Start": 190,
+        "End": 204
+      },
+      "State": 2,
+      "Assumed": false
+    },
+    {
+      "Parent": 7,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 204,
+        "End": 210
+      },
+      "Region": {
+        "Start": 204,
+        "End": 210
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 0,
+      "CondText": "defined(X) \u0026\u0026 Y == 2",
+      "Branch": 0,
+      "Span": {
+        "Start": 212,
+        "End": 236
+      },
+      "Region": {
+        "Start": 237,
+        "End": 257
+      },
+      "State": 1,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 3,
+      "CondText": "0",
+      "Branch": 1,
+      "Span": {
+        "Start": 257,
+        "End": 264
+      },
+      "Region": {
+        "Start": 265,
+        "End": 282
+      },
+      "State": 2,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 4,
+      "CondText": "",
+      "Branch": 2,
+      "Span": {
+        "Start": 282,
+        "End": 287
+      },
+      "Region": {
+        "Start": 288,
+        "End": 305
+      },
+      "State": 1,
+      "Assumed": false
+    },
+    {
+      "Parent": 9,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 305,
+        "End": 311
+      },
+      "Region": {
+        "Start": 305,
+        "End": 311
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 0,
+      "CondText": "0",
+      "Branch": 0,
+      "Span": {
+        "Start": 313,
+        "End": 318
+      },
+      "Region": {
+        "Start": 319,
+        "End": 383
+      },
+      "State": 2,
+      "Assumed": false
+    },
+    {
+      "Parent": 13,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 383,
+        "End": 389
+      },
+      "Region": {
+        "Start": 383,
+        "End": 389
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": -1,
+      "Kind": 1,
+      "CondText": "DEAD_MACRO",
+      "Branch": 0,
+      "Span": {
+        "Start": 391,
+        "End": 408
+      },
+      "Region": {
+        "Start": 409,
+        "End": 425
+      },
+      "State": 1,
+      "Assumed": false
+    },
+    {
+      "Parent": 15,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 425,
+        "End": 431
+      },
+      "Region": {
+        "Start": 425,
+        "End": 431
+      },
+      "State": 0,
+      "Assumed": false
+    },
+    {
+      "Parent": 0,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 447,
+        "End": 453
+      },
+      "Region": {
+        "Start": 447,
+        "End": 453
+      },
+      "State": 0,
+      "Assumed": false
+    }
+  ],
+  "ParseErrors": 0,
+  "ParseStopped": false,
+  "Caveats": ""
+}

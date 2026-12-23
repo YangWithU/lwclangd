@@ -1,0 +1,233 @@
+package workspace
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
+
+	"lwclangd/internal/config"
+	"lwclangd/internal/model"
+	"lwclangd/internal/text"
+)
+
+// effectiveFlags is the canonical set of flags that influence extraction and
+// include resolution for one file.
+type effectiveFlags struct {
+	Includes    []string
+	Defines     []string
+	Undefines   []string
+	Std         string
+	Encoding    string
+	Lang        model.Lang
+	FlagsHash   [32]byte
+	ExtractHash [32]byte
+}
+
+func hasGlobMeta(p string) bool {
+	return strings.ContainsAny(p, "*?[{")
+}
+
+func expandIncludeSpecs(specs []string) []string {
+	out := make([]string, 0, len(specs))
+	seen := make(map[string]bool, len(specs))
+	for _, spec := range specs {
+		dirs := []string{spec}
+		if hasGlobMeta(spec) {
+			matches, err := doublestar.FilepathGlob(spec)
+			if err != nil {
+				continue
+			}
+			sort.Strings(matches)
+			dirs = matches
+		}
+		for _, d := range dirs {
+			info, err := os.Stat(d)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			clean := filepath.Clean(d)
+			key := PathKey(clean)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, clean)
+		}
+	}
+	return out
+}
+
+func (w *Workspace) expandedSpecs(specs []string) []string {
+	if len(specs) == 0 {
+		return nil
+	}
+	gen := w.fsGen.Load()
+	w.cacheMu.Lock()
+	defer w.cacheMu.Unlock()
+	if w.dirCacheGen != gen || w.dirCache == nil {
+		w.dirCache = make(map[string][]string)
+		w.dirCacheGen = gen
+	}
+	key := strings.Join(specs, "\x00")
+	if cached, ok := w.dirCache[key]; ok {
+		return cached
+	}
+	expanded := expandIncludeSpecs(specs)
+	w.dirCache[key] = expanded
+	return expanded
+}
+
+// rootIncludeDirs returns the explicit include directories of a root. An empty
+// includes list means the root path itself.
+func (w *Workspace) rootIncludeDirs(roots []rootInfo, rootIdx int) []string {
+	if rootIdx < 0 || rootIdx >= len(roots) {
+		return nil
+	}
+	ri := roots[rootIdx]
+	if len(ri.includeSpecs) == 0 {
+		return []string{ri.path}
+	}
+	return w.expandedSpecs(ri.includeSpecs)
+}
+
+func appendUniquePath(dst []string, seen map[string]bool, p string) []string {
+	key := PathKey(p)
+	if seen[key] {
+		return dst
+	}
+	seen[key] = true
+	return append(dst, filepath.Clean(p))
+}
+
+// effectiveFlagsFor computes effective flags for path using the owning root's
+// configuration and optional compile database entries.
+func (w *Workspace) effectiveFlagsFor(cfg *config.Config, roots []rootInfo, path string, lang model.Lang, rootIdx int) effectiveFlags {
+	var f effectiveFlags
+	f.Lang = lang
+	f.Encoding = string(config.EncodingAuto)
+	if cfg != nil {
+		f.Encoding = string(cfg.Workspace.Encoding)
+	}
+	if rootIdx >= 0 && rootIdx < len(roots) && roots[rootIdx].encoding != "" {
+		f.Encoding = roots[rootIdx].encoding
+	}
+	if f.Encoding == "" {
+		f.Encoding = string(config.EncodingAuto)
+	}
+
+	seen := make(map[string]bool)
+	for _, inc := range w.rootIncludeDirs(roots, rootIdx) {
+		f.Includes = appendUniquePath(f.Includes, seen, inc)
+	}
+	if rootIdx >= 0 && rootIdx < len(roots) && len(roots[rootIdx].root.Defines) > 0 {
+		f.Defines = append(f.Defines, roots[rootIdx].root.Defines...)
+	}
+	if cfg != nil {
+		if cf, ok := cfg.CompileFlagsFor(path); ok {
+			for _, inc := range cf.Includes {
+				f.Includes = appendUniquePath(f.Includes, seen, inc)
+			}
+			for _, inc := range cf.SystemIncludes {
+				f.Includes = appendUniquePath(f.Includes, seen, inc)
+			}
+			f.Defines = append(f.Defines, cf.Defines...)
+			f.Undefines = append(f.Undefines, cf.Undefines...)
+			f.Std = cf.Std
+		}
+	}
+	f.Defines = dedupeStrings(f.Defines)
+	f.Undefines = dedupeStrings(f.Undefines)
+	f.FlagsHash = computeFlagsHash(f, true)
+	f.ExtractHash = computeFlagsHash(f, false)
+	return f
+}
+
+func dedupeStrings(in []string) []string {
+	if len(in) < 2 {
+		return in
+	}
+	out := make([]string, 0, len(in))
+	seen := make(map[string]bool, len(in))
+	for _, s := range in {
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}
+
+func computeFlagsHash(f effectiveFlags, includeIncludes bool) [32]byte {
+	h := sha256.New()
+	writeU32 := func(v uint32) {
+		var buf [4]byte
+		binary.BigEndian.PutUint32(buf[:], v)
+		h.Write(buf[:])
+	}
+	writeString := func(s string) {
+		writeU32(uint32(len(s)))
+		h.Write([]byte(s))
+	}
+	writeList := func(tag string, xs []string) {
+		writeString(tag)
+		writeU32(uint32(len(xs)))
+		for _, x := range xs {
+			writeString(x)
+		}
+	}
+	if includeIncludes {
+		writeString("lw-flags-v1")
+	} else {
+		writeString("lw-extract-v1")
+	}
+	writeString(f.Encoding)
+	writeU32(uint32(f.Lang))
+	writeString(f.Std)
+	writeList("defines", f.Defines)
+	writeList("undefines", f.Undefines)
+	if includeIncludes {
+		writeList("includes", f.Includes)
+	}
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+// decodeSource decodes raw source bytes to UTF-8. Invalid byte sequences are
+// replaced best-effort, matching text.Decode's contract.
+func decodeSource(raw []byte, enc string) ([]byte, error) {
+	res, err := text.Decode(raw, text.Encoding(enc))
+	if err == nil {
+		if res.Text == nil {
+			return []byte{}, nil
+		}
+		return res.Text, nil
+	}
+	if errors.Is(err, text.ErrInvalidBytes) && res.Text != nil {
+		return res.Text, nil
+	}
+	return nil, fmt.Errorf("workspace: decode source: %w", err)
+}
+
+func hashContent(content []byte) [32]byte {
+	return sha256.Sum256(content)
+}
+
+func buildIndexRequest(file model.FileID, path string, content []byte, lang model.Lang, flagsHash [32]byte, force bool) model.IndexRequest {
+	return model.IndexRequest{
+		File:      file,
+		Path:      path,
+		Content:   content,
+		Lang:      lang,
+		FlagsHash: flagsHash,
+		Force:     force,
+	}
+}

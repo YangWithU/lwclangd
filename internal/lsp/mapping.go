@@ -1,0 +1,345 @@
+package lsp
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"go.lsp.dev/protocol"
+
+	"lwclangd/internal/model"
+	"lwclangd/internal/text"
+)
+
+// serverCapabilities returns the capabilities of the implemented features.
+// Only UTF-16 positions and full document synchronization are advertised.
+func serverCapabilities() protocol.ServerCapabilities {
+	openClose := true
+	change := protocol.TextDocumentSyncKindFull
+	return protocol.ServerCapabilities{
+		PositionEncoding: protocol.PositionEncodingKindUTF16,
+		TextDocumentSync: &protocol.TextDocumentSyncOptions{
+			OpenClose: &openClose,
+			Change:    &change,
+			Save:      protocol.Boolean(true),
+		},
+		HoverProvider:             protocol.Boolean(true),
+		DeclarationProvider:       protocol.Boolean(true),
+		DefinitionProvider:        protocol.Boolean(true),
+		TypeDefinitionProvider:    protocol.Boolean(true),
+		ImplementationProvider:    protocol.Boolean(true),
+		DocumentHighlightProvider: protocol.Boolean(true),
+		DocumentSymbolProvider:    protocol.Boolean(true),
+		WorkspaceSymbolProvider:   protocol.Boolean(true),
+	}
+}
+
+func initializeResult(cfg config) protocol.InitializeResult {
+	info := protocol.ServerInfo{Name: cfg.serverName}
+	if cfg.serverVersion != "" {
+		info.Version = protocol.NewOptional(cfg.serverVersion)
+	}
+	return protocol.InitializeResult{
+		Capabilities: serverCapabilities(),
+		ServerInfo:   info,
+	}
+}
+
+func symbolKind(k model.SymbolKind) protocol.SymbolKind {
+	switch k {
+	case model.SymbolFunction:
+		return protocol.SymbolKindFunction
+	case model.SymbolVariable, model.SymbolParameter:
+		return protocol.SymbolKindVariable
+	case model.SymbolField:
+		return protocol.SymbolKindField
+	case model.SymbolStruct, model.SymbolUnion:
+		return protocol.SymbolKindStruct
+	case model.SymbolClass:
+		return protocol.SymbolKindClass
+	case model.SymbolEnum:
+		return protocol.SymbolKindEnum
+	case model.SymbolEnumerator:
+		return protocol.SymbolKindEnumMember
+	case model.SymbolTypedef, model.SymbolTypeAlias:
+		return protocol.SymbolKindTypeParameter
+	case model.SymbolNamespace:
+		return protocol.SymbolKindNamespace
+	case model.SymbolMacro:
+		return protocol.SymbolKindConstant
+	case model.SymbolLabel:
+		return protocol.SymbolKindKey
+	default:
+		return protocol.SymbolKindObject
+	}
+}
+
+func highlightKind(k HighlightKind) protocol.DocumentHighlightKind {
+	switch k {
+	case HighlightRead:
+		return protocol.DocumentHighlightKindRead
+	case HighlightWrite:
+		return protocol.DocumentHighlightKindWrite
+	default:
+		return protocol.DocumentHighlightKindText
+	}
+}
+
+func toProtocolPosition(p text.Position) protocol.Position {
+	if p.Line < 0 {
+		p.Line = 0
+	}
+	if p.Column < 0 {
+		p.Column = 0
+	}
+	return protocol.Position{Line: uint32(p.Line), Character: uint32(p.Column)}
+}
+
+func spanToRange(idx text.LineIndex, span model.Span) protocol.Range {
+	if span.End < span.Start {
+		span.End = span.Start
+	}
+	return protocol.Range{
+		Start: toProtocolPosition(idx.PositionAt(int(span.Start))),
+		End:   toProtocolPosition(idx.PositionAt(int(span.End))),
+	}
+}
+
+func (sess *session) mapLocations(locs []Location) (protocol.LocationSlice, error) {
+	out := make(protocol.LocationSlice, 0, len(locs))
+	for _, loc := range locs {
+		path, ok := sess.pathFor(loc.File)
+		if !ok {
+			return nil, fmt.Errorf("lsp: no path for file %d", loc.File)
+		}
+		idx := sess.lineIndex(loc.File)
+		out = append(out, protocol.Location{
+			URI:   PathToURI(path),
+			Range: spanToRange(idx, loc.Span),
+		})
+	}
+	return out, nil
+}
+
+func (sess *session) mapHover(file model.FileID, h *Hover) *protocol.Hover {
+	if h == nil {
+		return nil
+	}
+	out := &protocol.Hover{
+		Contents: &protocol.MarkupContent{
+			Kind:  protocol.MarkupKindMarkdown,
+			Value: hoverMarkdown(h),
+		},
+	}
+	if h.Span.Start != 0 || h.Span.End != 0 {
+		rng := spanToRange(sess.lineIndex(file), h.Span)
+		out.Range = &rng
+	}
+	return out
+}
+
+func hoverMarkdown(h *Hover) string {
+	var b strings.Builder
+	if body := strings.TrimSpace(h.Markdown); body != "" {
+		b.WriteString(body)
+	}
+	if h.Kind != model.SymbolUnknown {
+		writeMarkdownSection(&b, fmt.Sprintf("**Kind:** `%s`", h.Kind.String()))
+	}
+	if h.UnknownWhy != model.UnknownNone {
+		writeMarkdownSection(&b, fmt.Sprintf("**Unknown:** `%s`", h.UnknownWhy.String()))
+	}
+	if notes := evidenceMarkdown(h.Confidence, h.Evidence); notes != "" {
+		writeMarkdownSection(&b, notes)
+	}
+	return b.String()
+}
+
+func writeMarkdownSection(b *strings.Builder, section string) {
+	if b.Len() > 0 {
+		b.WriteString("\n\n")
+	}
+	b.WriteString(section)
+}
+
+func evidenceMarkdown(conf model.Confidence, ev model.Evidence) string {
+	meaningful := ev.Fidelity != model.FidelityNone ||
+		ev.Completeness != model.CompletenessScopeUnknown ||
+		ev.Status != model.StatusOK ||
+		len(ev.Caveats) > 0 || ev.Answered || ev.Lowered ||
+		conf != model.ConfidenceUnknown
+	if !meaningful {
+		return ""
+	}
+	parts := []string{
+		"fidelity=" + ev.Fidelity.String(),
+		"completeness=" + ev.Completeness.String(),
+		"status=" + ev.Status.String(),
+		"confidence=" + conf.String(),
+	}
+	if ev.Answered {
+		parts = append(parts, "answered=true")
+	}
+	if ev.Lowered {
+		parts = append(parts, "lowered=true")
+	}
+	note := "**Evidence:** " + strings.Join(parts, ", ")
+	if len(ev.Caveats) > 0 {
+		caveats := make([]string, 0, len(ev.Caveats))
+		for _, c := range ev.Caveats {
+			caveats = append(caveats, c.String())
+		}
+		note += "\n\n**Caveats:** " + strings.Join(caveats, ", ")
+	}
+	return note
+}
+
+func symbolAnnotations(guard model.GuardState, caveats []model.Caveat) string {
+	parts := make([]string, 0, 2)
+	if guard != model.GuardActive {
+		parts = append(parts, "guard="+guard.String())
+	}
+	if len(caveats) > 0 {
+		names := make([]string, 0, len(caveats))
+		for _, c := range caveats {
+			names = append(names, c.String())
+		}
+		parts = append(parts, "caveats="+strings.Join(names, ","))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "[" + strings.Join(parts, "; ") + "]"
+}
+
+func (sess *session) mapDocumentSymbols(file model.FileID, syms []DocumentSymbol) protocol.DocumentSymbolSlice {
+	idx := sess.lineIndex(file)
+	out := make(protocol.DocumentSymbolSlice, 0, len(syms))
+	for i := range syms {
+		out = append(out, mapDocumentSymbol(idx, syms[i]))
+	}
+	return out
+}
+
+func mapDocumentSymbol(idx text.LineIndex, sym DocumentSymbol) protocol.DocumentSymbol {
+	rng := spanToRange(idx, sym.Span)
+	sel := rng
+	if sym.NameSpan.Start != 0 || sym.NameSpan.End != 0 {
+		sel = spanToRange(idx, sym.NameSpan)
+	}
+	detail := sym.Detail
+	if ann := symbolAnnotations(sym.Guard, sym.Caveats); ann != "" {
+		if detail != "" {
+			detail += " "
+		}
+		detail += ann
+	}
+	var detailPtr *string
+	if detail != "" {
+		detailPtr = &detail
+	}
+	var children []protocol.DocumentSymbol
+	if len(sym.Children) > 0 {
+		children = make([]protocol.DocumentSymbol, 0, len(sym.Children))
+		for i := range sym.Children {
+			children = append(children, mapDocumentSymbol(idx, sym.Children[i]))
+		}
+	}
+	return protocol.DocumentSymbol{
+		Name:           sym.Name,
+		Detail:         detailPtr,
+		Kind:           symbolKind(sym.Kind),
+		Range:          rng,
+		SelectionRange: sel,
+		Children:       children,
+	}
+}
+
+func (sess *session) mapWorkspaceSymbols(syms []WorkspaceSymbol) (protocol.WorkspaceSymbolSlice, error) {
+	out := make(protocol.WorkspaceSymbolSlice, 0, len(syms))
+	for _, ws := range syms {
+		path, ok := sess.pathFor(ws.File)
+		if !ok {
+			return nil, fmt.Errorf("lsp: no path for file %d", ws.File)
+		}
+		idx := sess.lineIndex(ws.File)
+		loc := &protocol.Location{
+			URI:   PathToURI(path),
+			Range: spanToRange(idx, ws.Span),
+		}
+		item := protocol.WorkspaceSymbol{
+			BaseSymbolInformation: protocol.BaseSymbolInformation{
+				Name: ws.Name,
+				Kind: symbolKind(ws.Kind),
+			},
+			Location: loc,
+		}
+		if ws.ContainerName != "" {
+			name := ws.ContainerName
+			item.ContainerName = &name
+		}
+		if data := workspaceSymbolData(ws.Confidence, ws.Evidence); data != nil {
+			item.Data = data
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+type workspaceEvidenceData struct {
+	Fidelity     string   `json:"fidelity,omitempty"`
+	Completeness string   `json:"completeness,omitempty"`
+	Status       string   `json:"status,omitempty"`
+	Caveats      []string `json:"caveats,omitempty"`
+	Answered     bool     `json:"answered,omitempty"`
+	Lowered      bool     `json:"lowered,omitempty"`
+}
+
+type workspaceSymbolDataJSON struct {
+	Confidence string                 `json:"confidence"`
+	Evidence   *workspaceEvidenceData `json:"evidence,omitempty"`
+}
+
+func workspaceSymbolData(conf model.Confidence, ev model.Evidence) protocol.LSPAny {
+	meaningful := conf != model.ConfidenceUnknown ||
+		ev.Fidelity != model.FidelityNone ||
+		ev.Completeness != model.CompletenessScopeUnknown ||
+		ev.Status != model.StatusOK ||
+		len(ev.Caveats) > 0 || ev.Answered || ev.Lowered
+	if !meaningful {
+		return nil
+	}
+	data := workspaceSymbolDataJSON{Confidence: conf.String()}
+	evidence := &workspaceEvidenceData{
+		Status:   ev.Status.String(),
+		Answered: ev.Answered,
+		Lowered:  ev.Lowered,
+	}
+	if ev.Fidelity != model.FidelityNone {
+		evidence.Fidelity = ev.Fidelity.String()
+	}
+	if ev.Completeness != model.CompletenessScopeUnknown {
+		evidence.Completeness = ev.Completeness.String()
+	}
+	for _, c := range ev.Caveats {
+		evidence.Caveats = append(evidence.Caveats, c.String())
+	}
+	data.Evidence = evidence
+	b, err := json.Marshal(data)
+	if err != nil {
+		return nil
+	}
+	return protocol.LSPAny(b)
+}
+
+func (sess *session) mapHighlights(file model.FileID, hs []Highlight) []protocol.DocumentHighlight {
+	idx := sess.lineIndex(file)
+	out := make([]protocol.DocumentHighlight, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, protocol.DocumentHighlight{
+			Range: spanToRange(idx, h.Span),
+			Kind:  highlightKind(h.Kind),
+		})
+	}
+	return out
+}

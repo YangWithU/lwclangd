@@ -192,6 +192,9 @@ func readGenerationTx(ctx context.Context, tx *sql.Tx) (uint64, error) {
 	return gen, nil
 }
 
+// insertSymbols persists file-level symbols. Local symbols (FlagLocal) are
+// intentionally skipped: they are recomputed from the open file's facts and
+// never stored in the global index.
 func insertSymbols(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
 	if len(facts.Symbols) == 0 {
 		return nil
@@ -199,6 +202,9 @@ func insertSymbols(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook 
 	nameIDs := make(map[string]int64, len(facts.Symbols))
 	rows := make([][]any, 0, len(facts.Symbols))
 	for _, sym := range facts.Symbols {
+		if sym.Flags.Has(model.FlagLocal) {
+			continue
+		}
 		nameID, ok := nameIDs[sym.Name]
 		if !ok {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO names(text, fold) VALUES(?, ?) ON CONFLICT(text) DO NOTHING`, sym.Name, strings.ToLower(sym.Name)); err != nil {

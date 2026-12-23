@@ -1,0 +1,1395 @@
+{
+  "File": 5655238842208223793,
+  "Path": "cpp/classes.cpp",
+  "Lang": 2,
+  "ContentHash": [
+    241,
+    189,
+    210,
+    160,
+    244,
+    45,
+    165,
+    251,
+    7,
+    237,
+    198,
+    79,
+    233,
+    83,
+    53,
+    156,
+    53,
+    238,
+    220,
+    188,
+    87,
+    34,
+    75,
+    146,
+    47,
+    140,
+    178,
+    192,
+    149,
+    58,
+    241,
+    6
+  ],
+  "FlagsHash": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "ExtractVersion": "lwclangd-extract-v1",
+  "GrammarHash": "gotreesitter-c-cpp-v1",
+  "QueryHash": "lwclangd-queries-v1",
+  "Symbols": [
+    {
+      "ID": 1405235403740123432,
+      "File": 5655238842208223793,
+      "Name": "Base",
+      "QualifiedName": "Base",
+      "Kind": 5,
+      "NS": 1,
+      "Scope": 3861134753784021452,
+      "ScopePath": "",
+      "Span": {
+        "Start": 0,
+        "End": 49
+      },
+      "NameSpan": {
+        "Start": 7,
+        "End": 11
+      },
+      "Signature": "struct Base",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 17618391960800576628,
+      "File": 5655238842208223793,
+      "Name": "area",
+      "QualifiedName": "Base::area",
+      "Kind": 1,
+      "NS": 3,
+      "Scope": 4106618738075455492,
+      "ScopePath": "Base",
+      "Span": {
+        "Start": 18,
+        "End": 47
+      },
+      "NameSpan": {
+        "Start": 30,
+        "End": 34
+      },
+      "Signature": "virtual int area() const",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 80,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 18357655766639332469,
+      "File": 5655238842208223793,
+      "Name": "Derived",
+      "QualifiedName": "Derived",
+      "Kind": 7,
+      "NS": 1,
+      "Scope": 3861134753784021452,
+      "ScopePath": "",
+      "Span": {
+        "Start": 52,
+        "End": 146
+      },
+      "NameSpan": {
+        "Start": 58,
+        "End": 65
+      },
+      "Signature": "class Derived",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13227323352123560050,
+      "File": 5655238842208223793,
+      "Name": "area",
+      "QualifiedName": "Derived::area",
+      "Kind": 1,
+      "NS": 3,
+      "Scope": 4446529242896933006,
+      "ScopePath": "Derived",
+      "Span": {
+        "Start": 94,
+        "End": 133
+      },
+      "NameSpan": {
+        "Start": 98,
+        "End": 102
+      },
+      "Signature": "int area() const override",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 3329512618722899261,
+      "File": 5655238842208223793,
+      "Name": "x",
+      "QualifiedName": "Derived::x",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 4446529242896933006,
+      "ScopePath": "Derived",
+      "Span": {
+        "Start": 138,
+        "End": 144
+      },
+      "NameSpan": {
+        "Start": 142,
+        "End": 143
+      },
+      "Signature": "int x",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 2267919101727198340,
+      "File": 5655238842208223793,
+      "Name": "MarkEvent",
+      "QualifiedName": "MarkEvent",
+      "Kind": 5,
+      "NS": 1,
+      "Scope": 3861134753784021452,
+      "ScopePath": "",
+      "Span": {
+        "Start": 149,
+        "End": 327
+      },
+      "NameSpan": {
+        "Start": 156,
+        "End": 165
+      },
+      "Signature": "struct MarkEvent",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 17100348271614976646,
+      "File": 5655238842208223793,
+      "Name": "U",
+      "QualifiedName": "MarkEvent::U",
+      "Kind": 6,
+      "NS": 1,
+      "Scope": 4554820765918310979,
+      "ScopePath": "MarkEvent",
+      "Span": {
+        "Start": 172,
+        "End": 322
+      },
+      "NameSpan": {
+        "Start": 323,
+        "End": 324
+      },
+      "Signature": "union U",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 328,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 7296374175804573663,
+      "File": 5655238842208223793,
+      "Name": "U",
+      "QualifiedName": "MarkEvent::U",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 4554820765918310979,
+      "ScopePath": "MarkEvent",
+      "Span": {
+        "Start": 172,
+        "End": 325
+      },
+      "NameSpan": {
+        "Start": 323,
+        "End": 324
+      },
+      "Signature": "union { struct { int Parent; int Kind; } Start; struct { int Index; } Token; } U",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "U",
+        "Target": 17100348271614976646,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 2027624233773570038,
+      "File": 5655238842208223793,
+      "Name": "Start",
+      "QualifiedName": "MarkEvent::U::Start",
+      "Kind": 5,
+      "NS": 1,
+      "Scope": 6041352514357793845,
+      "ScopePath": "MarkEvent::U",
+      "Span": {
+        "Start": 188,
+        "End": 252
+      },
+      "NameSpan": {
+        "Start": 253,
+        "End": 258
+      },
+      "Signature": "struct Start",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 328,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 4507762714402601449,
+      "File": 5655238842208223793,
+      "Name": "Start",
+      "QualifiedName": "MarkEvent::U::Start",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 6041352514357793845,
+      "ScopePath": "MarkEvent::U",
+      "Span": {
+        "Start": 188,
+        "End": 259
+      },
+      "NameSpan": {
+        "Start": 253,
+        "End": 258
+      },
+      "Signature": "struct { int Parent; int Kind; } Start",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Start",
+        "Target": 2027624233773570038,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 6163813102098621604,
+      "File": 5655238842208223793,
+      "Name": "Parent",
+      "QualifiedName": "MarkEvent::U::Start::Parent",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 2683974908961542915,
+      "ScopePath": "MarkEvent::U::Start",
+      "Span": {
+        "Start": 209,
+        "End": 220
+      },
+      "NameSpan": {
+        "Start": 213,
+        "End": 219
+      },
+      "Signature": "int Parent",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 11875371677610968525,
+      "File": 5655238842208223793,
+      "Name": "Kind",
+      "QualifiedName": "MarkEvent::U::Start::Kind",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 2683974908961542915,
+      "ScopePath": "MarkEvent::U::Start",
+      "Span": {
+        "Start": 233,
+        "End": 242
+      },
+      "NameSpan": {
+        "Start": 237,
+        "End": 241
+      },
+      "Signature": "int Kind",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9962836231840452491,
+      "File": 5655238842208223793,
+      "Name": "Token",
+      "QualifiedName": "MarkEvent::U::Token",
+      "Kind": 5,
+      "NS": 1,
+      "Scope": 6041352514357793845,
+      "ScopePath": "MarkEvent::U",
+      "Span": {
+        "Start": 268,
+        "End": 309
+      },
+      "NameSpan": {
+        "Start": 310,
+        "End": 315
+      },
+      "Signature": "struct Token",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 328,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13392814626961560360,
+      "File": 5655238842208223793,
+      "Name": "Token",
+      "QualifiedName": "MarkEvent::U::Token",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 6041352514357793845,
+      "ScopePath": "MarkEvent::U",
+      "Span": {
+        "Start": 268,
+        "End": 316
+      },
+      "NameSpan": {
+        "Start": 310,
+        "End": 315
+      },
+      "Signature": "struct { int Index; } Token",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Token",
+        "Target": 9962836231840452491,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 5302280963267140267,
+      "File": 5655238842208223793,
+      "Name": "Index",
+      "QualifiedName": "MarkEvent::U::Token::Index",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 5524314001435457748,
+      "ScopePath": "MarkEvent::U::Token",
+      "Span": {
+        "Start": 289,
+        "End": 299
+      },
+      "NameSpan": {
+        "Start": 293,
+        "End": 298
+      },
+      "Signature": "int Index",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 8136298277460618064,
+      "File": 5655238842208223793,
+      "Name": "locals",
+      "QualifiedName": "locals",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 3861134753784021452,
+      "ScopePath": "",
+      "Span": {
+        "Start": 330,
+        "End": 651
+      },
+      "NameSpan": {
+        "Start": 335,
+        "End": 341
+      },
+      "Signature": "void locals(int n)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "void",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 17403534920808385688,
+      "File": 5655238842208223793,
+      "Name": "n",
+      "QualifiedName": "locals::n",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 3786710525170517306,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 342,
+        "End": 347
+      },
+      "NameSpan": {
+        "Start": 346,
+        "End": 347
+      },
+      "Signature": "int n",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 5646513109642132966,
+      "File": 5655238842208223793,
+      "Name": "item",
+      "QualifiedName": "locals::item",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 6747998062910309134,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 365,
+        "End": 369
+      },
+      "NameSpan": {
+        "Start": 365,
+        "End": 369
+      },
+      "Signature": "item",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 4
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13818456197072705713,
+      "File": 5655238842208223793,
+      "Name": "a",
+      "QualifiedName": "locals::a",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 4776920724672708494,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 389,
+        "End": 395
+      },
+      "NameSpan": {
+        "Start": 393,
+        "End": 394
+      },
+      "Signature": "int a",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 11240167630141639920,
+      "File": 5655238842208223793,
+      "Name": "k",
+      "QualifiedName": "locals::k",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2761272078974708203,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 416,
+        "End": 422
+      },
+      "NameSpan": {
+        "Start": 417,
+        "End": 418
+      },
+      "Signature": "[k, v]",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 4
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 17765738068427116232,
+      "File": 5655238842208223793,
+      "Name": "v",
+      "QualifiedName": "locals::v",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2761272078974708203,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 416,
+        "End": 422
+      },
+      "NameSpan": {
+        "Start": 420,
+        "End": 421
+      },
+      "Signature": "[k, v]",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 4
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 11320069000739041111,
+      "File": 5655238842208223793,
+      "Name": "b",
+      "QualifiedName": "locals::b",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 2230649331285626967,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 444,
+        "End": 450
+      },
+      "NameSpan": {
+        "Start": 448,
+        "End": 449
+      },
+      "Signature": "int b",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13324252428743056144,
+      "File": 5655238842208223793,
+      "Name": "value",
+      "QualifiedName": "locals::value",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 422524819614730517,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 465,
+        "End": 486
+      },
+      "NameSpan": {
+        "Start": 470,
+        "End": 475
+      },
+      "Signature": "auto value",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 4
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9304759062317133685,
+      "File": 5655238842208223793,
+      "Name": "c",
+      "QualifiedName": "locals::c",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 5505599991731351845,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 498,
+        "End": 504
+      },
+      "NameSpan": {
+        "Start": 502,
+        "End": 503
+      },
+      "Signature": "int c",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 10162965186551165634,
+      "File": 5655238842208223793,
+      "Name": "w",
+      "QualifiedName": "locals::w",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 3811827713838445545,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 522,
+        "End": 536
+      },
+      "NameSpan": {
+        "Start": 526,
+        "End": 527
+      },
+      "Signature": "int w",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 425560382966255182,
+      "File": 5655238842208223793,
+      "Name": "d",
+      "QualifiedName": "locals::d",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 1498177986455666307,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 548,
+        "End": 554
+      },
+      "NameSpan": {
+        "Start": 552,
+        "End": 553
+      },
+      "Signature": "int d",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 11757124079806592758,
+      "File": 5655238842208223793,
+      "Name": "e",
+      "QualifiedName": "locals::e",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 7422274815999741755,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 600,
+        "End": 606
+      },
+      "NameSpan": {
+        "Start": 604,
+        "End": 605
+      },
+      "Signature": "int e",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 558022144876895322,
+      "File": 5655238842208223793,
+      "Name": "inner",
+      "QualifiedName": "locals::inner",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 908642281469037634,
+      "ScopePath": "locals",
+      "Span": {
+        "Start": 633,
+        "End": 643
+      },
+      "NameSpan": {
+        "Start": 637,
+        "End": 642
+      },
+      "Signature": "int inner",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    }
+  ],
+  "Scopes": [
+    {
+      "ID": 3861134753784021452,
+      "Parent": 0,
+      "Kind": 0,
+      "Name": "",
+      "Qualified": "",
+      "Span": {
+        "Start": 0,
+        "End": 652
+      }
+    },
+    {
+      "ID": 4106618738075455492,
+      "Parent": 3861134753784021452,
+      "Kind": 4,
+      "Name": "Base",
+      "Qualified": "Base",
+      "Span": {
+        "Start": 0,
+        "End": 49
+      }
+    },
+    {
+      "ID": 1559676713780524213,
+      "Parent": 4106618738075455492,
+      "Kind": 8,
+      "Name": "area",
+      "Qualified": "Base::area",
+      "Span": {
+        "Start": 18,
+        "End": 47
+      }
+    },
+    {
+      "ID": 4446529242896933006,
+      "Parent": 3861134753784021452,
+      "Kind": 7,
+      "Name": "Derived",
+      "Qualified": "Derived",
+      "Span": {
+        "Start": 52,
+        "End": 146
+      }
+    },
+    {
+      "ID": 7151450499371823950,
+      "Parent": 4446529242896933006,
+      "Kind": 1,
+      "Name": "area",
+      "Qualified": "Derived::area",
+      "Span": {
+        "Start": 94,
+        "End": 133
+      }
+    },
+    {
+      "ID": 4554820765918310979,
+      "Parent": 3861134753784021452,
+      "Kind": 4,
+      "Name": "MarkEvent",
+      "Qualified": "MarkEvent",
+      "Span": {
+        "Start": 149,
+        "End": 327
+      }
+    },
+    {
+      "ID": 6041352514357793845,
+      "Parent": 4554820765918310979,
+      "Kind": 4,
+      "Name": "U",
+      "Qualified": "MarkEvent::U",
+      "Span": {
+        "Start": 172,
+        "End": 322
+      }
+    },
+    {
+      "ID": 2683974908961542915,
+      "Parent": 6041352514357793845,
+      "Kind": 4,
+      "Name": "Start",
+      "Qualified": "MarkEvent::U::Start",
+      "Span": {
+        "Start": 188,
+        "End": 252
+      }
+    },
+    {
+      "ID": 5524314001435457748,
+      "Parent": 6041352514357793845,
+      "Kind": 4,
+      "Name": "Token",
+      "Qualified": "MarkEvent::U::Token",
+      "Span": {
+        "Start": 268,
+        "End": 309
+      }
+    },
+    {
+      "ID": 3786710525170517306,
+      "Parent": 3861134753784021452,
+      "Kind": 1,
+      "Name": "locals",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 330,
+        "End": 651
+      }
+    },
+    {
+      "ID": 6747998062910309134,
+      "Parent": 3786710525170517306,
+      "Kind": 3,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 355,
+        "End": 401
+      }
+    },
+    {
+      "ID": 4776920724672708494,
+      "Parent": 6747998062910309134,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 379,
+        "End": 401
+      }
+    },
+    {
+      "ID": 2761272078974708203,
+      "Parent": 3786710525170517306,
+      "Kind": 3,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 406,
+        "End": 456
+      }
+    },
+    {
+      "ID": 2230649331285626967,
+      "Parent": 2761272078974708203,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 434,
+        "End": 456
+      }
+    },
+    {
+      "ID": 422524819614730517,
+      "Parent": 3786710525170517306,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 461,
+        "End": 510
+      }
+    },
+    {
+      "ID": 5505599991731351845,
+      "Parent": 422524819614730517,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 488,
+        "End": 510
+      }
+    },
+    {
+      "ID": 3811827713838445545,
+      "Parent": 3786710525170517306,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 515,
+        "End": 560
+      }
+    },
+    {
+      "ID": 1498177986455666307,
+      "Parent": 3811827713838445545,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 538,
+        "End": 560
+      }
+    },
+    {
+      "ID": 3343672152462306692,
+      "Parent": 3786710525170517306,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 576,
+        "End": 618
+      }
+    },
+    {
+      "ID": 7422274815999741755,
+      "Parent": 3343672152462306692,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 590,
+        "End": 612
+      }
+    },
+    {
+      "ID": 908642281469037634,
+      "Parent": 3786710525170517306,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "locals",
+      "Span": {
+        "Start": 623,
+        "End": 649
+      }
+    }
+  ],
+  "Macros": [],
+  "Includes": [],
+  "Guards": [],
+  "ParseErrors": 0,
+  "ParseStopped": false,
+  "Caveats": ""
+}

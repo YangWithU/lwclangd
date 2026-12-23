@@ -1,0 +1,1640 @@
+{
+  "File": 9030359832456843964,
+  "Path": "c/basic.c",
+  "Lang": 1,
+  "ContentHash": [
+    223,
+    101,
+    243,
+    196,
+    82,
+    37,
+    62,
+    141,
+    91,
+    162,
+    19,
+    60,
+    246,
+    41,
+    150,
+    44,
+    44,
+    132,
+    191,
+    5,
+    120,
+    129,
+    130,
+    43,
+    102,
+    247,
+    190,
+    215,
+    26,
+    255,
+    149,
+    146
+  ],
+  "FlagsHash": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "ExtractVersion": "lwclangd-extract-v1",
+  "GrammarHash": "gotreesitter-c-cpp-v1",
+  "QueryHash": "lwclangd-queries-v1",
+  "Symbols": [
+    {
+      "ID": 7274739458115865785,
+      "File": 9030359832456843964,
+      "Name": "BUFFER_SIZE",
+      "QualifiedName": "BUFFER_SIZE",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 102,
+        "End": 124
+      },
+      "NameSpan": {
+        "Start": 110,
+        "End": 121
+      },
+      "Signature": "#define BUFFER_SIZE 64",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 6392204143518323616,
+      "File": 9030359832456843964,
+      "Name": "MAX",
+      "QualifiedName": "MAX",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 125,
+        "End": 166
+      },
+      "NameSpan": {
+        "Start": 133,
+        "End": 136
+      },
+      "Signature": "#define MAX(a, b) ((a) \u003e (b) ? (a) : (b))",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 1
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9875618974637857071,
+      "File": 9030359832456843964,
+      "Name": "GPIO_BASE",
+      "QualifiedName": "GPIO_BASE",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 167,
+        "End": 195
+      },
+      "NameSpan": {
+        "Start": 175,
+        "End": 184
+      },
+      "Signature": "#define GPIO_BASE 0x40020000",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9217569054670713426,
+      "File": 9030359832456843964,
+      "Name": "GPIOA",
+      "QualifiedName": "GPIOA",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 196,
+        "End": 238
+      },
+      "NameSpan": {
+        "Start": 204,
+        "End": 209
+      },
+      "Signature": "#define GPIOA ((GPIO_TypeDef *) GPIO_BASE)",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 1
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 1968297036037246339,
+      "File": 9030359832456843964,
+      "Name": "Point",
+      "QualifiedName": "Point",
+      "Kind": 10,
+      "NS": 1,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 240,
+        "End": 293
+      },
+      "NameSpan": {
+        "Start": 287,
+        "End": 292
+      },
+      "Signature": "typedef typedef struct Point { int x; int y; } Point",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Point",
+        "Target": 7355587962857191238,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 7355587962857191238,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 7355587962857191238,
+      "File": 9030359832456843964,
+      "Name": "Point",
+      "QualifiedName": "Point",
+      "Kind": 5,
+      "NS": 2,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 248,
+        "End": 286
+      },
+      "NameSpan": {
+        "Start": 255,
+        "End": 260
+      },
+      "Signature": "struct Point",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 49310725553426477,
+      "File": 9030359832456843964,
+      "Name": "x",
+      "QualifiedName": "Point::x",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 8492377431510127860,
+      "ScopePath": "Point",
+      "Span": {
+        "Start": 267,
+        "End": 273
+      },
+      "NameSpan": {
+        "Start": 271,
+        "End": 272
+      },
+      "Signature": "int x",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 4998581425094065269,
+      "File": 9030359832456843964,
+      "Name": "y",
+      "QualifiedName": "Point::y",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 8492377431510127860,
+      "ScopePath": "Point",
+      "Span": {
+        "Start": 278,
+        "End": 284
+      },
+      "NameSpan": {
+        "Start": 282,
+        "End": 283
+      },
+      "Signature": "int y",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 10114249033252137370,
+      "File": 9030359832456843964,
+      "Name": "Widget",
+      "QualifiedName": "Widget",
+      "Kind": 5,
+      "NS": 2,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 295,
+        "End": 356
+      },
+      "NameSpan": {
+        "Start": 302,
+        "End": 308
+      },
+      "Signature": "struct Widget",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 12223366385191347692,
+      "File": 9030359832456843964,
+      "Name": "origin",
+      "QualifiedName": "Widget::origin",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 6242642893825725277,
+      "ScopePath": "Widget",
+      "Span": {
+        "Start": 315,
+        "End": 328
+      },
+      "NameSpan": {
+        "Start": 321,
+        "End": 327
+      },
+      "Signature": "Point origin",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Point",
+        "Target": 1968297036037246339,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 15113044381764324803,
+      "File": 9030359832456843964,
+      "Name": "callback",
+      "QualifiedName": "Widget::callback",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 6242642893825725277,
+      "ScopePath": "Widget",
+      "Span": {
+        "Start": 333,
+        "End": 354
+      },
+      "NameSpan": {
+        "Start": 339,
+        "End": 347
+      },
+      "Signature": "int (*callback)(int)",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 5,
+          "Name": "",
+          "Target": 0,
+          "Elem": null,
+          "Ret": {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          },
+          "Params": [
+            {
+              "Kind": 1,
+              "Name": "int",
+              "Target": 0,
+              "Elem": null,
+              "Ret": null,
+              "Params": null,
+              "Variadic": false,
+              "Quals": 0,
+              "UnknownWhy": 0
+            }
+          ],
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 1633634160641187655,
+      "File": 9030359832456843964,
+      "Name": "Color",
+      "QualifiedName": "Color",
+      "Kind": 10,
+      "NS": 1,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 359,
+        "End": 439
+      },
+      "NameSpan": {
+        "Start": 433,
+        "End": 438
+      },
+      "Signature": "typedef typedef enum Color { COLOR_RED = 1, COLOR_GREEN, COLOR_BLUE } Color",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Color",
+        "Target": 5047184244196325229,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 5047184244196325229,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 5047184244196325229,
+      "File": 9030359832456843964,
+      "Name": "Color",
+      "QualifiedName": "Color",
+      "Kind": 8,
+      "NS": 2,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 367,
+        "End": 432
+      },
+      "NameSpan": {
+        "Start": 372,
+        "End": 377
+      },
+      "Signature": "enum Color",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13286784223190177761,
+      "File": 9030359832456843964,
+      "Name": "COLOR_RED",
+      "QualifiedName": "Color::COLOR_RED",
+      "Kind": 9,
+      "NS": 1,
+      "Scope": 4535055860445905899,
+      "ScopePath": "Color",
+      "Span": {
+        "Start": 384,
+        "End": 397
+      },
+      "NameSpan": {
+        "Start": 384,
+        "End": 393
+      },
+      "Signature": "COLOR_RED = 1",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Color",
+        "Target": 5047184244196325229,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 6234611506722748742,
+      "File": 9030359832456843964,
+      "Name": "COLOR_GREEN",
+      "QualifiedName": "Color::COLOR_GREEN",
+      "Kind": 9,
+      "NS": 1,
+      "Scope": 4535055860445905899,
+      "ScopePath": "Color",
+      "Span": {
+        "Start": 403,
+        "End": 414
+      },
+      "NameSpan": {
+        "Start": 403,
+        "End": 414
+      },
+      "Signature": "COLOR_GREEN",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Color",
+        "Target": 5047184244196325229,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9169994988425384102,
+      "File": 9030359832456843964,
+      "Name": "COLOR_BLUE",
+      "QualifiedName": "Color::COLOR_BLUE",
+      "Kind": 9,
+      "NS": 1,
+      "Scope": 4535055860445905899,
+      "ScopePath": "Color",
+      "Span": {
+        "Start": 420,
+        "End": 430
+      },
+      "NameSpan": {
+        "Start": 420,
+        "End": 430
+      },
+      "Signature": "COLOR_BLUE",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Color",
+        "Target": 5047184244196325229,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 1784925775507661606,
+      "File": 9030359832456843964,
+      "Name": "add",
+      "QualifiedName": "add",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 441,
+        "End": 510
+      },
+      "NameSpan": {
+        "Start": 452,
+        "End": 455
+      },
+      "Signature": "static int add(int a, int b)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          },
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 73,
+      "Linkage": 2,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9913598695581880032,
+      "File": 9030359832456843964,
+      "Name": "a",
+      "QualifiedName": "add::a",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 817429276941808152,
+      "ScopePath": "add",
+      "Span": {
+        "Start": 456,
+        "End": 461
+      },
+      "NameSpan": {
+        "Start": 460,
+        "End": 461
+      },
+      "Signature": "int a",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 11087398439542510067,
+      "File": 9030359832456843964,
+      "Name": "b",
+      "QualifiedName": "add::b",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 817429276941808152,
+      "ScopePath": "add",
+      "Span": {
+        "Start": 463,
+        "End": 468
+      },
+      "NameSpan": {
+        "Start": 467,
+        "End": 468
+      },
+      "Signature": "int b",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 3034945530529524354,
+      "File": 9030359832456843964,
+      "Name": "sum",
+      "QualifiedName": "add::sum",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 817429276941808152,
+      "ScopePath": "add",
+      "Span": {
+        "Start": 476,
+        "End": 492
+      },
+      "NameSpan": {
+        "Start": 480,
+        "End": 483
+      },
+      "Signature": "int sum",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 1306293047043558178,
+      "File": 9030359832456843964,
+      "Name": "g_name",
+      "QualifiedName": "g_name",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 512,
+        "End": 538
+      },
+      "NameSpan": {
+        "Start": 531,
+        "End": 537
+      },
+      "Signature": "extern const char *g_name",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 1,
+          "Name": "char",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 1,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 82,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 258407979674992595,
+      "File": 9030359832456843964,
+      "Name": "use_widget",
+      "QualifiedName": "use_widget",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 540,
+        "End": 895
+      },
+      "NameSpan": {
+        "Start": 544,
+        "End": 554
+      },
+      "Signature": "int use_widget(struct Widget *w, Point *p)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 3,
+            "Name": "",
+            "Target": 0,
+            "Elem": {
+              "Kind": 2,
+              "Name": "Widget",
+              "Target": 10114249033252137370,
+              "Elem": null,
+              "Ret": null,
+              "Params": null,
+              "Variadic": false,
+              "Quals": 0,
+              "UnknownWhy": 0
+            },
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          },
+          {
+            "Kind": 3,
+            "Name": "",
+            "Target": 0,
+            "Elem": {
+              "Kind": 2,
+              "Name": "Point",
+              "Target": 1968297036037246339,
+              "Elem": null,
+              "Ret": null,
+              "Params": null,
+              "Variadic": false,
+              "Quals": 0,
+              "UnknownWhy": 0
+            },
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 3567977061083369919,
+      "File": 9030359832456843964,
+      "Name": "w",
+      "QualifiedName": "use_widget::w",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 8099454348970841245,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 555,
+        "End": 571
+      },
+      "NameSpan": {
+        "Start": 570,
+        "End": 571
+      },
+      "Signature": "struct Widget *w",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 2,
+          "Name": "Widget",
+          "Target": 10114249033252137370,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 16775929721157500535,
+      "File": 9030359832456843964,
+      "Name": "p",
+      "QualifiedName": "use_widget::p",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 8099454348970841245,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 573,
+        "End": 581
+      },
+      "NameSpan": {
+        "Start": 580,
+        "End": 581
+      },
+      "Signature": "Point *p",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 2,
+          "Name": "Point",
+          "Target": 1968297036037246339,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 929618308135939977,
+      "File": 9030359832456843964,
+      "Name": "local",
+      "QualifiedName": "use_widget::local",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 8099454348970841245,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 589,
+        "End": 608
+      },
+      "NameSpan": {
+        "Start": 602,
+        "End": 607
+      },
+      "Signature": "struct Point local",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Point",
+        "Target": 1968297036037246339,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 10570703174399251447,
+      "File": 9030359832456843964,
+      "Name": "fn",
+      "QualifiedName": "use_widget::fn",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 8099454348970841245,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 653,
+        "End": 682
+      },
+      "NameSpan": {
+        "Start": 659,
+        "End": 661
+      },
+      "Signature": "int (*fn)(int)",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 5,
+          "Name": "",
+          "Target": 0,
+          "Elem": null,
+          "Ret": {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          },
+          "Params": [
+            {
+              "Kind": 1,
+              "Name": "int",
+              "Target": 0,
+              "Elem": null,
+              "Ret": null,
+              "Params": null,
+              "Variadic": false,
+              "Quals": 0,
+              "UnknownWhy": 0
+            }
+          ],
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 14969213254928085856,
+      "File": 9030359832456843964,
+      "Name": "inner",
+      "QualifiedName": "use_widget::inner",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 5738530207178306415,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 710,
+        "End": 748
+      },
+      "NameSpan": {
+        "Start": 714,
+        "End": 719
+      },
+      "Signature": "int inner",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9488495718803606871,
+      "File": 9030359832456843964,
+      "Name": "i",
+      "QualifiedName": "use_widget::i",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 1104808054374514560,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 786,
+        "End": 796
+      },
+      "NameSpan": {
+        "Start": 790,
+        "End": 791
+      },
+      "Signature": "int i",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 16871597664173307021,
+      "File": 9030359832456843964,
+      "Name": "done",
+      "QualifiedName": "use_widget::done",
+      "Kind": 14,
+      "NS": 4,
+      "Scope": 8099454348970841245,
+      "ScopePath": "use_widget",
+      "Span": {
+        "Start": 854,
+        "End": 858
+      },
+      "NameSpan": {
+        "Start": 854,
+        "End": 858
+      },
+      "Signature": "done:",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 18162186557114439726,
+      "File": 9030359832456843964,
+      "Name": "extra_feature",
+      "QualifiedName": "extra_feature",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 1262025803663261263,
+      "ScopePath": "",
+      "Span": {
+        "Start": 918,
+        "End": 969
+      },
+      "NameSpan": {
+        "Start": 922,
+        "End": 935
+      },
+      "Signature": "int extra_feature(void)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": 0
+    }
+  ],
+  "Scopes": [
+    {
+      "ID": 1262025803663261263,
+      "Parent": 0,
+      "Kind": 0,
+      "Name": "",
+      "Qualified": "",
+      "Span": {
+        "Start": 0,
+        "End": 977
+      }
+    },
+    {
+      "ID": 8492377431510127860,
+      "Parent": 1262025803663261263,
+      "Kind": 4,
+      "Name": "Point",
+      "Qualified": "Point",
+      "Span": {
+        "Start": 248,
+        "End": 286
+      }
+    },
+    {
+      "ID": 6242642893825725277,
+      "Parent": 1262025803663261263,
+      "Kind": 4,
+      "Name": "Widget",
+      "Qualified": "Widget",
+      "Span": {
+        "Start": 295,
+        "End": 356
+      }
+    },
+    {
+      "ID": 4535055860445905899,
+      "Parent": 1262025803663261263,
+      "Kind": 5,
+      "Name": "Color",
+      "Qualified": "Color",
+      "Span": {
+        "Start": 367,
+        "End": 432
+      }
+    },
+    {
+      "ID": 817429276941808152,
+      "Parent": 1262025803663261263,
+      "Kind": 1,
+      "Name": "add",
+      "Qualified": "add",
+      "Span": {
+        "Start": 441,
+        "End": 510
+      }
+    },
+    {
+      "ID": 8099454348970841245,
+      "Parent": 1262025803663261263,
+      "Kind": 1,
+      "Name": "use_widget",
+      "Qualified": "use_widget",
+      "Span": {
+        "Start": 540,
+        "End": 895
+      }
+    },
+    {
+      "ID": 5738530207178306415,
+      "Parent": 8099454348970841245,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "use_widget",
+      "Span": {
+        "Start": 700,
+        "End": 776
+      }
+    },
+    {
+      "ID": 1104808054374514560,
+      "Parent": 8099454348970841245,
+      "Kind": 3,
+      "Name": "",
+      "Qualified": "use_widget",
+      "Span": {
+        "Start": 781,
+        "End": 838
+      }
+    },
+    {
+      "ID": 2602675116409052893,
+      "Parent": 1104808054374514560,
+      "Kind": 2,
+      "Name": "",
+      "Qualified": "use_widget",
+      "Span": {
+        "Start": 809,
+        "End": 838
+      }
+    },
+    {
+      "ID": 3928784990974492262,
+      "Parent": 1262025803663261263,
+      "Kind": 1,
+      "Name": "extra_feature",
+      "Qualified": "extra_feature",
+      "Span": {
+        "Start": 918,
+        "End": 969
+      }
+    }
+  ],
+  "Macros": [
+    {
+      "File": 9030359832456843964,
+      "Name": "BUFFER_SIZE",
+      "Body": "64",
+      "BodySpan": {
+        "Start": 122,
+        "End": 124
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 8,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 102,
+        "End": 124
+      },
+      "Value": 64,
+      "Alias": ""
+    },
+    {
+      "File": 9030359832456843964,
+      "Name": "MAX",
+      "Body": "((a) \u003e (b) ? (a) : (b))",
+      "BodySpan": {
+        "Start": 143,
+        "End": 166
+      },
+      "Params": [
+        "a",
+        "b"
+      ],
+      "Variadic": false,
+      "Class": 2,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 125,
+        "End": 166
+      },
+      "Value": null,
+      "Alias": ""
+    },
+    {
+      "File": 9030359832456843964,
+      "Name": "GPIO_BASE",
+      "Body": "0x40020000",
+      "BodySpan": {
+        "Start": 185,
+        "End": 195
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 8,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 167,
+        "End": 195
+      },
+      "Value": 1073872896,
+      "Alias": ""
+    },
+    {
+      "File": 9030359832456843964,
+      "Name": "GPIOA",
+      "Body": "((GPIO_TypeDef *) GPIO_BASE)",
+      "BodySpan": {
+        "Start": 210,
+        "End": 238
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 6,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 196,
+        "End": 238
+      },
+      "Value": null,
+      "Alias": ""
+    }
+  ],
+  "Includes": [
+    {
+      "File": 9030359832456843964,
+      "Line": 1,
+      "Raw": "\u003cstdint.h\u003e",
+      "RawNorm": "stdint.h",
+      "TailKey": "stdint.h",
+      "Angled": true,
+      "Form": 2,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    },
+    {
+      "File": 9030359832456843964,
+      "Line": 2,
+      "Raw": "\"local.h\"",
+      "RawNorm": "local.h",
+      "TailKey": "local.h",
+      "Angled": false,
+      "Form": 1,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    }
+  ],
+  "Guards": [
+    {
+      "Parent": -1,
+      "Kind": 1,
+      "CondText": "FEATURE_EXTRA",
+      "Branch": 0,
+      "Span": {
+        "Start": 897,
+        "End": 917
+      },
+      "Region": {
+        "Start": 918,
+        "End": 970
+      },
+      "State": 1,
+      "Assumed": false
+    },
+    {
+      "Parent": 0,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 970,
+        "End": 976
+      },
+      "Region": {
+        "Start": 970,
+        "End": 976
+      },
+      "State": 0,
+      "Assumed": false
+    }
+  ],
+  "ParseErrors": 0,
+  "ParseStopped": false,
+  "Caveats": ""
+}

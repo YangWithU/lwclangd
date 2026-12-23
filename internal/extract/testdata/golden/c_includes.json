@@ -1,0 +1,208 @@
+{
+  "File": 5068500014585927108,
+  "Path": "c/includes.c",
+  "Lang": 1,
+  "ContentHash": [
+    178,
+    87,
+    123,
+    10,
+    13,
+    13,
+    203,
+    242,
+    204,
+    183,
+    230,
+    67,
+    97,
+    81,
+    11,
+    115,
+    196,
+    85,
+    84,
+    216,
+    244,
+    183,
+    246,
+    252,
+    30,
+    59,
+    230,
+    127,
+    73,
+    29,
+    212,
+    190
+  ],
+  "FlagsHash": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "ExtractVersion": "lwclangd-extract-v1",
+  "GrammarHash": "gotreesitter-c-cpp-v1",
+  "QueryHash": "lwclangd-queries-v1",
+  "Symbols": [],
+  "Scopes": [
+    {
+      "ID": 7055294504904223393,
+      "Parent": 0,
+      "Kind": 0,
+      "Name": "",
+      "Qualified": "",
+      "Span": {
+        "Start": 0,
+        "End": 159
+      }
+    }
+  ],
+  "Macros": [],
+  "Includes": [
+    {
+      "File": 5068500014585927108,
+      "Line": 0,
+      "Raw": "\"a/b.h\"",
+      "RawNorm": "a/b.h",
+      "TailKey": "b.h",
+      "Angled": false,
+      "Form": 1,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    },
+    {
+      "File": 5068500014585927108,
+      "Line": 1,
+      "Raw": "\u003cc.h\u003e",
+      "RawNorm": "c.h",
+      "TailKey": "c.h",
+      "Angled": true,
+      "Form": 2,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    },
+    {
+      "File": 5068500014585927108,
+      "Line": 2,
+      "Raw": "\u003csys/types.h\u003e",
+      "RawNorm": "sys/types.h",
+      "TailKey": "types.h",
+      "Angled": true,
+      "Form": 2,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    },
+    {
+      "File": 5068500014585927108,
+      "Line": 3,
+      "Raw": "MACRO_HEADER",
+      "RawNorm": "MACRO_HEADER",
+      "TailKey": "macro_header",
+      "Angled": false,
+      "Form": 3,
+      "Resolved": 0,
+      "Resolution": 6,
+      "Guard": -1,
+      "IsNext": false
+    },
+    {
+      "File": 5068500014585927108,
+      "Line": 4,
+      "Raw": "\u003cnext.h\u003e",
+      "RawNorm": "next.h",
+      "TailKey": "next.h",
+      "Angled": true,
+      "Form": 2,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": true
+    },
+    {
+      "File": 5068500014585927108,
+      "Line": 6,
+      "Raw": "\"guarded.h\"",
+      "RawNorm": "guarded.h",
+      "TailKey": "guarded.h",
+      "Angled": false,
+      "Form": 1,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": 0,
+      "IsNext": false
+    }
+  ],
+  "Guards": [
+    {
+      "Parent": -1,
+      "Kind": 1,
+      "CondText": "FEATURE",
+      "Branch": 0,
+      "Span": {
+        "Start": 116,
+        "End": 130
+      },
+      "Region": {
+        "Start": 131,
+        "End": 152
+      },
+      "State": 1,
+      "Assumed": false
+    },
+    {
+      "Parent": 0,
+      "Kind": 5,
+      "CondText": "",
+      "Branch": 0,
+      "Span": {
+        "Start": 152,
+        "End": 158
+      },
+      "Region": {
+        "Start": 152,
+        "End": 158
+      },
+      "State": 0,
+      "Assumed": false
+    }
+  ],
+  "ParseErrors": 0,
+  "ParseStopped": false,
+  "Caveats": ""
+}

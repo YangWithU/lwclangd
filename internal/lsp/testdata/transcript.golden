@@ -1,0 +1,82 @@
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "capabilities": {
+      "declarationProvider": true,
+      "definitionProvider": true,
+      "documentHighlightProvider": true,
+      "documentSymbolProvider": true,
+      "hoverProvider": true,
+      "implementationProvider": true,
+      "positionEncoding": "utf-16",
+      "textDocumentSync": {
+        "change": 1,
+        "openClose": true,
+        "save": true
+      },
+      "typeDefinitionProvider": true,
+      "workspaceSymbolProvider": true
+    },
+    "serverInfo": {
+      "name": "lwclangd",
+      "version": "<VERSION>"
+    }
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 7,
+          "line": 1
+        },
+        "start": {
+          "character": 4,
+          "line": 1
+        }
+      },
+      "uri": "file://<ROOT>/a.c"
+    }
+  ]
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```c\nint foo;\n```\n\n**Kind:** `variable`\n\n**Evidence:** fidelity=indexed, completeness=scope-partial, status=ok, confidence=strong"
+    },
+    "range": {
+      "end": {
+        "character": 7,
+        "line": 1
+      },
+      "start": {
+        "character": 4,
+        "line": 1
+      }
+    }
+  }
+}
+
+{
+  "error": {
+    "code": -32601,
+    "message": "method not found"
+  },
+  "id": "<ID>",
+  "jsonrpc": "2.0"
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": null
+}

@@ -1,0 +1,1788 @@
+{
+  "File": 9066839433471537117,
+  "Path": "cpp/basic.cpp",
+  "Lang": 2,
+  "ContentHash": [
+    204,
+    125,
+    151,
+    164,
+    187,
+    51,
+    121,
+    23,
+    115,
+    116,
+    2,
+    229,
+    191,
+    76,
+    224,
+    243,
+    43,
+    44,
+    217,
+    231,
+    200,
+    147,
+    94,
+    147,
+    243,
+    62,
+    113,
+    238,
+    121,
+    144,
+    215,
+    228
+  ],
+  "FlagsHash": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "ExtractVersion": "lwclangd-extract-v1",
+  "GrammarHash": "gotreesitter-c-cpp-v1",
+  "QueryHash": "lwclangd-queries-v1",
+  "Symbols": [
+    {
+      "ID": 9433055377602461086,
+      "File": 9066839433471537117,
+      "Name": "demo",
+      "QualifiedName": "demo",
+      "Kind": 12,
+      "NS": 1,
+      "Scope": 6178239426789247619,
+      "ScopePath": "",
+      "Span": {
+        "Start": 19,
+        "End": 796
+      },
+      "NameSpan": {
+        "Start": 29,
+        "End": 33
+      },
+      "Signature": "namespace demo",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 15904277075153645574,
+      "File": 9066839433471537117,
+      "Name": "LIMIT",
+      "QualifiedName": "LIMIT",
+      "Kind": 13,
+      "NS": 5,
+      "Scope": 6178239426789247619,
+      "ScopePath": "",
+      "Span": {
+        "Start": 37,
+        "End": 53
+      },
+      "NameSpan": {
+        "Start": 45,
+        "End": 50
+      },
+      "Signature": "#define LIMIT 10",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 9106824227892109018,
+      "File": 9066839433471537117,
+      "Name": "Size",
+      "QualifiedName": "demo::Size",
+      "Kind": 11,
+      "NS": 1,
+      "Scope": 8455064485346309092,
+      "ScopePath": "demo",
+      "Span": {
+        "Start": 55,
+        "End": 82
+      },
+      "NameSpan": {
+        "Start": 61,
+        "End": 65
+      },
+      "Signature": "using Size = unsigned long;",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "unsigned long",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 6877498857945073296,
+      "File": 9066839433471537117,
+      "Name": "Mode",
+      "QualifiedName": "demo::Mode",
+      "Kind": 8,
+      "NS": 1,
+      "Scope": 8455064485346309092,
+      "ScopePath": "demo",
+      "Span": {
+        "Start": 84,
+        "End": 122
+      },
+      "NameSpan": {
+        "Start": 95,
+        "End": 99
+      },
+      "Signature": "enum Mode",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 17889356518329243857,
+      "File": 9066839433471537117,
+      "Name": "Fast",
+      "QualifiedName": "demo::Mode::Fast",
+      "Kind": 9,
+      "NS": 1,
+      "Scope": 6236802320863432473,
+      "ScopePath": "demo::Mode",
+      "Span": {
+        "Start": 106,
+        "End": 110
+      },
+      "NameSpan": {
+        "Start": 106,
+        "End": 110
+      },
+      "Signature": "Fast",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Mode",
+        "Target": 6877498857945073296,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 17183587407930988422,
+      "File": 9066839433471537117,
+      "Name": "Slow",
+      "QualifiedName": "demo::Mode::Slow",
+      "Kind": 9,
+      "NS": 1,
+      "Scope": 6236802320863432473,
+      "ScopePath": "demo::Mode",
+      "Span": {
+        "Start": 116,
+        "End": 120
+      },
+      "NameSpan": {
+        "Start": 116,
+        "End": 120
+      },
+      "Signature": "Slow",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "Mode",
+        "Target": 6877498857945073296,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 741042521015940705,
+      "File": 9066839433471537117,
+      "Name": "Widget",
+      "QualifiedName": "demo::Widget",
+      "Kind": 7,
+      "NS": 1,
+      "Scope": 8455064485346309092,
+      "ScopePath": "demo",
+      "Span": {
+        "Start": 125,
+        "End": 261
+      },
+      "NameSpan": {
+        "Start": 131,
+        "End": 137
+      },
+      "Signature": "class Widget",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13431022505423155065,
+      "File": 9066839433471537117,
+      "Name": "Widget",
+      "QualifiedName": "demo::Widget::Widget",
+      "Kind": 1,
+      "NS": 3,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 152,
+        "End": 170
+      },
+      "NameSpan": {
+        "Start": 152,
+        "End": 158
+      },
+      "Signature": "Widget(int value)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 0,
+          "Name": "",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 10
+        },
+        "Params": [
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 80,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 767828314246334052,
+      "File": 9066839433471537117,
+      "Name": "value",
+      "QualifiedName": "demo::Widget::Widget::value",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 8649719906583458518,
+      "ScopePath": "demo::Widget::Widget",
+      "Span": {
+        "Start": 159,
+        "End": 168
+      },
+      "NameSpan": {
+        "Start": 163,
+        "End": 168
+      },
+      "Signature": "int value",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 15380348898150063348,
+      "File": 9066839433471537117,
+      "Name": "~Widget",
+      "QualifiedName": "demo::Widget::~Widget",
+      "Kind": 1,
+      "NS": 3,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 175,
+        "End": 185
+      },
+      "NameSpan": {
+        "Start": 175,
+        "End": 182
+      },
+      "Signature": "~Widget()",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 0,
+          "Name": "",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 10
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 80,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 8340373652781900239,
+      "File": 9066839433471537117,
+      "Name": "value",
+      "QualifiedName": "demo::Widget::value",
+      "Kind": 1,
+      "NS": 3,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 190,
+        "End": 208
+      },
+      "NameSpan": {
+        "Start": 194,
+        "End": 199
+      },
+      "Signature": "int value() const",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 80,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 10403520731442016875,
+      "File": 9066839433471537117,
+      "Name": "draw",
+      "QualifiedName": "demo::Widget::draw",
+      "Kind": 1,
+      "NS": 3,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 213,
+        "End": 234
+      },
+      "NameSpan": {
+        "Start": 218,
+        "End": 222
+      },
+      "Signature": "void draw(int scale)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "void",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 80,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 13836619935419602336,
+      "File": 9066839433471537117,
+      "Name": "scale",
+      "QualifiedName": "demo::Widget::draw::scale",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 808145702099028349,
+      "ScopePath": "demo::Widget::draw",
+      "Span": {
+        "Start": 223,
+        "End": 232
+      },
+      "NameSpan": {
+        "Start": 227,
+        "End": 232
+      },
+      "Signature": "int scale",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 6956415606780235706,
+      "File": 9066839433471537117,
+      "Name": "value_",
+      "QualifiedName": "demo::Widget::value_",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 248,
+        "End": 259
+      },
+      "NameSpan": {
+        "Start": 252,
+        "End": 258
+      },
+      "Signature": "int value_",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 7874613119158409291,
+      "File": 9066839433471537117,
+      "Name": "Widget",
+      "QualifiedName": "demo::Widget::Widget",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 264,
+        "End": 308
+      },
+      "NameSpan": {
+        "Start": 272,
+        "End": 278
+      },
+      "Signature": "Widget::Widget(int value)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 0,
+          "Name": "",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 10
+        },
+        "Params": [
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 2671289486373182142,
+      "File": 9066839433471537117,
+      "Name": "value",
+      "QualifiedName": "demo::Widget::Widget::value",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 452819569084496911,
+      "ScopePath": "demo::Widget::Widget",
+      "Span": {
+        "Start": 279,
+        "End": 288
+      },
+      "NameSpan": {
+        "Start": 283,
+        "End": 288
+      },
+      "Signature": "int value",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 8737537316537453786,
+      "File": 9066839433471537117,
+      "Name": "~Widget",
+      "QualifiedName": "demo::Widget::~Widget",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 310,
+        "End": 330
+      },
+      "NameSpan": {
+        "Start": 318,
+        "End": 325
+      },
+      "Signature": "Widget::~Widget()",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 0,
+          "Name": "",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 10
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 16403563929477558579,
+      "File": 9066839433471537117,
+      "Name": "value",
+      "QualifiedName": "demo::Widget::value",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 332,
+        "End": 380
+      },
+      "NameSpan": {
+        "Start": 344,
+        "End": 349
+      },
+      "Signature": "int Widget::value() const",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 3072361558945864152,
+      "File": 9066839433471537117,
+      "Name": "draw",
+      "QualifiedName": "demo::Widget::draw",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 5303424253912413510,
+      "ScopePath": "demo::Widget",
+      "Span": {
+        "Start": 382,
+        "End": 466
+      },
+      "NameSpan": {
+        "Start": 395,
+        "End": 399
+      },
+      "Signature": "void Widget::draw(int scale)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "void",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 1,
+            "Name": "int",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 11982115838302085157,
+      "File": 9066839433471537117,
+      "Name": "scale",
+      "QualifiedName": "demo::Widget::draw::scale",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 6260793257036298733,
+      "ScopePath": "demo::Widget::draw",
+      "Span": {
+        "Start": 400,
+        "End": 409
+      },
+      "NameSpan": {
+        "Start": 404,
+        "End": 409
+      },
+      "Signature": "int scale",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 15702191857264710467,
+      "File": 9066839433471537117,
+      "Name": "local",
+      "QualifiedName": "demo::Widget::draw::local",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 6260793257036298733,
+      "ScopePath": "demo::Widget::draw",
+      "Span": {
+        "Start": 417,
+        "End": 444
+      },
+      "NameSpan": {
+        "Start": 421,
+        "End": 426
+      },
+      "Signature": "int local",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 14275693543592460187,
+      "File": 9066839433471537117,
+      "Name": "max_value",
+      "QualifiedName": "demo::max_value",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 8455064485346309092,
+      "ScopePath": "demo",
+      "Span": {
+        "Start": 490,
+        "End": 541
+      },
+      "NameSpan": {
+        "Start": 492,
+        "End": 501
+      },
+      "Signature": "template \u003ctypename T\u003e T max_value(T a, T b)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 2,
+          "Name": "T",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 2,
+            "Name": "T",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          },
+          {
+            "Kind": 2,
+            "Name": "T",
+            "Target": 0,
+            "Elem": null,
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 4733249456422355175,
+      "File": 9066839433471537117,
+      "Name": "a",
+      "QualifiedName": "demo::max_value::a",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 5484549219942940035,
+      "ScopePath": "demo::max_value",
+      "Span": {
+        "Start": 502,
+        "End": 505
+      },
+      "NameSpan": {
+        "Start": 504,
+        "End": 505
+      },
+      "Signature": "T a",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "T",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 3154388991587750533,
+      "File": 9066839433471537117,
+      "Name": "b",
+      "QualifiedName": "demo::max_value::b",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 5484549219942940035,
+      "ScopePath": "demo::max_value",
+      "Span": {
+        "Start": 507,
+        "End": 510
+      },
+      "NameSpan": {
+        "Start": 509,
+        "End": 510
+      },
+      "Signature": "T b",
+      "Doc": "",
+      "Type": {
+        "Kind": 2,
+        "Name": "T",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 14381215317711243710,
+      "File": 9066839433471537117,
+      "Name": "Node",
+      "QualifiedName": "demo::Node",
+      "Kind": 5,
+      "NS": 1,
+      "Scope": 8455064485346309092,
+      "ScopePath": "demo",
+      "Span": {
+        "Start": 543,
+        "End": 586
+      },
+      "NameSpan": {
+        "Start": 550,
+        "End": 554
+      },
+      "Signature": "struct Node",
+      "Doc": "",
+      "Type": {
+        "Kind": 0,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 15259542560635386469,
+      "File": 9066839433471537117,
+      "Name": "id",
+      "QualifiedName": "demo::Node::id",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 3798268100272798374,
+      "ScopePath": "demo::Node",
+      "Span": {
+        "Start": 561,
+        "End": 568
+      },
+      "NameSpan": {
+        "Start": 565,
+        "End": 567
+      },
+      "Signature": "int id",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 5674518687355295070,
+      "File": 9066839433471537117,
+      "Name": "weight",
+      "QualifiedName": "demo::Node::weight",
+      "Kind": 4,
+      "NS": 3,
+      "Scope": 3798268100272798374,
+      "ScopePath": "demo::Node",
+      "Span": {
+        "Start": 573,
+        "End": 584
+      },
+      "NameSpan": {
+        "Start": 577,
+        "End": 583
+      },
+      "Signature": "int weight",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 15556081774816283491,
+      "File": 9066839433471537117,
+      "Name": "run",
+      "QualifiedName": "demo::run",
+      "Kind": 1,
+      "NS": 1,
+      "Scope": 8455064485346309092,
+      "ScopePath": "demo",
+      "Span": {
+        "Start": 589,
+        "End": 793
+      },
+      "NameSpan": {
+        "Start": 593,
+        "End": 596
+      },
+      "Signature": "int run(Widget *w, Node *n)",
+      "Doc": "",
+      "Type": {
+        "Kind": 5,
+        "Name": "",
+        "Target": 0,
+        "Elem": null,
+        "Ret": {
+          "Kind": 1,
+          "Name": "int",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Params": [
+          {
+            "Kind": 3,
+            "Name": "",
+            "Target": 0,
+            "Elem": {
+              "Kind": 2,
+              "Name": "Widget",
+              "Target": 741042521015940705,
+              "Elem": null,
+              "Ret": null,
+              "Params": null,
+              "Variadic": false,
+              "Quals": 0,
+              "UnknownWhy": 0
+            },
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          },
+          {
+            "Kind": 3,
+            "Name": "",
+            "Target": 0,
+            "Elem": {
+              "Kind": 2,
+              "Name": "Node",
+              "Target": 14381215317711243710,
+              "Elem": null,
+              "Ret": null,
+              "Params": null,
+              "Variadic": false,
+              "Quals": 0,
+              "UnknownWhy": 0
+            },
+            "Ret": null,
+            "Params": null,
+            "Variadic": false,
+            "Quals": 0,
+            "UnknownWhy": 0
+          }
+        ],
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 3853333413603236940,
+      "File": 9066839433471537117,
+      "Name": "w",
+      "QualifiedName": "demo::run::w",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 4787214244146490337,
+      "ScopePath": "demo::run",
+      "Span": {
+        "Start": 597,
+        "End": 606
+      },
+      "NameSpan": {
+        "Start": 605,
+        "End": 606
+      },
+      "Signature": "Widget *w",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 2,
+          "Name": "Widget",
+          "Target": 741042521015940705,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 4619042778825496058,
+      "File": 9066839433471537117,
+      "Name": "n",
+      "QualifiedName": "demo::run::n",
+      "Kind": 3,
+      "NS": 1,
+      "Scope": 4787214244146490337,
+      "ScopePath": "demo::run",
+      "Span": {
+        "Start": 608,
+        "End": 615
+      },
+      "NameSpan": {
+        "Start": 614,
+        "End": 615
+      },
+      "Signature": "Node *n",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 2,
+          "Name": "Node",
+          "Target": 14381215317711243710,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 0,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 2870860266150869940,
+      "File": 9066839433471537117,
+      "Name": "v",
+      "QualifiedName": "demo::run::v",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 4787214244146490337,
+      "ScopePath": "demo::run",
+      "Span": {
+        "Start": 639,
+        "End": 658
+      },
+      "NameSpan": {
+        "Start": 643,
+        "End": 644
+      },
+      "Signature": "int v",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 7437793908440067347,
+      "File": 9066839433471537117,
+      "Name": "m",
+      "QualifiedName": "demo::run::m",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 4787214244146490337,
+      "ScopePath": "demo::run",
+      "Span": {
+        "Start": 663,
+        "End": 700
+      },
+      "NameSpan": {
+        "Start": 667,
+        "End": 668
+      },
+      "Signature": "int m",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 4543630001097260531,
+      "File": 9066839433471537117,
+      "Name": "text",
+      "QualifiedName": "demo::run::text",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 4787214244146490337,
+      "ScopePath": "demo::run",
+      "Span": {
+        "Start": 705,
+        "End": 753
+      },
+      "NameSpan": {
+        "Start": 717,
+        "End": 721
+      },
+      "Signature": "const char *text",
+      "Doc": "",
+      "Type": {
+        "Kind": 3,
+        "Name": "",
+        "Target": 0,
+        "Elem": {
+          "Kind": 1,
+          "Name": "char",
+          "Target": 0,
+          "Elem": null,
+          "Ret": null,
+          "Params": null,
+          "Variadic": false,
+          "Quals": 1,
+          "UnknownWhy": 0
+        },
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 104,
+      "Linkage": 0,
+      "Origin": 1,
+      "Guard": -1
+    },
+    {
+      "ID": 8554555187515984918,
+      "File": 9066839433471537117,
+      "Name": "after_namespace",
+      "QualifiedName": "after_namespace",
+      "Kind": 2,
+      "NS": 1,
+      "Scope": 6178239426789247619,
+      "ScopePath": "",
+      "Span": {
+        "Start": 798,
+        "End": 818
+      },
+      "NameSpan": {
+        "Start": 802,
+        "End": 817
+      },
+      "Signature": "int after_namespace",
+      "Doc": "",
+      "Type": {
+        "Kind": 1,
+        "Name": "int",
+        "Target": 0,
+        "Elem": null,
+        "Ret": null,
+        "Params": null,
+        "Variadic": false,
+        "Quals": 0,
+        "UnknownWhy": 0
+      },
+      "Target": 0,
+      "USR": "",
+      "Flags": 72,
+      "Linkage": 1,
+      "Origin": 1,
+      "Guard": -1
+    }
+  ],
+  "Scopes": [
+    {
+      "ID": 6178239426789247619,
+      "Parent": 0,
+      "Kind": 0,
+      "Name": "",
+      "Qualified": "",
+      "Span": {
+        "Start": 0,
+        "End": 819
+      }
+    },
+    {
+      "ID": 8455064485346309092,
+      "Parent": 6178239426789247619,
+      "Kind": 6,
+      "Name": "demo",
+      "Qualified": "demo",
+      "Span": {
+        "Start": 19,
+        "End": 796
+      }
+    },
+    {
+      "ID": 6236802320863432473,
+      "Parent": 8455064485346309092,
+      "Kind": 5,
+      "Name": "Mode",
+      "Qualified": "demo::Mode",
+      "Span": {
+        "Start": 84,
+        "End": 122
+      }
+    },
+    {
+      "ID": 5303424253912413510,
+      "Parent": 8455064485346309092,
+      "Kind": 7,
+      "Name": "Widget",
+      "Qualified": "demo::Widget",
+      "Span": {
+        "Start": 125,
+        "End": 261
+      }
+    },
+    {
+      "ID": 8649719906583458518,
+      "Parent": 5303424253912413510,
+      "Kind": 8,
+      "Name": "Widget",
+      "Qualified": "demo::Widget::Widget",
+      "Span": {
+        "Start": 152,
+        "End": 170
+      }
+    },
+    {
+      "ID": 6696346093775355061,
+      "Parent": 5303424253912413510,
+      "Kind": 8,
+      "Name": "~Widget",
+      "Qualified": "demo::Widget::~Widget",
+      "Span": {
+        "Start": 175,
+        "End": 185
+      }
+    },
+    {
+      "ID": 1991317503831633562,
+      "Parent": 5303424253912413510,
+      "Kind": 8,
+      "Name": "value",
+      "Qualified": "demo::Widget::value",
+      "Span": {
+        "Start": 190,
+        "End": 208
+      }
+    },
+    {
+      "ID": 808145702099028349,
+      "Parent": 5303424253912413510,
+      "Kind": 8,
+      "Name": "draw",
+      "Qualified": "demo::Widget::draw",
+      "Span": {
+        "Start": 213,
+        "End": 234
+      }
+    },
+    {
+      "ID": 452819569084496911,
+      "Parent": 5303424253912413510,
+      "Kind": 1,
+      "Name": "Widget",
+      "Qualified": "demo::Widget::Widget",
+      "Span": {
+        "Start": 264,
+        "End": 308
+      }
+    },
+    {
+      "ID": 8748193513289475073,
+      "Parent": 5303424253912413510,
+      "Kind": 1,
+      "Name": "~Widget",
+      "Qualified": "demo::Widget::~Widget",
+      "Span": {
+        "Start": 310,
+        "End": 330
+      }
+    },
+    {
+      "ID": 1395576826319260146,
+      "Parent": 5303424253912413510,
+      "Kind": 1,
+      "Name": "value",
+      "Qualified": "demo::Widget::value",
+      "Span": {
+        "Start": 332,
+        "End": 380
+      }
+    },
+    {
+      "ID": 6260793257036298733,
+      "Parent": 5303424253912413510,
+      "Kind": 1,
+      "Name": "draw",
+      "Qualified": "demo::Widget::draw",
+      "Span": {
+        "Start": 382,
+        "End": 466
+      }
+    },
+    {
+      "ID": 5484549219942940035,
+      "Parent": 8455064485346309092,
+      "Kind": 1,
+      "Name": "max_value",
+      "Qualified": "demo::max_value",
+      "Span": {
+        "Start": 490,
+        "End": 541
+      }
+    },
+    {
+      "ID": 3798268100272798374,
+      "Parent": 8455064485346309092,
+      "Kind": 4,
+      "Name": "Node",
+      "Qualified": "demo::Node",
+      "Span": {
+        "Start": 543,
+        "End": 586
+      }
+    },
+    {
+      "ID": 4787214244146490337,
+      "Parent": 8455064485346309092,
+      "Kind": 1,
+      "Name": "run",
+      "Qualified": "demo::run",
+      "Span": {
+        "Start": 589,
+        "End": 793
+      }
+    }
+  ],
+  "Macros": [
+    {
+      "File": 9066839433471537117,
+      "Name": "LIMIT",
+      "Body": "10",
+      "BodySpan": {
+        "Start": 51,
+        "End": 53
+      },
+      "Params": null,
+      "Variadic": false,
+      "Class": 8,
+      "Mods": null,
+      "Guard": -1,
+      "Span": {
+        "Start": 37,
+        "End": 53
+      },
+      "Value": 10,
+      "Alias": ""
+    }
+  ],
+  "Includes": [
+    {
+      "File": 9066839433471537117,
+      "Line": 0,
+      "Raw": "\u003cvector\u003e",
+      "RawNorm": "vector",
+      "TailKey": "vector",
+      "Angled": true,
+      "Form": 2,
+      "Resolved": 0,
+      "Resolution": 0,
+      "Guard": -1,
+      "IsNext": false
+    }
+  ],
+  "Guards": [],
+  "ParseErrors": 0,
+  "ParseStopped": false,
+  "Caveats": ""
+}

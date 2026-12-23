@@ -1,0 +1,226 @@
+package lsp
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/url"
+	"strings"
+
+	"go.lsp.dev/jsonrpc2"
+	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
+
+	"lwclangd/internal/model"
+)
+
+func isJSONNull(raw []byte) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+func validateRawDocumentURI(params jsonrpc2.RawMessage) *jsonrpc2.Error {
+	if len(params) == 0 || isJSONNull(params) {
+		return errInvalidParams("missing params")
+	}
+	var probe struct {
+		TextDocument *struct {
+			URI *string `json:"uri"`
+		} `json:"textDocument"`
+	}
+	if err := json.Unmarshal(params, &probe); err != nil {
+		return errInvalidParams("invalid params")
+	}
+	if probe.TextDocument == nil || probe.TextDocument.URI == nil {
+		return errInvalidParams("missing textDocument.uri")
+	}
+	if err := validateURIString(*probe.TextDocument.URI); err != nil {
+		return errInvalidParams("invalid URI")
+	}
+	return nil
+}
+
+func validateURIString(s string) error {
+	if s == "" {
+		return ErrInvalidURI
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ErrInvalidURI
+	}
+	if !strings.EqualFold(u.Scheme, "file") {
+		return ErrInvalidURI
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return ErrInvalidURI
+	}
+	return nil
+}
+
+func (sess *session) resolveURI(u uri.URI) (model.FileID, string, *jsonrpc2.Error) {
+	path, err := URIToPath(u)
+	if err != nil {
+		return 0, "", errInvalidParams("invalid URI")
+	}
+	if sess.srv.resolver == nil {
+		return 0, "", errInternal()
+	}
+	sess.resolverMu.Lock()
+	if id, ok := sess.srv.resolver.FileID(path); ok && id != 0 {
+		sess.resolverMu.Unlock()
+		return id, path, nil
+	}
+	id, err := sess.srv.resolver.EnsureFile(path)
+	sess.resolverMu.Unlock()
+	if err != nil {
+		sess.logger.Warn("ensure file failed", "error", err)
+		return 0, "", errInternal()
+	}
+	if id == 0 {
+		return 0, "", errInternal()
+	}
+	return id, path, nil
+}
+
+func (sess *session) ensureURI(u uri.URI) (model.FileID, string, *jsonrpc2.Error) {
+	path, err := URIToPath(u)
+	if err != nil {
+		return 0, "", errInvalidParams("invalid URI")
+	}
+	if sess.srv.resolver == nil {
+		return 0, "", errInternal()
+	}
+	sess.resolverMu.Lock()
+	id, err := sess.srv.resolver.EnsureFile(path)
+	sess.resolverMu.Unlock()
+	if err != nil {
+		sess.logger.Warn("ensure file failed", "error", err)
+		return 0, "", errInternal()
+	}
+	if id == 0 {
+		return 0, "", errInternal()
+	}
+	return id, path, nil
+}
+
+func (sess *session) pathFor(file model.FileID) (string, bool) {
+	if sess.srv.resolver == nil {
+		return "", false
+	}
+	sess.resolverMu.Lock()
+	path, ok := sess.srv.resolver.Path(file)
+	sess.resolverMu.Unlock()
+	return path, ok
+}
+
+func (sess *session) parseQuery(spec methodSpec, params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	switch spec.kind {
+	case queryWorkspaceSymbol:
+		return sess.parseWorkspaceSymbolQuery(params)
+	case queryDocumentSymbol:
+		return sess.parseDocumentSymbolQuery(params)
+	default:
+		return sess.parsePositionQuery(spec.kind, params)
+	}
+}
+
+func (sess *session) parsePositionQuery(kind queryKind, params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	if rpcErr := validateRawDocumentURI(params); rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	var doc protocol.TextDocumentIdentifier
+	var pos protocol.Position
+	switch kind {
+	case queryDefinition:
+		var p protocol.DefinitionParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	case queryImplementation:
+		var p protocol.ImplementationParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	case queryDeclaration:
+		var p protocol.DeclarationParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	case queryTypeDefinition:
+		var p protocol.TypeDefinitionParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	case queryHover:
+		var p protocol.HoverParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	case queryDocumentHighlight:
+		var p protocol.DocumentHighlightParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	default:
+		return queryRequest{}, errInvalidParams("invalid params")
+	}
+	file, _, rpcErr := sess.resolveURI(doc.URI)
+	if rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	idx := sess.lineIndex(file)
+	off := idx.ByteOffsetAt(clampInt(pos.Line), clampInt(pos.Character))
+	return queryRequest{
+		kind:   kind,
+		file:   file,
+		offset: clampOffset(off),
+	}, nil
+}
+
+func (sess *session) parseDocumentSymbolQuery(params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	if rpcErr := validateRawDocumentURI(params); rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	var p protocol.DocumentSymbolParams
+	if err := protocol.Unmarshal(params, &p); err != nil {
+		return queryRequest{}, errInvalidParams("invalid params")
+	}
+	file, _, rpcErr := sess.resolveURI(p.TextDocument.URI)
+	if rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	return queryRequest{kind: queryDocumentSymbol, file: file}, nil
+}
+
+func (sess *session) parseWorkspaceSymbolQuery(params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	if len(params) == 0 || isJSONNull(params) {
+		return queryRequest{}, errInvalidParams("missing params")
+	}
+	var p protocol.WorkspaceSymbolParams
+	if err := protocol.Unmarshal(params, &p); err != nil {
+		return queryRequest{}, errInvalidParams("invalid params")
+	}
+	return queryRequest{kind: queryWorkspaceSymbol, query: p.Query}, nil
+}
+
+func clampInt(v uint32) int {
+	const maxInt = int(^uint(0) >> 1)
+	if uint64(v) > uint64(maxInt) {
+		return maxInt
+	}
+	return int(v)
+}
+
+func clampOffset(off int) uint32 {
+	if off < 0 {
+		return 0
+	}
+	if uint64(off) > uint64(^uint32(0)) {
+		return ^uint32(0)
+	}
+	return uint32(off)
+}
