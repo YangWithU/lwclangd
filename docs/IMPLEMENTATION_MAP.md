@@ -170,6 +170,7 @@ clangd 以“翻译单元（TU，一个 `.c/.cpp` 连同它 include 的全部头
 | D66 | use-site occurrence facts | extract 在独立一遍树遍历中收集符号使用点（identifier/call/type/member/macro，含 Span、Name、Kind、NS、参数个数、Write、Guard），写入 `FileFacts.Occurrences` 并持久化到 `occurrences` 表（schema v2，重建式升级）；`workspace.Snapshot` 实现 `analysis.SyntaxProvider`（`ExprAt`/`Occurrences`），分析层 use-site 导航（调用点 definition、局部 highlight、arity 过滤）在生产链路生效；`ExtractVersion` 升 v2 触发重索引（后续 v3 再 bump，D68）；调用点不写 symbol_id，解析仍在查询时计算（与 D28 一致） | e2e 揭示调用点查询落入 `symbolAtSpanOffset` 兜底并把包裹整条语句的声明符号当目标——缺 use-site facts 是架构缺口；只读头文件声明无法支撑 D03 导航基线的核心场景 | 已定 |
 | D67 | workspace Run 唤醒 | Workspace 增加非阻塞 `wakeRun` 信号：overlay debounce 入队（DidChange）、watcher 事件入队、reconcile 置位时通知 Run 循环重算 deadline 并立即 Tick 一次；修复"Run 循环阻塞在空 select 上，debounce 到期也不被处理"的缺陷 | 实测真时钟下 debounced extraction 永不触发（手动 Tick 掩盖）；事件驱动唤醒比轮询正确 | 已定 |
 | D68 | occurrence 按名反查地基 | schema v3：`occurrences.name` TEXT 列替换为 `name_id`（复用 names intern 表），新增 `occurrences_by_name(ns, name_id, file_id, file_order)` 索引，names GC 同时排除 symbols 与 occurrences 引用；schema v2 旧库走既有 rebuild-on-mismatch 迁移（重建式，不原地 ALTER），`ExtractVersion` 同步 bump 到 v3；`index.Store` 新增 `OccurrencesByName(ctx, ns, name, pageSize, cursor)` 游标分页流式反查（排序键 `(file_id, file_order)` range scan，opaque cursor struct 单进程内传递，`pageSize<=0` 默认 1000）；storetest 契约新增 8 类用例（round trip、分页等价、Reopen 续扫、大小写与 ns 隔离、DeleteFile 级联、names GC 交互、迁移 reopen、随机序列模型扩展）；`analysis.Facts`/`workspace.Snapshot` 的消费方接线与 references 管线（C3/C4）后续落地 | D37 内存约束要求流式分页；`(ns, name_id)` 索引前缀本身就是最高选择性过滤器，阶段 A 不需要 per-file Bloom（C2 阶段 A 裁定） | 已定 |
+| D69 | Makefile 构建配置解析 | 新包 `internal/config/makefile`：纯函数 `Parse(text, anchorDir, read ReadFunc, opts)`（D40/D41/D42，零 fs、无包级状态、无 init），见 docs/MAKEFILE_DESIGN.md；变量急切展开 + 深度 32 环检测，条件三态求值（Unknown 两边全收 + `ConfidenceCondition`），token 分类 `-D/-I/-isystem/-std=`，include 经 `ReadFunc` 递归（depth 3 + 环检测，调用方把读取限制在 workspace root 内），lossy 展开丢弃 include token 并记 `CaveatShellExpr`、define/std 保留 `ConfidenceLow`；`ErrTooLarge` 是唯一 error；app 层发现 `GNUmakefile > makefile > Makefile`（root 命中一个即止，不进子目录），`config.WithMakefile` 把 includes/defines append 进第一个 workspace root（TOML 之后，去重），compile_commands 仍在查询时优先（`CompileFlagsFor`）；caveat 只在 app 边界打日志，超限/不可读仅警告降级 | 零配置工程（无 compile_commands、无 TOML）需要 include/define 可用；宁多勿丢 + 保守超集哲学与 D62 一致 | 已定 |
 
 ---
 
@@ -729,7 +730,7 @@ priority = 10
 - 函数宏展开、`#`/`##`/`__VA_OPT__`、完整 `#if` 常量求值、include 展开预处理。
 - C++：模板声明/实例化-lite、重载解析、ADL、虚函数分派、多继承、lambda 捕获、概念、模块、`constexpr`/`consteval` 求值、C++20/23 新标准特性。
 - 跨仓库/远程索引、SCIP 导出、索引合并/共享、多根工作区。
-- 嵌入式构建系统探测（Keil/IAR/Arm DS-5/PlatformIO/CMake/Makefile/Kconfig）和更多厂商/内核宏屏蔽表（如 `__init`、`__iomem`、`__initdata`）；一期先用 TOML + 可选 `compile_commands`，探测作为增强。
+- 嵌入式构建系统探测（Keil/IAR/Arm DS-5/PlatformIO/CMake/Makefile/Kconfig）和更多厂商/内核宏屏蔽表（如 `__init`、`__iomem`、`__initdata`）；一期先用 TOML + 可选 `compile_commands`，探测作为增强。**Makefile 部分已落地（D69）**：`internal/config/makefile` 纯解析包 + app 层发现与 `config.WithMakefile` 集成；Keil/IAR/CMake 等其余探测仍为二期后续。
 - 非自包含头文件的合成 `-include` preamble / 按需 header scan；可选 `compile_commands.json` 自动补全/生成（clangd-mcp/Loom 思路）。
 - 基于 CSR 的调用图/函数指针调用解析（Norn 思路，依赖更完整的引用索引，放在 references/调用层级阶段）。
 - 列式快照 + delta + 懒引用索引（cinsight 思路）；如果 SQLite 成为性能瓶颈，作为 `index.Store` 的另一实现。
