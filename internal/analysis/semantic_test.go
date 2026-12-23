@@ -87,3 +87,66 @@ func TestSemanticTokensMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestSemanticTokensWriteBitDoesNotChangeType(t *testing.T) {
+	const file = model.FileID(1)
+	counter := symAt(1, file, "counter", model.SymbolVariable, model.NameSpaceOrdinary, 10, builtin("int", 0))
+	ff := fileFacts(file, "/w/a.c", counter)
+	ff.Occurrences = []model.SymbolOccurrence{
+		{File: file, Span: model.Span{Start: 20, End: 27}, Name: "counter", Kind: model.OccurrenceIdent, NS: model.NameSpaceOrdinary, Guard: model.NoGuard},
+		{File: file, Span: model.Span{Start: 30, End: 37}, Name: "counter", Kind: model.OccurrenceIdent, NS: model.NameSpaceOrdinary, Guard: model.NoGuard, Write: true},
+	}
+	f := newTestFacts().addFile(ff)
+	f.addExpr(file, 20, identExpr("counter", 20))
+	f.addExpr(file, 30, identExpr("counter", 30))
+	e := newEngine(f)
+	got, err := e.SemanticTokens(ctxBG(), file)
+	if err != nil {
+		t.Fatalf("SemanticTokens: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("tokens = %v, want 2", got)
+	}
+	for _, tok := range got {
+		if tok.Type != SemanticTokenVariable {
+			t.Fatalf("token %v type = %v, want variable (Write must not affect type)", tok.Span, tok.Type)
+		}
+	}
+}
+
+func TestSemanticTokensBaseMemberAccess(t *testing.T) {
+	const file = model.FileID(1)
+	base := symAt(1, file, "Base", model.SymbolStruct, model.NameSpaceOrdinary, 10, model.Type{})
+	base.Span = model.Span{Start: 10, End: 60}
+	field := symAt(2, file, "value", model.SymbolField, model.NameSpaceMember, 20, builtin("int", 0))
+	field.ScopePath = "Base"
+	method := symAt(3, file, "read", model.SymbolFunction, model.NameSpaceMember, 30, funcType(builtin("int", 0)))
+	method.ScopePath = "Base"
+	derived := symAt(4, file, "Derived", model.SymbolClass, model.NameSpaceOrdinary, 70, model.Type{})
+	derived.Span = model.Span{Start: 70, End: 110}
+	dVar := symAt(5, file, "d", model.SymbolVariable, model.NameSpaceOrdinary, 120, named("Derived", derived.ID, 0))
+	ff := fileFacts(file, "/w/a.cpp", base, field, method, derived, dVar)
+	ff.Lang = model.LangCPP
+	ff.Occurrences = []model.SymbolOccurrence{
+		{File: file, Span: model.Span{Start: 200, End: 205}, Name: "value", Kind: model.OccurrenceMember, NS: model.NameSpaceMember, Guard: model.NoGuard},
+		{File: file, Span: model.Span{Start: 210, End: 214}, Name: "read", Kind: model.OccurrenceMember, NS: model.NameSpaceMember, Guard: model.NoGuard},
+	}
+	f := newTestFacts().addFile(ff)
+	f.addBases(file, derived.ID, base.ID)
+	f.addExpr(file, 200, memberExpr(identExpr("d", 198), false, "value", 200))
+	f.addExpr(file, 210, memberExpr(identExpr("d", 208), false, "read", 210))
+	e := newEngine(f)
+	got, err := e.SemanticTokens(ctxBG(), file)
+	if err != nil {
+		t.Fatalf("SemanticTokens: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("tokens = %v, want 2", got)
+	}
+	if got[0].Type != SemanticTokenProperty {
+		t.Fatalf("base field token = %v, want property", got[0].Type)
+	}
+	if got[1].Type != SemanticTokenMethod {
+		t.Fatalf("base method token = %v, want method", got[1].Type)
+	}
+}
