@@ -42,6 +42,13 @@ func serverCapabilities() protocol.ServerCapabilities {
 			TriggerCharacters: []string{"(", ","},
 		},
 	}
+	caps.SemanticTokensProvider = &protocol.SemanticTokensOptions{
+		Legend: protocol.SemanticTokensLegend{
+			TokenTypes:     append([]string(nil), semanticTokenLegend...),
+			TokenModifiers: []string{},
+		},
+		Full: protocol.Boolean(true),
+	}
 	prepare := true
 	caps.RenameProvider = &protocol.RenameOptions{PrepareProvider: &prepare}
 	return caps
@@ -300,6 +307,59 @@ func symbolAnnotations(guard model.GuardState, caveats []model.Caveat) string {
 		return ""
 	}
 	return "[" + strings.Join(parts, "; ") + "]"
+}
+
+// semanticTokenLegend is the single source of truth for the advertised legend
+// and the token type indexes emitted by encodeSemanticTokens. Keep the order in
+// sync with SemanticTokenType.
+var semanticTokenLegend = []string{
+	"macro", "function", "method", "variable", "parameter", "type",
+	"struct", "enum", "enumMember", "namespace", "property", "keyword",
+}
+
+// mapSemanticTokens converts analysis tokens to the protocol full-document
+// result. The legend index is the token type enum value, so the two cannot
+// drift independently.
+func (sess *session) mapSemanticTokens(file model.FileID, tokens []SemanticToken) *protocol.SemanticTokens {
+	return &protocol.SemanticTokens{Data: encodeSemanticTokens(sess.lineIndex(file), tokens)}
+}
+
+// encodeSemanticTokens delta-encodes tokens using UTF-16 positions. Tokens are
+// sorted by byte offset (which is source order), zero-length tokens are dropped,
+// and tokens that span a line break are clipped to the first line.
+func encodeSemanticTokens(idx text.LineIndex, tokens []SemanticToken) []uint32 {
+	sorted := append([]SemanticToken(nil), tokens...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if sorted[i].Span.Start != sorted[j].Span.Start {
+			return sorted[i].Span.Start < sorted[j].Span.Start
+		}
+		if sorted[i].Span.End != sorted[j].Span.End {
+			return sorted[i].Span.End < sorted[j].Span.End
+		}
+		return sorted[i].Type < sorted[j].Type
+	})
+	data := make([]uint32, 0, len(sorted)*5)
+	var prevLine, prevStart uint32
+	for _, tok := range sorted {
+		start := idx.PositionAt(int(tok.Span.Start))
+		end := idx.PositionAt(int(tok.Span.End))
+		if end.Line != start.Line {
+			end = idx.PositionAt(idx.LineEnd(start.Line))
+		}
+		if end.Column <= start.Column {
+			continue
+		}
+		line, startCol := uint32(start.Line), uint32(start.Column)
+		length := uint32(end.Column - start.Column)
+		deltaLine := line - prevLine
+		deltaStart := startCol
+		if deltaLine == 0 {
+			deltaStart = startCol - prevStart
+		}
+		data = append(data, deltaLine, deltaStart, length, uint32(tok.Type), 0)
+		prevLine, prevStart = line, startCol
+	}
+	return data
 }
 
 func (sess *session) mapDocumentSymbols(file model.FileID, syms []DocumentSymbol) protocol.DocumentSymbolSlice {

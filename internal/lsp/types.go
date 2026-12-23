@@ -206,6 +206,32 @@ type CallHierarchyOutgoingCall struct {
 	FromRanges []model.Span
 }
 
+// SemanticTokenType is one semantic token type in the server legend. The
+// declaration order matches the legend array in mapping.go.
+type SemanticTokenType uint8
+
+const (
+	SemanticTokenMacro SemanticTokenType = iota
+	SemanticTokenFunction
+	SemanticTokenMethod
+	SemanticTokenVariable
+	SemanticTokenParameter
+	SemanticTokenTypeName
+	SemanticTokenStruct
+	SemanticTokenEnum
+	SemanticTokenEnumMember
+	SemanticTokenNamespace
+	SemanticTokenProperty
+	SemanticTokenKeyword
+)
+
+// SemanticToken is one classified identifier occurrence. Span is a byte range
+// in the file; the transport maps it to a UTF-16 range and delta-encodes it.
+type SemanticToken struct {
+	Span model.Span
+	Type SemanticTokenType
+}
+
 // HighlightKind classifies a document highlight.
 type HighlightKind uint8
 

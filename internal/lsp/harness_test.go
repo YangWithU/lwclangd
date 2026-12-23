@@ -44,6 +44,7 @@ type fakeService struct {
 	completion       func(context.Context, lsp.CompletionRequest) (*lsp.CompletionList, error)
 	signatureHelp    func(context.Context, lsp.SignatureHelpRequest) (*lsp.SignatureHelp, error)
 	documentSymbols  func(context.Context, model.FileID) ([]lsp.DocumentSymbol, error)
+	semanticTokens   func(context.Context, model.FileID) ([]lsp.SemanticToken, error)
 	workspaceSymbols func(context.Context, lsp.WorkspaceSymbolRequest) ([]lsp.WorkspaceSymbol, error)
 	highlights       func(context.Context, lsp.HighlightRequest) ([]lsp.Highlight, error)
 	references       func(context.Context, lsp.ReferencesRequest) ([]lsp.Location, error)
@@ -153,6 +154,14 @@ func (f *fakeService) DocumentSymbols(ctx context.Context, file model.FileID) ([
 	f.record(callRecord{Method: "DocumentSymbols", File: file})
 	if f.documentSymbols != nil {
 		return f.documentSymbols(ctx, file)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) SemanticTokens(ctx context.Context, file model.FileID) ([]lsp.SemanticToken, error) {
+	f.record(callRecord{Method: "SemanticTokens", File: file})
+	if f.semanticTokens != nil {
+		return f.semanticTokens(ctx, file)
 	}
 	return nil, nil
 }

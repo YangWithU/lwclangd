@@ -119,6 +119,8 @@ func (sess *session) parseQuery(spec methodSpec, params jsonrpc2.RawMessage) (qu
 		return sess.parseWorkspaceSymbolQuery(params)
 	case queryDocumentSymbol:
 		return sess.parseDocumentSymbolQuery(params)
+	case querySemanticTokens:
+		return sess.parseSemanticTokensQuery(params)
 	case queryRename:
 		return sess.parseRenameQuery(params)
 	case queryIncomingCalls, queryOutgoingCalls:
@@ -267,6 +269,21 @@ func (sess *session) parseDocumentSymbolQuery(params jsonrpc2.RawMessage) (query
 		return queryRequest{}, rpcErr
 	}
 	return queryRequest{kind: queryDocumentSymbol, file: file}, nil
+}
+
+func (sess *session) parseSemanticTokensQuery(params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	if rpcErr := validateRawDocumentURI(params); rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	var p protocol.SemanticTokensParams
+	if err := protocol.Unmarshal(params, &p); err != nil {
+		return queryRequest{}, errInvalidParams("invalid params")
+	}
+	file, _, rpcErr := sess.resolveURI(p.TextDocument.URI)
+	if rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	return queryRequest{kind: querySemanticTokens, file: file}, nil
 }
 
 func (sess *session) parseWorkspaceSymbolQuery(params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {

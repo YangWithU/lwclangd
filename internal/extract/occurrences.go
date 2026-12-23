@@ -41,11 +41,14 @@ func (st *extractState) walkOccurrenceTree(n parse.Node, depth int, guard model.
 	}
 	switch n.Kind() {
 	case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_else", "preproc_call", "preproc_def", "preproc_function_def":
-		g := st.occGuardAt(span.Start)
+		// Each child sits at its own offset inside the directive or its
+		// branch: a preproc node's start is the directive line, which is not
+		// part of the branch's guard region. Resolve the guard per child so
+		// occurrences in inactive branches carry the region guard.
 		for i := 0; i < n.ChildCount(); i++ {
 			ch := n.Child(i)
 			if ch.Valid() {
-				st.walkOccurrenceTree(ch, depth+1, g)
+				st.walkOccurrenceTree(ch, depth+1, st.occGuardAt(ch.Span().Start))
 			}
 		}
 		return

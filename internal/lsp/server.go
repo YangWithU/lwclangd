@@ -232,6 +232,7 @@ const (
 	queryCompletion
 	querySignatureHelp
 	queryDocumentSymbol
+	querySemanticTokens
 	queryWorkspaceSymbol
 	queryDocumentHighlight
 	queryReferences
@@ -269,6 +270,8 @@ func lookupMethod(method string) (methodSpec, bool) {
 		return methodSpec{kind: queryTypeDefinition, heavy: true}, true
 	case protocol.MethodTextDocumentDocumentSymbol:
 		return methodSpec{kind: queryDocumentSymbol, heavy: true}, true
+	case protocol.MethodTextDocumentSemanticTokensFull:
+		return methodSpec{kind: querySemanticTokens, heavy: true}, true
 	case protocol.MethodWorkspaceSymbol:
 		return methodSpec{kind: queryWorkspaceSymbol, heavy: true}, true
 	case protocol.MethodTextDocumentHover:
@@ -863,6 +866,12 @@ func (sess *session) callService(ctx context.Context, kind queryKind, req queryR
 			return nil, err
 		}
 		return sess.mapDocumentSymbols(req.file, syms), nil
+	case querySemanticTokens:
+		tokens, err := svc.SemanticTokens(ctx, req.file)
+		if err != nil {
+			return nil, err
+		}
+		return sess.mapSemanticTokens(req.file, tokens), nil
 	case queryWorkspaceSymbol:
 		syms, err := svc.WorkspaceSymbols(ctx, WorkspaceSymbolRequest{Query: req.query, Limit: 0})
 		if err != nil {

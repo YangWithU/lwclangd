@@ -21,6 +21,26 @@
     "renameProvider": {
       "prepareProvider": true
     },
+    "semanticTokensProvider": {
+      "full": true,
+      "legend": {
+        "tokenModifiers": [],
+        "tokenTypes": [
+          "macro",
+          "function",
+          "method",
+          "variable",
+          "parameter",
+          "type",
+          "struct",
+          "enum",
+          "enumMember",
+          "namespace",
+          "property",
+          "keyword"
+        ]
+      }
+    },
     "signatureHelpProvider": {
       "triggerCharacters": [
         "(",

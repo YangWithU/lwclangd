@@ -183,6 +183,56 @@ func (a *queryAdapter) DocumentSymbols(ctx context.Context, file model.FileID) (
 	return convertDocumentSymbols(syms), nil
 }
 
+func (a *queryAdapter) SemanticTokens(ctx context.Context, file model.FileID) ([]lsp.SemanticToken, error) {
+	eng, _ := a.engine()
+	tokens, err := eng.SemanticTokens(ctx, file)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: semantic tokens: %w", err)
+	}
+	out := make([]lsp.SemanticToken, 0, len(tokens))
+	for _, tok := range tokens {
+		out = append(out, lsp.SemanticToken{
+			Span: tok.Span,
+			Type: convertSemanticTokenType(tok.Type),
+		})
+	}
+	return out, nil
+}
+
+func convertSemanticTokenType(t analysis.SemanticTokenType) lsp.SemanticTokenType {
+	switch t {
+	case analysis.SemanticTokenMacro:
+		return lsp.SemanticTokenMacro
+	case analysis.SemanticTokenFunction:
+		return lsp.SemanticTokenFunction
+	case analysis.SemanticTokenMethod:
+		return lsp.SemanticTokenMethod
+	case analysis.SemanticTokenVariable:
+		return lsp.SemanticTokenVariable
+	case analysis.SemanticTokenParameter:
+		return lsp.SemanticTokenParameter
+	case analysis.SemanticTokenTypeName:
+		return lsp.SemanticTokenTypeName
+	case analysis.SemanticTokenStruct:
+		return lsp.SemanticTokenStruct
+	case analysis.SemanticTokenEnum:
+		return lsp.SemanticTokenEnum
+	case analysis.SemanticTokenEnumMember:
+		return lsp.SemanticTokenEnumMember
+	case analysis.SemanticTokenNamespace:
+		return lsp.SemanticTokenNamespace
+	case analysis.SemanticTokenProperty:
+		return lsp.SemanticTokenProperty
+	case analysis.SemanticTokenKeyword:
+		return lsp.SemanticTokenKeyword
+	default:
+		return lsp.SemanticTokenVariable
+	}
+}
+
 func (a *queryAdapter) WorkspaceSymbols(ctx context.Context, req lsp.WorkspaceSymbolRequest) ([]lsp.WorkspaceSymbol, error) {
 	eng, _ := a.engine()
 	syms, err := eng.WorkspaceSymbols(ctx, analysis.WorkspaceSymbolRequest{Query: req.Query, Limit: req.Limit})
