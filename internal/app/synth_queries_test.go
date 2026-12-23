@@ -28,28 +28,20 @@ import (
 // the known-gap list are updated deliberately.
 //
 // Baseline (see TestSynthCorpusQueries summary):
-//   49 pass, 1 known gap, 0 failures out of 50 queries.
+//   50 pass, 0 known gaps, 0 failures out of 50 queries.
 //   definition 16/16, typeDefinition 8/8, hover 7/7,
-//   macro-hover 8/9 (1 gap), include 8/8, negative 2/2.
+//   macro-hover 9/9, include 8/8, negative 2/2.
 
-var synthKnownGaps = map[string]string{
-	"M-008": "macro hover on AC_RPC_SOCKET_PATH inside uv_pipe_connect(...) call arguments " +
-		"resolves the macro (occurrence walking descends into call arguments) but reports " +
-		"'Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)': the " +
-		"extractor marks the two guard-exclusive definitions (__linux__ vs #else) as " +
-		"conflicting and downgrades both to MacroOpaque instead of selecting the active branch.",
-}
+var synthKnownGaps = map[string]string{}
 
 // Pinned baseline counts per tier. Updating these is a deliberate baseline
 // change, matching the corpus plan's baseline-update rule.
 var (
 	synthBaselinePass = map[string]int{
 		"definition": 16, "typeDefinition": 8, "hover": 7,
-		"macro-hover": 8, "include": 8, "negative": 2,
+		"macro-hover": 9, "include": 8, "negative": 2,
 	}
-	synthBaselineGap = map[string]int{
-		"macro-hover": 1,
-	}
+	synthBaselineGap = map[string]int{}
 )
 
 var synthTierOrder = []string{
@@ -500,22 +492,7 @@ func (r *synthRunner) evalNegativeNavigation(q synthQuery, ans analysis.Answer) 
 // knownGapBehavior re-runs a known-gap query and asserts the exact current
 // behavior recorded in synthKnownGaps.
 func (r *synthRunner) knownGapBehavior(q synthQuery) (bool, string) {
-	id, ok := r.fileID(q)
-	if !ok {
-		return false, "file not indexed"
-	}
-	query := analysis.Query{File: id, Offset: uint32(q.Offset)}
 	switch q.ID {
-	case "M-008":
-		h, err := r.eng.Hover(r.ctx, query)
-		if err != nil || h == nil {
-			return false, fmt.Sprintf("hover error: %v", err)
-		}
-		actual := fmt.Sprintf("kind=%s unknownWhy=%s markdown=%q", h.Kind, h.UnknownWhy, h.Markdown)
-		matches := h.UnknownWhy == model.UnknownNone &&
-			strings.Contains(h.Markdown, "#define AC_RPC_SOCKET_PATH") &&
-			strings.Contains(h.Markdown, "Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)")
-		return matches, actual
 	default:
 		return false, "no known-gap assertion defined"
 	}

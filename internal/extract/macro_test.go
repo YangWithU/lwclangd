@@ -132,13 +132,14 @@ func containsString(list []string, want string) bool {
 
 func TestMacroConflictingDefinitions(t *testing.T) {
 	rt := testRuntime(t)
+	// Both CONF definitions are in the same (active) guard tier: a genuine
+	// conflict that stays opaque. Guard-exclusive conflicts are covered by
+	// TestMacroGuardExclusiveClassification.
 	src := `
 #define SAME 1
 #define SAME 1
 #define CONF 1
-#ifdef FEATURE
 #define CONF 2
-#endif
 `
 	facts := extractSrc(t, rt, model.LangC, src)
 	for _, m := range facts.Macros {
@@ -441,4 +442,151 @@ func TestMacroBodyWithCommentLikeString(t *testing.T) {
 	if u.Class != model.MacroValue {
 		t.Fatalf("URL class = %v", u.Class)
 	}
+}
+
+// Guard-exclusive definitions of the same name must not downgrade the active
+// definition to MacroOpaque; lower guard tiers keep their own class so a
+// hover at the inactive definition site remains usable.
+func TestMacroGuardExclusiveClassification(t *testing.T) {
+	rt := testRuntime(t)
+	src := `
+#ifdef LINUX
+#define SOCK "/run/acd/rpc.sock"
+#else
+#define SOCK "/tmp/acd-rpc.sock"
+#endif
+`
+	t.Run("active branch wins", func(t *testing.T) {
+		facts := extractSrc(t, rt, model.LangC, src,
+			WithDefines([]CondDefine{{Name: "LINUX", Body: "1"}}))
+		defs := macroFactsByName(t, facts, "SOCK")
+		if len(defs) != 2 {
+			t.Fatalf("SOCK facts = %d, want 2", len(defs))
+		}
+		for _, m := range defs {
+			if m.Class == model.MacroOpaque {
+				t.Fatalf("guard-exclusive SOCK downgraded to opaque: %+v", m)
+			}
+			if m.Class != model.MacroValue {
+				t.Fatalf("SOCK class = %v, want value (body=%q)", m.Class, m.Body)
+			}
+		}
+		if defs[0].Guard == model.NoGuard || facts.Guards[defs[0].Guard].State != model.GuardActive {
+			t.Fatalf("first SOCK guard = %v (%+v), want active", defs[0].Guard, facts.Guards)
+		}
+		if defs[1].Guard == model.NoGuard || facts.Guards[defs[1].Guard].State != model.GuardInactive {
+			t.Fatalf("second SOCK guard = %v (%+v), want inactive", defs[1].Guard, facts.Guards)
+		}
+	})
+	t.Run("unknown guard stays opaque", func(t *testing.T) {
+		facts := extractSrc(t, rt, model.LangC, src)
+		for _, m := range macroFactsByName(t, facts, "SOCK") {
+			if m.Class != model.MacroOpaque {
+				t.Fatalf("unknown-guard SOCK class = %v, want opaque (body=%q)", m.Class, m.Body)
+			}
+		}
+	})
+}
+
+// When no definition is active, the inactive tier is compared directly.
+func TestMacroInactiveConflictClassification(t *testing.T) {
+	rt := testRuntime(t)
+	src := `
+#if 0
+#define DEAD 1
+#endif
+#if 0
+#define DEAD 2
+#endif
+`
+	facts := extractSrc(t, rt, model.LangC, src)
+	defs := macroFactsByName(t, facts, "DEAD")
+	if len(defs) != 2 {
+		t.Fatalf("DEAD facts = %d, want 2", len(defs))
+	}
+	for _, m := range defs {
+		if m.Class != model.MacroOpaque {
+			t.Fatalf("inactive conflicting DEAD class = %v, want opaque (body=%q)", m.Class, m.Body)
+		}
+		if m.Guard == model.NoGuard || facts.Guards[m.Guard].State != model.GuardInactive {
+			t.Fatalf("DEAD guard = %v (%+v), want inactive", m.Guard, facts.Guards)
+		}
+	}
+}
+
+// Same-branch conflicts inside one active guard stay opaque; a single
+// inactive definition is classified individually and remains hoverable.
+func TestMacroSameBranchAndSingleInactive(t *testing.T) {
+	rt := testRuntime(t)
+	src := `
+#ifdef LINUX
+#define CONFLICT 1
+#define CONFLICT 2
+#define SOLO 7
+#else
+#define ONLY_ELSE "else"
+#endif
+`
+	t.Run("same active branch conflicts", func(t *testing.T) {
+		facts := extractSrc(t, rt, model.LangC, src,
+			WithDefines([]CondDefine{{Name: "LINUX", Body: "1"}}))
+		for _, m := range macroFactsByName(t, facts, "CONFLICT") {
+			if m.Class != model.MacroOpaque {
+				t.Fatalf("same-branch CONFLICT class = %v, want opaque", m.Class)
+			}
+		}
+	})
+	t.Run("single inactive definition", func(t *testing.T) {
+		facts := extractSrc(t, rt, model.LangC, src,
+			WithDefines([]CondDefine{{Name: "LINUX", Body: "1"}}))
+		m := macroByName(t, facts, "ONLY_ELSE")
+		if m.Class != model.MacroValue {
+			t.Fatalf("inactive ONLY_ELSE class = %v, want value", m.Class)
+		}
+		if m.Guard == model.NoGuard || facts.Guards[m.Guard].State != model.GuardInactive {
+			t.Fatalf("ONLY_ELSE guard = %v, want inactive", m.Guard)
+		}
+	})
+}
+
+// The active definition's classification drives blanking; an inactive
+// definition of the same name must not suppress a qualifier/attribute.
+func TestMacroGuardBlankingUsesActiveDefinition(t *testing.T) {
+	src := []byte(`
+#ifdef LINUX
+#define __IO volatile
+#else
+#define __IO int
+#endif
+__IO uint32_t reg;
+`)
+	dirs := scanDirectives(src)
+	gb := buildGuards(src, dirs, false, []CondDefine{{Name: "LINUX", Body: "1"}})
+	defs := parseMacroDefs(dirs, src)
+	classifyMacrosWithGuards(defs, nil, &gb)
+	blanked, toks, ok := buildBlankedCopy(src, dirs, defs)
+	if !ok || len(toks) == 0 {
+		t.Fatal("expected active qualifier definition to blank its use site")
+	}
+	off := bytes.Index(src, []byte("__IO uint32_t reg;"))
+	if off < 0 {
+		t.Fatal("missing __IO use site")
+	}
+	if string(blanked[off:off+4]) != "    " {
+		t.Fatalf("__IO use site not blanked: %q", blanked[off:off+4])
+	}
+	if !containsString(toks[0].mods, "volatile") {
+		t.Fatalf("blank token mods = %v, want volatile", toks[0].mods)
+	}
+}
+
+func macroFactsByName(t *testing.T, facts model.FileFacts, name string) []model.Macro {
+	t.Helper()
+	out := make([]model.Macro, 0, 2)
+	for _, m := range facts.Macros {
+		if m.Name == name {
+			out = append(out, m)
+		}
+	}
+	return out
 }

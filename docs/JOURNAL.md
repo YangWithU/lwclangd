@@ -286,3 +286,8 @@
   span/arity 语义。合成语料 M-004 已通过；M-008 现能解析 `AC_RPC_SOCKET_PATH`，剩余差距改为
   条件分支冲突导致宏退化为 opaque、`Expands to` 不可用，已在 known-gap 中如实记录。
 - **状态**：已定（已实现，含提取/分析与语料回归测试）。
+
+### P3-026 宏冲突分类的 guard 感知
+- **决策**：`classifyMacros` 保留原签名并委托给内部 `classifyMacrosWithGuards`；`Extract` 在修复前先用 `guardBuild` 预处理定义分类，最终合并注入定义后再带 `guardBuild` 与 typedef 表重分类一次。同名定义按 guard 状态分层：先比较 Active 定义（唯一 Active 定义胜出且不被其他层污染；多个不同 Active 定义仍冲突为 `MacroOpaque`），没有 Active 时才比较 Unknown 定义，最后才比较 Inactive 定义；只有胜出层内的不同 body/params/variadic 会降级为 `MacroOpaque`，低层定义保留各自的分类，保证在非激活定义处 hover 仍可用。透明/别名解析按同一优先级选代表定义，`buildBlankedCopy` 也只按胜出层决定可空白化与修饰符合并，避免非激活定义压制 Active 定义的 qualifier/attribute 空白化。
+- **理由**：此前同名定义只要 body 不同就全部降级为 `MacroOpaque`，导致 `#ifdef __linux__ ... #else ... #endif` 这类互斥分支在 Linux profile 下也变成 opaque，合成语料 M-008 的 `AC_RPC_SOCKET_PATH` hover 报 `Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)`。按 guard 层比较与 analysis 的候选过滤/优先级一致，同时保留真实同分支冲突、宏表冲突与文件内定义覆盖注入定义的既有语义。
+- **状态**：已定（已实现，含提取分类/空白化单测、analysis guard hover 集成测试与合成语料回归；基线更新为 50/50 通过、0 known gap）。
