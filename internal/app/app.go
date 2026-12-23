@@ -1,0 +1,472 @@
+// Package app is the composition root: it wires concrete implementations,
+// lifecycle, cancellation and logging.
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"time"
+
+	"go.lsp.dev/protocol"
+
+	"lwclangd/internal/analysis"
+	"lwclangd/internal/config"
+	"lwclangd/internal/extract"
+	"lwclangd/internal/index"
+	"lwclangd/internal/index/sqlite"
+	"lwclangd/internal/indexer"
+	"lwclangd/internal/lsp"
+	"lwclangd/internal/model"
+	"lwclangd/internal/parse"
+	"lwclangd/internal/parse/gotree"
+	"lwclangd/internal/workspace"
+)
+
+// Version is the CLI version reported by the version subcommand and by
+// initialize's serverInfo.
+const Version = "0.1.0"
+
+// Subcommand identifies the requested CLI operation.
+type Subcommand string
+
+const (
+	SubcommandServe   Subcommand = "serve"
+	SubcommandIndex   Subcommand = "index"
+	SubcommandVersion Subcommand = "version"
+)
+
+// Args holds everything Run needs from the CLI. Streams and CWD are explicit
+// so tests can run the composition root in-process without global state.
+type Args struct {
+	// Subcommand is serve, index or version. An empty value defaults to serve.
+	Subcommand Subcommand
+	// ConfigPath is an optional explicit path to a .lwclangd.toml file.
+	ConfigPath string
+	// Stdio is true when serve runs over stdin/stdout (the --stdio flag).
+	Stdio bool
+	// Stdin, Stdout and Stderr are the process streams. Nil values fall back
+	// to os.Stdin, os.Stdout and os.Stderr.
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+	// CWD is the working directory used for config discovery and root
+	// resolution. An empty value uses os.Getwd.
+	CWD string
+	// Logger is an optional boundary logger. Logs always go to Stderr.
+	Logger *slog.Logger
+}
+
+// Compile-time contracts for the composition root and its adapters.
+var (
+	_ analysis.Facts           = (*workspace.Snapshot)(nil)
+	_ lsp.Service              = (*queryAdapter)(nil)
+	_ lsp.Resolver             = (*queryAdapter)(nil)
+	_ lsp.DocumentTextProvider = (*queryAdapter)(nil)
+	_ index.Store              = (*sqlite.Store)(nil)
+	_ workspace.Pipeline       = (*indexer.Indexer)(nil)
+	_ indexer.IncludeResolver  = (*resolverAdapter)(nil)
+	_ workspace.Clock          = systemClock{}
+)
+
+func newLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo}))
+}
+
+// Run composes and executes the requested subcommand, returning the process
+// exit code. Errors are already reported to Stderr.
+func Run(ctx context.Context, args Args) (int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	args = normalizeArgs(args)
+	logger := args.Logger
+	args.Logger = nil
+	switch args.Subcommand {
+	case SubcommandVersion:
+		_, _ = fmt.Fprintf(args.Stdout, "lwclangd %s\n", Version)
+		return 0, nil
+	case SubcommandServe:
+		return runServe(ctx, args, logger)
+	case SubcommandIndex:
+		return runIndex(ctx, args)
+	default:
+		err := fmt.Errorf("app: unknown subcommand %q", args.Subcommand)
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 2, err
+	}
+}
+
+func normalizeArgs(args Args) Args {
+	if args.Subcommand == "" {
+		args.Subcommand = SubcommandServe
+	}
+	if args.Stdin == nil {
+		args.Stdin = os.Stdin
+	}
+	if args.Stdout == nil {
+		args.Stdout = os.Stdout
+	}
+	if args.Stderr == nil {
+		args.Stderr = os.Stderr
+	}
+	if args.CWD == "" {
+		if cwd, err := os.Getwd(); err == nil {
+			args.CWD = cwd
+		} else {
+			args.CWD = "."
+		}
+	}
+	if args.Logger == nil {
+		args.Logger = newLogger(args.Stderr)
+	}
+	return args
+}
+
+// loadConfig reads an explicit config path or .lwclangd.toml from CWD. When
+// the file is absent, config.Default() is returned with ConfigDir set to CWD.
+// An invalid config is a startup error; a missing or invalid optional
+// compile_commands.json only produces a warning on Stderr.
+func loadConfig(args Args) (*config.Config, error) {
+	cfgPath := args.ConfigPath
+	if cfgPath == "" {
+		cfgPath = filepath.Join(args.CWD, ".lwclangd.toml")
+	}
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			cfg := config.Default()
+			cfg.ConfigDir = args.CWD
+			cfg.Roots[0].Path = args.CWD
+			cfg = importOptionalCDB(args, cfg)
+			return cfg, nil
+		}
+		return nil, fmt.Errorf("app: read config %s: %w", cfgPath, err)
+	}
+	cfg, err := config.Parse(data, filepath.Dir(cfgPath))
+	if err != nil {
+		return nil, fmt.Errorf("app: %s: %w", cfgPath, err)
+	}
+	cfg = importOptionalCDB(args, cfg)
+	return cfg, nil
+}
+
+func importOptionalCDB(args Args, cfg *config.Config) *config.Config {
+	cdbPath := filepath.Join(args.CWD, "compile_commands.json")
+	data, err := os.ReadFile(cdbPath)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			_, _ = fmt.Fprintf(args.Stderr, "lwclangd: warning: skipping compile_commands.json: %v\n", err)
+		}
+		return cfg
+	}
+	cc, err := config.ParseCompileCommands(data, args.CWD)
+	if err != nil {
+		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: warning: skipping compile_commands.json: %v\n", err)
+		return cfg
+	}
+	info, err := os.Stat(cdbPath)
+	if err == nil {
+		cc = cc.WithStamp(config.Stamp{ModTimeUnixNano: info.ModTime().UnixNano(), Size: info.Size()})
+	}
+	return cfg.WithCompileCommands(cc)
+}
+
+// cacheDir returns the configured cache directory or the platform user cache
+// directory plus a sha256 hash of the absolute workspace path.
+func cacheDir(cfg *config.Config, cwd string) (string, error) {
+	if cfg != nil && cfg.Index.CacheDir != "" {
+		return cfg.Index.CacheDir, nil
+	}
+	base := os.Getenv("XDG_CACHE_HOME")
+	if base == "" {
+		if runtime.GOOS == "windows" {
+			base = os.Getenv("LOCALAPPDATA")
+			if base == "" {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return "", fmt.Errorf("app: user cache dir: %w", err)
+				}
+				base = filepath.Join(home, "AppData", "Local")
+			}
+		} else {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", fmt.Errorf("app: user cache dir: %w", err)
+			}
+			base = filepath.Join(home, ".cache")
+		}
+	}
+	abs, err := filepath.Abs(cwd)
+	if err != nil {
+		return "", fmt.Errorf("app: resolve workspace path: %w", err)
+	}
+	key := workspace.PathKey(abs)
+	sum := sha256.Sum256([]byte(key))
+	return filepath.Join(base, "lwclangd", hex.EncodeToString(sum[:])), nil
+}
+
+// resolverAdapter breaks the circular dependency between workspace and
+// indexer: indexer needs IncludeResolver during indexing, while workspace owns
+// the file tree and resolves includes. It is installed once ws is constructed.
+type resolverAdapter struct {
+	mu sync.RWMutex
+	ws *workspace.Workspace
+}
+
+func (r *resolverAdapter) set(ws *workspace.Workspace) {
+	r.mu.Lock()
+	r.ws = ws
+	r.mu.Unlock()
+}
+
+func (r *resolverAdapter) ResolveIncludes(ctx context.Context, facts *model.FileFacts) error {
+	r.mu.RLock()
+	ws := r.ws
+	r.mu.RUnlock()
+	if ws == nil {
+		return errors.New("app: include resolver is not ready")
+	}
+	return ws.ResolveIncludes(ctx, facts)
+}
+
+type resolverFunc func(context.Context, *model.FileFacts) error
+
+func (f resolverFunc) ResolveIncludes(ctx context.Context, facts *model.FileFacts) error {
+	return f(ctx, facts)
+}
+
+func versionHashOptions() []sqlite.Option {
+	versions := sqlite.Versions{
+		ExtractVersion: extract.ExtractVersion,
+		GrammarHash:    extract.GrammarHash,
+		QueryHash:      extract.QueryHash,
+	}
+	return []sqlite.Option{
+		sqlite.WithVersions(versions),
+		sqlite.WithPathKey(workspace.PathKey),
+	}
+}
+
+type indexEnv struct {
+	store   *sqlite.Store
+	rt      *gotree.Adapter
+	ws      *workspace.Workspace
+	adapter *queryAdapter
+	ix      *indexer.Indexer
+	watcher *workspace.FSWatcher
+	cfg     *config.Config
+}
+
+func newIndexEnv(args Args) (*indexEnv, error) {
+	cfg, err := loadConfig(args)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := cacheDir(cfg, args.CWD)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("app: create cache dir %s: %w", dir, err)
+	}
+	dbPath := filepath.Join(dir, "index.db")
+	store, err := sqlite.Open(dbPath, versionHashOptions()...)
+	if err != nil {
+		return nil, fmt.Errorf("app: open index %s: %w", dbPath, err)
+	}
+
+	rt := gotree.New(parse.Config{})
+	ex := extract.New(rt, extract.WithAssumeUndefined(cfg.AssumeUndefined))
+	resolver := &resolverAdapter{}
+	ix := indexer.New(rt, ex, store,
+		indexer.WithWorkers(2),
+		indexer.WithIncludeResolver(resolver),
+	)
+
+	env := &indexEnv{store: store, rt: rt, ix: ix, cfg: cfg}
+
+	fw, err := workspace.NewFSWatcher()
+	if err != nil {
+		_ = store.Close()
+		_ = rt.Close()
+		return nil, fmt.Errorf("app: create file watcher: %w", err)
+	}
+	env.watcher = fw
+	ws := workspace.New(cfg, store, ix, fw, systemClock{}, workspace.WithFactsProvider(ix))
+	resolver.set(ws)
+	env.ws = ws
+	env.adapter = newQueryAdapter(ws)
+	return env, nil
+}
+
+func (e *indexEnv) close() {
+	if e.ws != nil {
+		_ = e.ws.Close()
+	}
+	if e.watcher != nil {
+		_ = e.watcher.Close()
+	}
+	if e.ix != nil {
+		e.ix.Shutdown()
+	}
+	if e.store != nil {
+		_ = e.store.Close()
+	}
+	if e.rt != nil {
+		_ = e.rt.Close()
+	}
+}
+
+func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) {
+	if !args.Stdio {
+		err := errors.New("app: serve requires --stdio (no other transport is implemented)")
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 2, err
+	}
+	env, err := newIndexEnv(args)
+	if err != nil {
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 1, err
+	}
+	defer env.close()
+
+	wsCtx, cancelWS := context.WithCancel(ctx)
+	wsErrCh := make(chan error, 1)
+	go func() { wsErrCh <- env.ws.Run(wsCtx) }()
+
+	status := env.ws.Status()
+	logger.Info("lwclangd starting", "configDir", env.cfg.ConfigDir, "ready", status.Ready)
+
+	progressStarter := newProgressStarter(env.ws, 250*time.Millisecond)
+	server := lsp.NewServer(env.adapter, env.adapter,
+		lsp.WithLogger(logger),
+		lsp.WithServerInfo("lwclangd", Version),
+		lsp.WithProgress(progressStarter),
+		lsp.WithDocumentText(env.adapter.DocumentText),
+	)
+	code, serveErr := server.Run(ctx, args.Stdin, args.Stdout)
+	cancelWS()
+	if runErr := <-wsErrCh; runErr != nil && !errors.Is(runErr, context.Canceled) {
+		logger.Error("workspace run failed", "error", runErr)
+	}
+	if serveErr != nil {
+		logger.Error("lsp session failed", "error", serveErr)
+	}
+	return int(code), serveErr
+}
+
+func runIndex(ctx context.Context, args Args) (int, error) {
+	env, err := newIndexEnv(args)
+	if err != nil {
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 1, err
+	}
+	defer env.close()
+
+	if err := env.ws.Scan(ctx); err != nil {
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 1, err
+	}
+	// Wait for queued indexing work to finish so the printed status reflects
+	// the completed batch.
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		st := env.ws.Status()
+		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 {
+			break
+		}
+		if err := ctx.Err(); err != nil || time.Now().After(deadline) {
+			err := fmt.Errorf("app: index did not finish: %w", context.DeadlineExceeded)
+			_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+			return 1, err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	st, err := env.store.Status(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 1, err
+	}
+	_, _ = fmt.Fprintf(args.Stdout, "files=%d symbols=%d generation=%d\n",
+		st.IndexedFiles, st.Symbols, st.Generation)
+	return 0, nil
+}
+
+// progressStarter polls ws.Status and emits a bounded window/workDoneProgress
+// sequence while the initial workspace scan is running. Every begun token is
+// closed on completion, cancellation or connection shutdown.
+func newProgressStarter(ws *workspace.Workspace, interval time.Duration) lsp.ProgressStarter {
+	if interval <= 0 {
+		interval = 250 * time.Millisecond
+	}
+	const token = protocol.String("lwclangd/index")
+	return func(ctx context.Context, reporter lsp.ProgressReporter) {
+		go func() {
+			started := false
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			defer func() {
+				if started {
+					reporter.End(token, "indexing finished")
+				}
+			}()
+			report := func() bool {
+				st := ws.Status()
+				switch {
+				case !started && st.Scanning:
+					started = true
+					reporter.Begin(token, "Indexing workspace", false)
+				case !started:
+					return false
+				}
+				done := st.Pipeline.Completed
+				total := st.Files
+				if total < done {
+					total = done
+				}
+				var pct *uint32
+				if total > 0 {
+					v := uint32(done * 100 / total)
+					if v > 100 {
+						v = 100
+					}
+					pct = &v
+				}
+				message := fmt.Sprintf("%d/%d files", done, total)
+				if st.Ready {
+					reporter.End(token, message)
+					started = false
+					return true
+				}
+				reporter.Report(token, message, pct)
+				return false
+			}
+			if report() {
+				return
+			}
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if report() {
+						return
+					}
+				}
+			}
+		}()
+	}
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
