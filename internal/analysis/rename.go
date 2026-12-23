@@ -162,6 +162,14 @@ func (e *Engine) renameTargetAt(env *queryEnv, offset uint32) (referenceTarget, 
 	if target.hasMacro && e.macroBodyPastes(target.macro) {
 		return target, span, RenameMacroPaste, true
 	}
+	// A plain symbol whose spelling takes part in token pasting is equally
+	// unsafe: the spelling may be assembled (or share a pasted prefix/suffix)
+	// by a macro body, so its occurrences are not all rewritable by name.
+	if !target.hasMacro {
+		if _, pasted := e.macroPasteOnSpelling(env, target); pasted {
+			return target, span, RenameMacroPaste, true
+		}
+	}
 	// Members resolve per file; a global rename of a member name would cross
 	// every class boundary. Not renamable in v1.
 	if target.hasSymbol && !target.local && target.symbol.NS == model.NameSpaceMember {
@@ -175,10 +183,12 @@ func (e *Engine) macroBodyPastes(m model.Macro) bool {
 	return strings.Contains(m.Body, "##")
 }
 
-// macroPasteOnSpelling reports whether any visible macro whose body contains
-// the target name adjacent to ## (token pasting producing the name) exists —
-// the rename-time detection when the target itself is not a pasted macro
-// (design A.6 row 1: the name appears in a macro body containing ##).
+// macroPasteOnSpelling reports whether a macro body containing ## uses a
+// literal token adjacent to the paste (ignoring whitespace) whose spelling
+// relates to the target name. This is the rename-time detection when the
+// target itself is not a pasted macro (design A.6 row 1). Macro parameters are
+// skipped: a parameter's name is a placeholder, not a literal token produced
+// by the paste.
 func (e *Engine) macroPasteOnSpelling(env *queryEnv, target referenceTarget) (model.Macro, bool) {
 	for _, id := range env.e.facts.AllFileIDs() {
 		fv, ok := env.e.view(id)
@@ -189,7 +199,7 @@ func (e *Engine) macroPasteOnSpelling(env *queryEnv, target referenceTarget) (mo
 			if !strings.Contains(m.Body, "##") {
 				continue
 			}
-			if macroBodyPastesName(m.Body, target.name) {
+			if macroBodyPastesName(m, target.name) {
 				return m, true
 			}
 		}
@@ -197,45 +207,73 @@ func (e *Engine) macroPasteOnSpelling(env *queryEnv, target referenceTarget) (mo
 	return model.Macro{}, false
 }
 
-// macroBodyPastesName scans a macro body for the name appearing as a paste
-// operand: the name token directly adjacent to ## on either side (ignoring
-// whitespace).
-func macroBodyPastesName(body, name string) bool {
-	idx := 0
-	for {
-		at := strings.Index(body[idx:], name)
-		if at < 0 {
-			return false
-		}
-		at += idx
-		before, after := at, at+len(name)
-		if before > 0 && body[before-1] != '#' && !isCSpace(body[before-1]) {
-			// Not a token start; skip.
-			idx = after
+// macroBodyPastesName scans a macro body for a token-paste operand whose
+// literal spelling equals, prefixes or suffixes the target name. Prefix and
+// suffix matches are deliberately conservative: pasting a literal fragment
+// with another token can assemble identifiers sharing that fragment, so a
+// rename of any such identifier cannot be proven complete without expanding
+// macros. Parameters (the a/b in JOIN(a,b)) are skipped because they are
+// placeholders rather than literal fragments.
+func macroBodyPastesName(m model.Macro, name string) bool {
+	params := make(map[string]bool, len(m.Params))
+	for _, p := range m.Params {
+		params[p] = true
+	}
+	for i := 0; i+1 < len(m.Body); i++ {
+		if m.Body[i] != '#' || m.Body[i+1] != '#' {
 			continue
 		}
-		if before == 0 || isCSpace(body[before-1]) || body[before-1] == '#' {
-			if pasteAdjacency(body, before, after) {
-				return true
-			}
+		left := pasteOperandLeft(m.Body, i)
+		right := pasteOperandRight(m.Body, i+2)
+		if pasteOperandMatches(left, name, params) || pasteOperandMatches(right, name, params) {
+			return true
 		}
-		idx = after
+		i++
 	}
+	return false
+}
+
+func pasteOperandMatches(operand, name string, params map[string]bool) bool {
+	if operand == "" || params[operand] {
+		return false
+	}
+	if name == operand {
+		return true
+	}
+	return strings.HasPrefix(name, operand) || strings.HasSuffix(name, operand)
+}
+
+// pasteOperandLeft returns the identifier token immediately left of a ##.
+func pasteOperandLeft(body string, at int) string {
+	i := at - 1
+	for i >= 0 && isCSpace(body[i]) {
+		i--
+	}
+	end := i + 1
+	for i >= 0 && isIdentByte(body[i]) {
+		i--
+	}
+	return body[i+1 : end]
+}
+
+// pasteOperandRight returns the identifier token immediately right of a ##.
+func pasteOperandRight(body string, at int) string {
+	i := at
+	for i < len(body) && isCSpace(body[i]) {
+		i++
+	}
+	start := i
+	for i < len(body) && isIdentByte(body[i]) {
+		i++
+	}
+	return body[start:i]
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }
 
 func isCSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
-
-// pasteAdjacency reports whether a ## sits within whitespace of the token
-// boundaries [before, after).
-func pasteAdjacency(body string, before, after int) bool {
-	if trimSpaceRight(body[:before]) > 0 && strings.HasSuffix(strings.TrimRight(body[:before], " \t\r\n"), "##") {
-		return true
-	}
-	rest := strings.TrimLeft(body[after:], " \t\r\n")
-	return strings.HasPrefix(rest, "##")
-}
-
-func trimSpaceRight(s string) int { return len(strings.TrimRight(s, " \t\r\n")) }
 
 // PrepareRename resolves the symbol at the cursor and reports whether it can
 // be renamed. The returned placeholder span is the target's own name token;
@@ -252,10 +290,10 @@ func (e *Engine) PrepareRename(ctx context.Context, q Query) (*RenamePlan, Renam
 	}
 	target, span, reason, ok := e.renameTargetAt(env, q.Offset)
 	if !ok {
-		if reason != "" {
-			return nil, reason, true, nil
-		}
 		return nil, "", false, nil
+	}
+	if reason != "" {
+		return nil, reason, true, nil
 	}
 	return &RenamePlan{Target: target, Placeholder: target.name, DeclSpan: span, Sites: []model.SymbolOccurrence{{
 		File: q.File,
@@ -287,19 +325,19 @@ func (e *Engine) Rename(ctx context.Context, q Query, newName string) (*RenamePl
 	}
 	target, span, reason, ok := e.renameTargetAt(env, q.Offset)
 	if !ok {
-		if reason != "" {
-			return nil, refusalErr(&RenameRefusal{Reason: reason, Failures: []RenameFailure{{
-				File:   q.File,
-				Span:   span,
-				Reason: reason,
-				Detail: "target cannot be renamed",
-			}}})
-		}
 		return nil, refusalErr(&RenameRefusal{Reason: RenameUnresolved, Failures: []RenameFailure{{
 			File:   q.File,
 			Span:   model.Span{Start: q.Offset, End: q.Offset},
 			Reason: RenameUnresolved,
 			Detail: "no symbol at cursor",
+		}}})
+	}
+	if reason != "" {
+		return nil, refusalErr(&RenameRefusal{Reason: reason, Failures: []RenameFailure{{
+			File:   q.File,
+			Span:   span,
+			Reason: reason,
+			Detail: "target cannot be renamed",
 		}}})
 	}
 	// Multi-candidate target resolution must merge to one entity, or fail
@@ -320,18 +358,6 @@ func (e *Engine) Rename(ctx context.Context, q Query, newName string) (*RenamePl
 			merged = true
 		}
 		_ = merged
-	}
-	// Token pasting on the spelling (## adjacent to the name inside any
-	// macro body): refuse before collecting (design A.6 macro-paste row).
-	if !target.hasMacro {
-		if _, pasted := e.macroPasteOnSpelling(env, target); pasted {
-			return nil, refusalErr(&RenameRefusal{Reason: RenameMacroPaste, Failures: []RenameFailure{{
-				File:   q.File,
-				Span:   span,
-				Reason: RenameMacroPaste,
-				Detail: "name is a token-paste (##) operand in a macro body",
-			}}})
-		}
 	}
 	// headers_only roots are excluded from indexing; a rename over a partially
 	// indexed workspace cannot prove Coverage=Total (design A.6 last row).
@@ -382,6 +408,34 @@ func (e *Engine) renamePlan(ctx context.Context, env *queryEnv, target reference
 	if e.facts.Generation() != genBefore {
 		return nil, refusalErr(&RenameRefusal{Reason: RenameFileDrift, Failures: failures})
 	}
+	// Same-entity declarations across the include closure join the plan
+	// (design A.3: every token of the entity is a site), deduplicated the
+	// same way references collectDeclarations does.
+	if !target.hasMacro {
+		var decls referencesResult
+		e.collectDeclarations(env, target, &decls)
+		seen := make(map[[2]uint32]bool, len(res.hits))
+		for _, h := range res.hits {
+			seen[[2]uint32{h.Span.Start, h.Span.End}] = true
+		}
+		for _, sym := range decls.decls {
+			span := sym.NameSpan
+			if !span.Valid() {
+				span = sym.Span
+			}
+			if !span.Valid() || seen[[2]uint32{span.Start, span.End}] {
+				continue
+			}
+			seen[[2]uint32{span.Start, span.End}] = true
+			res.hits = append(res.hits, model.SymbolOccurrence{
+				File: sym.File,
+				Span: span,
+				Name: target.name,
+				Kind: model.OccurrenceIdent,
+				NS:   target.ns,
+			})
+		}
+	}
 	// The declaration name token itself is always a site; re-verify it binds
 	// to the target (it does by construction, but the span must be valid).
 	if declSpan.Valid() {
@@ -419,6 +473,19 @@ func (e *Engine) renameLocalSites(env *queryEnv, target referenceTarget, res *re
 	_ = path
 	for _, occ := range e.docOccurrences(env) {
 		if occ.Name != target.name {
+			continue
+		}
+		// The target's declaration scope bounds the rename (design A.6 local
+		// row): a same-spelled occurrence outside that block belongs to a
+		// different local binding even when the unqualified lookup path would
+		// still find the target.
+		if env.view.localOutOfScope(target.symbol, occ.Span.Start) {
+			*failures = append(*failures, RenameFailure{
+				File:   env.file,
+				Span:   occ.Span,
+				Reason: RenameLocalOutOfScope,
+				Detail: "same-spelled name sits outside the target's block scope",
+			})
 			continue
 		}
 		occModel := model.SymbolOccurrence{

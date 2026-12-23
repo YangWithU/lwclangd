@@ -18,7 +18,7 @@ func addUse(f *testFacts, file model.FileID, start, end uint32, name string) {
 // addModelUse registers a persisted use-site occurrence row feeding the
 // by-name streaming lookup.
 func addModelUse(f *testFacts, file model.FileID, kind model.OccurrenceKind, ns model.NameSpace, start, end uint32, name string) {
-	f.addModelOcc(file, model.SymbolOccurrence{Name: name, Kind: kind, NS: ns, Span: model.Span{Start: start, End: end}})
+	f.addModelOcc(file, model.SymbolOccurrence{Name: name, Kind: kind, NS: ns, Span: model.Span{Start: start, End: end}, Guard: model.NoGuard})
 }
 
 // TestReferencesExternSymbolAcrossFiles: an external-linkage function used in
