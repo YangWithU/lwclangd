@@ -192,6 +192,18 @@ func (sess *session) parsePositionQuery(kind queryKind, params jsonrpc2.RawMessa
 			return queryRequest{}, errInvalidParams("invalid params")
 		}
 		doc, pos = p.TextDocument, p.Position
+	case queryCompletion:
+		var p protocol.CompletionParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
+	case querySignatureHelp:
+		var p protocol.SignatureHelpParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
 	case queryDocumentHighlight:
 		var p protocol.DocumentHighlightParams
 		if err := protocol.Unmarshal(params, &p); err != nil {

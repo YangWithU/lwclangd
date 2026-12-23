@@ -80,7 +80,7 @@ func TestInitializeInvalidParamsThenRetry(t *testing.T) {
 func TestUnknownMethodAfterInitialize(t *testing.T) {
 	h := newHarness(t)
 	h.initialize()
-	resp := h.request(2, "textDocument/completion", map[string]any{})
+	resp := h.request(2, "textDocument/notARealMethod", map[string]any{})
 	if resp.Error == nil || resp.Error.Code != -32601 {
 		t.Fatalf("unknown method: got %+v, want -32601", resp.Error)
 	}

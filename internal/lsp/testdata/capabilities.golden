@@ -1,6 +1,15 @@
 {
   "capabilities": {
     "callHierarchyProvider": true,
+    "completionProvider": {
+      "triggerCharacters": [
+        ".",
+        ">",
+        ":",
+        "\"",
+        "<"
+      ]
+    },
     "declarationProvider": true,
     "definitionProvider": true,
     "documentHighlightProvider": true,
@@ -11,6 +20,12 @@
     "referencesProvider": true,
     "renameProvider": {
       "prepareProvider": true
+    },
+    "signatureHelpProvider": {
+      "triggerCharacters": [
+        "(",
+        ","
+      ]
     },
     "textDocumentSync": {
       "change": 1,

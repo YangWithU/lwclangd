@@ -2,6 +2,54 @@ package lsp
 
 import "lwclangd/internal/model"
 
+// CompletionRequest asks for completion candidates at Offset in File.
+type CompletionRequest struct {
+	File   model.FileID
+	Offset uint32
+}
+
+// CompletionList is the completion result. IsIncomplete mirrors the LSP flag:
+// the list was truncated and the client should re-request after typing.
+type CompletionList struct {
+	Items        []CompletionItem
+	IsIncomplete bool
+}
+
+// CompletionItem is one completion candidate.
+type CompletionItem struct {
+	Label         string
+	Kind          model.SymbolKind
+	IsFile        bool
+	IsMacro       bool
+	Detail        string
+	Documentation string
+	InsertText    string
+}
+
+// SignatureHelpRequest asks for signature information at Offset in File.
+type SignatureHelpRequest struct {
+	File   model.FileID
+	Offset uint32
+}
+
+// SignatureHelp is the signatureHelp result at a call position.
+type SignatureHelp struct {
+	Signatures      []SignatureInformation
+	ActiveSignature uint32
+	ActiveParameter uint32
+}
+
+// SignatureInformation is one callable signature.
+type SignatureInformation struct {
+	Label      string
+	Parameters []ParameterInformation
+}
+
+// ParameterInformation is one parameter of a signature.
+type ParameterInformation struct {
+	Label string
+}
+
 // DefinitionRequest is used by definition, implementation, declaration and
 // typeDefinition. Offset is a UTF-8 byte offset in File.
 type DefinitionRequest struct {

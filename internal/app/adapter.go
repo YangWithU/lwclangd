@@ -100,6 +100,60 @@ func (a *queryAdapter) Hover(ctx context.Context, req lsp.HoverRequest) (*lsp.Ho
 	}, nil
 }
 
+// Completion runs on one snapshot so the overlay content, overlay facts and
+// indexed symbols all belong to the same generation.
+func (a *queryAdapter) Completion(ctx context.Context, req lsp.CompletionRequest) (*lsp.CompletionList, error) {
+	eng, _ := a.engine()
+	list := eng.Completion(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out := &lsp.CompletionList{
+		Items:        make([]lsp.CompletionItem, 0, len(list.Items)),
+		IsIncomplete: list.IsIncomplete,
+	}
+	for _, it := range list.Items {
+		out.Items = append(out.Items, lsp.CompletionItem{
+			Label:         it.Label,
+			Kind:          it.Kind,
+			IsFile:        it.IsFile,
+			IsMacro:       it.IsMacro,
+			Detail:        it.Detail,
+			Documentation: it.Documentation,
+			InsertText:    it.InsertText,
+		})
+	}
+	return out, nil
+}
+
+// SignatureHelp runs on one snapshot and forwards the active call position.
+func (a *queryAdapter) SignatureHelp(ctx context.Context, req lsp.SignatureHelpRequest) (*lsp.SignatureHelp, error) {
+	eng, _ := a.engine()
+	sh, err := eng.SignatureHelp(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: signature help: %w", err)
+	}
+	if sh == nil {
+		return nil, nil
+	}
+	out := &lsp.SignatureHelp{
+		Signatures:      make([]lsp.SignatureInformation, 0, len(sh.Signatures)),
+		ActiveSignature: sh.ActiveSignature,
+		ActiveParameter: sh.ActiveParameter,
+	}
+	for _, sig := range sh.Signatures {
+		info := lsp.SignatureInformation{Label: sig.Label}
+		for _, p := range sig.Parameters {
+			info.Parameters = append(info.Parameters, lsp.ParameterInformation{Label: p.Label})
+		}
+		out.Signatures = append(out.Signatures, info)
+	}
+	return out, nil
+}
+
 func convertDocumentSymbols(in []analysis.DocumentSymbol) []lsp.DocumentSymbol {
 	if len(in) == 0 {
 		return nil

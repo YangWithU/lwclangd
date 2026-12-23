@@ -229,6 +229,8 @@ const (
 	queryDeclaration
 	queryTypeDefinition
 	queryHover
+	queryCompletion
+	querySignatureHelp
 	queryDocumentSymbol
 	queryWorkspaceSymbol
 	queryDocumentHighlight
@@ -271,6 +273,10 @@ func lookupMethod(method string) (methodSpec, bool) {
 		return methodSpec{kind: queryWorkspaceSymbol, heavy: true}, true
 	case protocol.MethodTextDocumentHover:
 		return methodSpec{kind: queryHover, heavy: false}, true
+	case protocol.MethodTextDocumentCompletion:
+		return methodSpec{kind: queryCompletion, heavy: false}, true
+	case protocol.MethodTextDocumentSignatureHelp:
+		return methodSpec{kind: querySignatureHelp, heavy: false}, true
 	case protocol.MethodTextDocumentDocumentHighlight:
 		return methodSpec{kind: queryDocumentHighlight, heavy: false}, true
 	case protocol.MethodTextDocumentReferences:
@@ -833,6 +839,24 @@ func (sess *session) callService(ctx context.Context, kind queryKind, req queryR
 			return nil, err
 		}
 		return sess.mapHover(req.file, h), nil
+	case queryCompletion:
+		list, err := svc.Completion(ctx, CompletionRequest{File: req.file, Offset: req.offset})
+		if err != nil {
+			return nil, err
+		}
+		if list == nil {
+			return protocol.CompletionList{Items: []protocol.CompletionItem{}}, nil
+		}
+		return sess.mapCompletionList(list), nil
+	case querySignatureHelp:
+		sh, err := svc.SignatureHelp(ctx, SignatureHelpRequest{File: req.file, Offset: req.offset})
+		if err != nil {
+			return nil, err
+		}
+		if sh == nil || len(sh.Signatures) == 0 {
+			return nil, nil
+		}
+		return mapSignatureHelp(sh), nil
 	case queryDocumentSymbol:
 		syms, err := svc.DocumentSymbols(ctx, req.file)
 		if err != nil {

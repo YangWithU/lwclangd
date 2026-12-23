@@ -385,7 +385,7 @@ func TestGoldenTranscript(t *testing.T) {
 	frames = append(frames, definitionResp.Raw)
 	hoverResp := h.request(3, protocol.MethodTextDocumentHover, docPos("/w/a.c", 1, 4))
 	frames = append(frames, hoverResp.Raw)
-	unknownResp := h.request(4, "textDocument/completion", map[string]any{})
+	unknownResp := h.request(4, "textDocument/notARealMethod", map[string]any{})
 	frames = append(frames, unknownResp.Raw)
 	shutdownResp := h.request(5, protocol.MethodShutdown, nil)
 	frames = append(frames, shutdownResp.Raw)
@@ -404,4 +404,72 @@ func TestGoldenTranscript(t *testing.T) {
 		b.Write(normalizeFrame(t, raw))
 	}
 	testkit.CompareGolden(t, filepath.Join("testdata", "transcript.golden"), []byte(b.String()), *update)
+}
+
+// TestGoldenCompletionTranscript records the wire transcript of a completion +
+// signatureHelp session: initialize, didOpen, a completion response with
+// function/macro/file items, a signatureHelp response, and shutdown/exit.
+func TestGoldenCompletionTranscript(t *testing.T) {
+	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
+	content := "void f(int a, int b);\n"
+	if _, err := h.res.EnsureFile("/w/a.c"); err != nil {
+		t.Fatal(err)
+	}
+	var frames [][]byte
+	initResp := h.request(1, protocol.MethodInitialize, map[string]any{
+		"rootUri":      nil,
+		"capabilities": map[string]any{},
+	})
+	if initResp.Error != nil {
+		t.Fatalf("initialize: %+v", initResp.Error)
+	}
+	frames = append(frames, initResp.Raw)
+	h.sendNotification(protocol.MethodInitialized, map[string]any{})
+	h.sendNotification(protocol.MethodTextDocumentDidOpen, map[string]any{
+		"textDocument": map[string]any{
+			"uri":        string(lsp.PathToURI("/w/a.c")),
+			"languageId": "c",
+			"version":    1,
+			"text":       content,
+		},
+	})
+
+	h.svc.completion = func(context.Context, lsp.CompletionRequest) (*lsp.CompletionList, error) {
+		return &lsp.CompletionList{
+			IsIncomplete: true,
+			Items: []lsp.CompletionItem{
+				{Label: "f", Kind: model.SymbolFunction, Detail: "void f(int, int)", InsertText: "f("},
+				{Label: "MACRO", Kind: model.SymbolMacro, IsMacro: true, Detail: "42", InsertText: "MACRO("},
+				{Label: "foo.h", IsFile: true, Detail: "/w/foo.h"},
+			},
+		}, nil
+	}
+	h.svc.signatureHelp = func(context.Context, lsp.SignatureHelpRequest) (*lsp.SignatureHelp, error) {
+		return &lsp.SignatureHelp{
+			Signatures: []lsp.SignatureInformation{{
+				Label:      "void f(int a, int b)",
+				Parameters: []lsp.ParameterInformation{{Label: "int"}, {Label: "int"}},
+			}},
+			ActiveParameter: 1,
+		}, nil
+	}
+	completionResp := h.request(2, protocol.MethodTextDocumentCompletion, docPos("/w/a.c", 0, 3))
+	frames = append(frames, completionResp.Raw)
+	signatureResp := h.request(3, protocol.MethodTextDocumentSignatureHelp, docPos("/w/a.c", 0, 10))
+	frames = append(frames, signatureResp.Raw)
+	shutdownResp := h.request(4, protocol.MethodShutdown, nil)
+	frames = append(frames, shutdownResp.Raw)
+	h.sendNotification(protocol.MethodExit, nil)
+	res := h.waitServe()
+	if res.code != lsp.ExitSuccess || res.err != nil {
+		t.Fatalf("serve result = %+v", res)
+	}
+	var b strings.Builder
+	for i, raw := range frames {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.Write(normalizeFrame(t, raw))
+	}
+	testkit.CompareGolden(t, filepath.Join("testdata", "completion_transcript.golden"), []byte(b.String()), *update)
 }

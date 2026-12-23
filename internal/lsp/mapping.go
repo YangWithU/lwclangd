@@ -35,6 +35,12 @@ func serverCapabilities() protocol.ServerCapabilities {
 		DocumentSymbolProvider:    protocol.Boolean(true),
 		WorkspaceSymbolProvider:   protocol.Boolean(true),
 		CallHierarchyProvider:     protocol.Boolean(true),
+		CompletionProvider: &protocol.CompletionOptions{
+			TriggerCharacters: []string{".", ">", ":", "\"", "<"},
+		},
+		SignatureHelpProvider: &protocol.SignatureHelpOptions{
+			TriggerCharacters: []string{"(", ","},
+		},
 	}
 	prepare := true
 	caps.RenameProvider = &protocol.RenameOptions{PrepareProvider: &prepare}
@@ -50,6 +56,83 @@ func initializeResult(cfg config) protocol.InitializeResult {
 		Capabilities: serverCapabilities(),
 		ServerInfo:   info,
 	}
+}
+
+func completionItemKind(item CompletionItem) protocol.CompletionItemKind {
+	if item.IsFile {
+		return protocol.CompletionItemKindFile
+	}
+	if item.IsMacro {
+		return protocol.CompletionItemKindFunction
+	}
+	switch item.Kind {
+	case model.SymbolFunction:
+		return protocol.CompletionItemKindFunction
+	case model.SymbolVariable, model.SymbolParameter:
+		return protocol.CompletionItemKindVariable
+	case model.SymbolField:
+		return protocol.CompletionItemKindField
+	case model.SymbolStruct, model.SymbolUnion:
+		return protocol.CompletionItemKindStruct
+	case model.SymbolClass:
+		return protocol.CompletionItemKindClass
+	case model.SymbolEnum:
+		return protocol.CompletionItemKindEnum
+	case model.SymbolEnumerator:
+		return protocol.CompletionItemKindEnumMember
+	case model.SymbolTypedef, model.SymbolTypeAlias:
+		return protocol.CompletionItemKindTypeParameter
+	case model.SymbolNamespace:
+		return protocol.CompletionItemKindModule
+	case model.SymbolMacro:
+		return protocol.CompletionItemKindFunction
+	case model.SymbolLabel:
+		return protocol.CompletionItemKindConstant
+	default:
+		return protocol.CompletionItemKindText
+	}
+}
+
+func (sess *session) mapCompletionList(list *CompletionList) protocol.CompletionList {
+	items := make([]protocol.CompletionItem, 0, len(list.Items))
+	for _, it := range list.Items {
+		item := protocol.CompletionItem{
+			Label: it.Label,
+			Kind:  completionItemKind(it),
+		}
+		if it.Detail != "" {
+			item.Detail = protocol.NewOptional(it.Detail)
+		}
+		if it.Documentation != "" {
+			item.Documentation = protocol.String(it.Documentation)
+		}
+		if it.InsertText != "" && it.InsertText != it.Label {
+			item.InsertText = protocol.NewOptional(it.InsertText)
+		}
+		items = append(items, item)
+	}
+	return protocol.CompletionList{Items: items, IsIncomplete: list.IsIncomplete}
+}
+
+func mapSignatureHelp(sh *SignatureHelp) *protocol.SignatureHelp {
+	sigs := make([]protocol.SignatureInformation, 0, len(sh.Signatures))
+	for _, sig := range sh.Signatures {
+		info := protocol.SignatureInformation{Label: sig.Label}
+		if len(sig.Parameters) > 0 {
+			info.Parameters = make([]protocol.ParameterInformation, 0, len(sig.Parameters))
+			for _, p := range sig.Parameters {
+				info.Parameters = append(info.Parameters, protocol.ParameterInformation{Label: protocol.String(p.Label)})
+			}
+		}
+		sigs = append(sigs, info)
+	}
+	active := sh.ActiveSignature
+	out := &protocol.SignatureHelp{
+		Signatures:      sigs,
+		ActiveSignature: &active,
+		ActiveParameter: protocol.NewNullable(sh.ActiveParameter),
+	}
+	return out
 }
 
 func symbolKind(k model.SymbolKind) protocol.SymbolKind {

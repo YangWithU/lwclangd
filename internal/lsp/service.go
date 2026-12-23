@@ -24,6 +24,8 @@ type Service interface {
 	Declaration(ctx context.Context, req DefinitionRequest) ([]Location, error)
 	TypeDefinition(ctx context.Context, req DefinitionRequest) ([]Location, error)
 	Hover(ctx context.Context, req HoverRequest) (*Hover, error)
+	Completion(ctx context.Context, req CompletionRequest) (*CompletionList, error)
+	SignatureHelp(ctx context.Context, req SignatureHelpRequest) (*SignatureHelp, error)
 	DocumentSymbols(ctx context.Context, file model.FileID) ([]DocumentSymbol, error)
 	WorkspaceSymbols(ctx context.Context, req WorkspaceSymbolRequest) ([]WorkspaceSymbol, error)
 	DocumentHighlights(ctx context.Context, req HighlightRequest) ([]Highlight, error)

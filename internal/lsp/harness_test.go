@@ -41,6 +41,8 @@ type fakeService struct {
 	declaration      func(context.Context, lsp.DefinitionRequest) ([]lsp.Location, error)
 	typeDefinition   func(context.Context, lsp.DefinitionRequest) ([]lsp.Location, error)
 	hover            func(context.Context, lsp.HoverRequest) (*lsp.Hover, error)
+	completion       func(context.Context, lsp.CompletionRequest) (*lsp.CompletionList, error)
+	signatureHelp    func(context.Context, lsp.SignatureHelpRequest) (*lsp.SignatureHelp, error)
 	documentSymbols  func(context.Context, model.FileID) ([]lsp.DocumentSymbol, error)
 	workspaceSymbols func(context.Context, lsp.WorkspaceSymbolRequest) ([]lsp.WorkspaceSymbol, error)
 	highlights       func(context.Context, lsp.HighlightRequest) ([]lsp.Highlight, error)
@@ -127,6 +129,22 @@ func (f *fakeService) Hover(ctx context.Context, req lsp.HoverRequest) (*lsp.Hov
 	f.record(callRecord{Method: "Hover", File: req.File, Offset: req.Offset})
 	if f.hover != nil {
 		return f.hover(ctx, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) Completion(ctx context.Context, req lsp.CompletionRequest) (*lsp.CompletionList, error) {
+	f.record(callRecord{Method: "Completion", File: req.File, Offset: req.Offset})
+	if f.completion != nil {
+		return f.completion(ctx, req)
+	}
+	return &lsp.CompletionList{}, nil
+}
+
+func (f *fakeService) SignatureHelp(ctx context.Context, req lsp.SignatureHelpRequest) (*lsp.SignatureHelp, error) {
+	f.record(callRecord{Method: "SignatureHelp", File: req.File, Offset: req.Offset})
+	if f.signatureHelp != nil {
+		return f.signatureHelp(ctx, req)
 	}
 	return nil, nil
 }

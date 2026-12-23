@@ -1,0 +1,101 @@
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "capabilities": {
+      "callHierarchyProvider": true,
+      "completionProvider": {
+        "triggerCharacters": [
+          ".",
+          ">",
+          ":",
+          "\"",
+          "<"
+        ]
+      },
+      "declarationProvider": true,
+      "definitionProvider": true,
+      "documentHighlightProvider": true,
+      "documentSymbolProvider": true,
+      "hoverProvider": true,
+      "implementationProvider": true,
+      "positionEncoding": "utf-16",
+      "referencesProvider": true,
+      "renameProvider": {
+        "prepareProvider": true
+      },
+      "signatureHelpProvider": {
+        "triggerCharacters": [
+          "(",
+          ","
+        ]
+      },
+      "textDocumentSync": {
+        "change": 1,
+        "openClose": true,
+        "save": true
+      },
+      "typeDefinitionProvider": true,
+      "workspaceSymbolProvider": true
+    },
+    "serverInfo": {
+      "name": "lwclangd",
+      "version": "<VERSION>"
+    }
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "isIncomplete": true,
+    "items": [
+      {
+        "detail": "void f(int, int)",
+        "insertText": "f(",
+        "kind": 3,
+        "label": "f"
+      },
+      {
+        "detail": "42",
+        "insertText": "MACRO(",
+        "kind": 3,
+        "label": "MACRO"
+      },
+      {
+        "detail": "<ROOT>/foo.h",
+        "kind": 17,
+        "label": "foo.h"
+      }
+    ]
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": {
+    "activeParameter": 1,
+    "activeSignature": 0,
+    "signatures": [
+      {
+        "label": "void f(int a, int b)",
+        "parameters": [
+          {
+            "label": "int"
+          },
+          {
+            "label": "int"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+{
+  "id": "<ID>",
+  "jsonrpc": "2.0",
+  "result": null
+}
