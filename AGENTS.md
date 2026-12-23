@@ -64,17 +64,22 @@ Priority A: make practical embedded/system C scenarios solid (performance
 profiling is deferred to its own phase).
 
 1. Macro expansion: recursive expansion, function-like macro argument
-   substitution; hover shows `Expands to:` similar to clangd. Algorithm and
-   resource caps are recorded in the Journal (P3-001, design pending).
+   substitution; hover shows `Expands to:` similar to clangd. Algorithm:
+   hide-set plus resource caps (JOURNAL P3-003). Deliver object/function-like
+   macros and `#`/`##`; variadic support is deferred. Do not implement a full
+   preprocessor.
 2. Makefile: recurse into subdirectories, inherit shared `.mk` variables,
-   flags scoped per directory; pure static parsing, do not execute make
-   (benefits/costs of the dynamic approach are in the Journal).
+   flags scoped per directory; pure static parsing, do not execute make.
+   Exact per-file flags remain an optional external `compile_commands.json`
+   path; do not add a built-in capture-make command. Undefined external make
+   variables evaluate to Unknown (both branches) where statically unresolvable.
 3. Bundle Linux/glibc system headers (sysroot) and platform predefined macros;
-   default to the Linux target. On a Windows host, activate `__linux__` and
-   similar branches using target semantics.
+   default target is Linux/glibc/x86_64 (configurable). On a Windows host,
+   activate `__linux__` and similar branches using target semantics.
 4. Concise hover: by default only a concise signature/type, and `Expands to:`
    for macros; no paths or evidence metadata. Definition locations are reached
-   via Ctrl+click; Debug Mode reveals the detailed evidence block.
+   via Ctrl+click; Debug Mode reveals the detailed evidence block and is
+   controlled by `.lwclangd.toml` `[hover] debug` (default false).
 5. Normal indexing, symbol lookup and type inference for protobuf-c generated
    headers (`*.pb-c.h`).
 6. Corpus: STM32CubeF4 + libopencm3 + hostapd/libuv (extended) + a synthetic

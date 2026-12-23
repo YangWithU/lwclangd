@@ -25,14 +25,25 @@
 - **决策**：默认 hover 只显示简洁的签名/类型（宏带 `Expands to:`），不显示定义路径与
   证据元数据；定义位置改由 Ctrl+点击呈现；Debug Mode 打开后才显示完整证据块
   （kind/type/confidence/declared in/definition/flags/guard/origin/other candidates）。
+- **开关**：`.lwclangd.toml` 的 `[hover] debug`，默认 `false`；VS Code 设置映射以后可选。
 - **理由**：日常开发只要快速确认"这是什么"，详细证据会干扰阅读；保留 Debug Mode 供排障。
-- **状态**：已定（开关位置待细化）。
+- **状态**：已定。
 
 ### P3-003 宏展开
 - **决策**：支持递归宏展开，函数宏做参数替换（`#`/`##` 按 C 语义处理），hover 展示
-  `Expands to:`，行为参考 clangd；展开算法与资源上限在 `docs/MACRO_EXPANSION_DESIGN.md`
-  中给出选项与结论。
-- **状态**：范围已定；算法与上限（hide-set + caps 方案）待设计文档评审后确认。
+  `Expands to:`，行为参考 clangd；详细设计见 `docs/MACRO_EXPANSION_DESIGN.md`。
+- **算法**：hide-set（Prosser 算法，对应 C11 6.10.3.4）+ 资源 caps；不使用朴素深度上限递归，
+  也不做完整预处理器。
+- **上限**：深度 64、步数 512、输出 2048 tokens、默认展示 2048 bytes、单次展开时间预算
+  10 ms；宏体/实参各 64 KiB、实参/形参各 64。超限显式返回 partial/truncated，不静默截断。
+- **阶段**：第三期做 P0+P1（对象宏、函数宏基本替换、`#`/`##`）；`__VA_ARGS__`/命名可变参
+  等 P2 内容暂缓，按语料统计再评估。
+- **hover**：默认显示签名 + `Expands to:` + 完整递归展开（最多 2 KB）；宏链、一层展开、
+  guard、来源、候选、资源计数放到 Debug；定义处不显示 `Expands to`。
+- **缓存**：本期只做单次 hover 内 memo；跨请求 LRU 等性能专项、且具备 overlay 修订后再做。
+- **理由**：hide-set 是正确性机制，caps 只防资源爆炸；完整预处理器成本过高，且与
+  “纯 Go、低内存、无需完整构建环境”的定位冲突。
+- **状态**：已定。
 
 ### P3-004 自带 Linux/glibc 头
 - **决策**：内置 Linux/glibc 系统头作为索引 root，提供默认 Linux 目标 profile
@@ -40,6 +51,8 @@
 - **理由**：用户在 Windows 上改 Linux 网络设备代码，宿主缺少 Linux 系统头，此前 clangd 因此
   大量解析失败；产品不会在 Windows 构建/运行，故目标语义可固定为 Linux。
 - **许可证**：用户明确不关心许可证（自用工具）；仍按惯例保留来源声明。
+- **默认目标**：先按 Linux/glibc/x86_64，架构可配置；不按宿主 Windows 推断目标语义。
+  若确认产品实际为 ARM/MIPS，再调整默认 profile。
 - **状态**：已定。
 
 ### P3-005 公开嵌入式样本
@@ -63,14 +76,55 @@
 - **状态**：已定（具体接入与测试方案待设计）。
 
 ### P3-008 Makefile 执行方式（动态 vs 静态）
-- **待评估项**：执行 make（如 `make -n`/`make --print-data-base` 或抓取编译命令）的收益与风险，
-  需在计划中给出对比结论；当前实现以纯静态解析为准。
-- **状态**：待评估。
+- **决策**：服务端不执行 `make`（包括 `make -n`/`-p`/`-q` 等）；第三期以静态递归解析为主：
+  跟随 `$(MAKE) -C`、公共 `.mk` 继承、按目录生效 flags。需要的 per-file 精确参数由用户在
+  Linux 构建机上显式用 Bear/compiledb 生成 `compile_commands.json`，lwclangd 只读导入；
+  本期不实现内置 `capture-make`。
+- **理由**：`make -n` 仍执行 `$(shell)`、含 `$(MAKE)` 的 recipe 及被 include makefile 的
+  生成规则，自动执行等于运行仓库代码；用户是 Windows 主机 + Linux 目标，工具链/路径/生成物
+  不匹配；动态只覆盖实际构建图而非静态超集；现有 `compile_commands.json` 导入已能在
+  Linux 构建机显式生成后提供精确信息。详细评估见 `docs/MAKEFILE_MODE_ANALYSIS.md`。
+- **业界对照**：clangd 消费编译数据库而不执行 make；ccls 的编译数据库命令需显式开启；
+  CMake Tools 是独立构建扩展，不是 LSP 默认行为。
+- **状态**：已定。
 
 ### P3-009 跨代理共享约定
 - **决策**：根目录 `AGENTS.md`（≤900 行硬限制）记录跨代理共享的项目事实与约定；
   `docs/JOURNAL.md` 记录所有决策（含不做）。后续所有功能/非功能取舍必须落 Journal。
 - **状态**：已定。
+
+### P3-010 宏候选优先级与 hover 证据门控
+- **决策**：宏候选按“真实源定义（当前文件/HeaderContext/include 闭包）> 工程注入 defines >
+  平台 profile > 内置宏表”排序；同优先级按当前文件、最近 include。展开、hover、类型推导共用
+  这一选择。默认 hover 的 Kind/Unknown/Evidence 等证据字段必须由 Debug 开关门控。
+- **理由**：现有候选按 include 距离排序，距离为 0 的合成宏可能排在真实头文件定义之前；
+  `hoverMarkdown` 无条件追加证据会让默认简洁 hover 失效。详见 `docs/MACRO_EXPANSION_DESIGN.md`。
+- **状态**：已定（实现待做）。
+
+### P3-011 Makefile 未定义外部变量策略
+- **决策**：在解析图中从未赋值、且不是已知内置变量或可静态判定的变量，在 `ifdef`/`ifndef`
+  中判 Unknown（两边都收，标 `ConfidenceCondition` 并记 `CaveatUnknownCond`）；有明确赋值或
+  已知内置的仍按 make 语义判 true/false。对 caveat/include/define 数量设上限。
+- **理由**：变量可能来自环境、命令行或生成的 `.config`；当前 `isDefined` 只看解析到的变量，
+  直接判 false 会造成假阴性。Unknown 两边收与“未知是一等结果”一致，代价是 caveat 和结果
+  放宽。详细评估见 `docs/MAKEFILE_MODE_ANALYSIS.md`。
+- **状态**：已定（实现待做）。
+
+### P3-012 外部编译数据库路径映射
+- **决策**：第三期不新增 `compile_commands.json` 的 Linux→Windows 路径前缀映射；只保留现有
+  导入能力并文档化“在 Linux 构建机用 Bear/compiledb 显式生成”的路径。未来确认实际使用外部
+  DB 后，再单独评估映射配置。
+- **理由**：第三期主线是静态递归解析；现有导入不会自动映射构建机绝对路径，先确认需求，
+  避免为可选路径增加配置面。
+- **状态**：已定（本期不做）。
+
+### P3-013 `#undef` 与 include 顺序
+- **决策**：第三期沿用现有 include 闭包/同文件 offset 的可见性近似，不承诺完整 TU 语义；
+  当前打开 buffer 的有限 `#undef` 修正可作为 P1 的可选改进，头文件级精确时间线不做。
+  遇到无法唯一确定的定义时显式标记 unknown/多候选，不猜。
+- **理由**：完整 `#undef`/include 顺序需要记录预处理事件，属于完整预处理器范围；当前
+  设计只做查询期展开，不改变索引事实。第四期如需要再单独设计。
+- **状态**：已定（实现待做）。
 
 ---
 
