@@ -10,8 +10,29 @@ import (
 	"testing"
 	"time"
 
+	"go.lsp.dev/uri"
+
 	"lwclangd/internal/app"
+	"lwclangd/internal/lsp"
 )
+
+// sameURI reports whether two file-URI spellings denote the same file. The
+// server re-serializes location URIs and go.lsp.dev/uri percent-encodes the
+// drive colon and may case-fold the drive letter, so byte equality across a
+// client/server round trip is not guaranteed.
+func sameURI(a, b string) bool {
+	ua, errA := uri.Parse(a)
+	ub, errB := uri.Parse(b)
+	if errA != nil || errB != nil {
+		return a == b
+	}
+	pa, errA := lsp.URIToPath(ua)
+	pb, errB := lsp.URIToPath(ub)
+	if errA != nil || errB != nil {
+		return string(ua) == string(ub)
+	}
+	return pa == pb
+}
 
 const mainSource = `#include "api.h"
 int main(void) {
@@ -117,7 +138,14 @@ func TestEndToEndStdio(t *testing.T) {
 		t.Fatalf("definition returned no locations")
 	}
 	loc := def[0].(map[string]any)
-	if loc["uri"] != c.mainURI() {
+	// Compare URIs by the file they denote, not byte-for-byte: the server
+	// re-serializes the location URI and go.lsp.dev/uri percent-encodes the
+	// drive colon and may case-fold the drive letter ("file:///c%3A/..."),
+	// while the harness built "file:///C:/...". Same file, different wire
+	// spelling.
+	if sameURI(loc["uri"].(string), c.mainURI()) {
+		// match
+	} else {
 		t.Fatalf("definition uri = %v, want %s", loc["uri"], c.mainURI())
 	}
 	rng := loc["range"].(map[string]any)

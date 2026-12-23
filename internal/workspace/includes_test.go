@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"lwclangd/internal/model"
@@ -142,6 +143,20 @@ func TestResolveIncludesCaseInsensitiveRetry(t *testing.T) {
 	}
 	mustResolve(t, envWs, facts)
 	for i := range facts.Includes {
+		if runtime.GOOS == "windows" {
+			// The on-disk filesystem itself is case-insensitive on Windows,
+			// so even with case-insensitive *retry* disabled the exact-path
+			// os.Stat hits the differently-cased file through any search dir.
+			// Resolution is a plain direct hit (exact, include-root or above),
+			// never the case-insensitive retry marker.
+			switch facts.Includes[i].Resolution {
+			case model.ResolutionCaseInsensitive:
+				t.Errorf("edge %d must not report case-insensitive retry when the FS answered directly: %+v", i, facts.Includes[i])
+			case model.ResolutionUnresolved:
+				t.Errorf("case-sensitive resolution unexpectedly unresolved on a case-insensitive FS, edge %d: %+v", i, facts.Includes[i])
+			}
+			continue
+		}
 		if facts.Includes[i].Resolution != model.ResolutionUnresolved {
 			t.Fatalf("case-sensitive resolution unexpectedly resolved edge %d: %+v", i, facts.Includes[i])
 		}
@@ -159,13 +174,22 @@ func TestResolveIncludesCaseInsensitiveRetry(t *testing.T) {
 		},
 	}
 	mustResolve(t, ws, facts2)
-	if facts2.Includes[0].Resolution != model.ResolutionCaseInsensitive ||
-		facts2.Includes[0].Resolved != model.ComputeFileID(PathKey(target)) {
-		t.Fatalf("case-insensitive include root = %+v", facts2.Includes[0])
-	}
-	if facts2.Includes[1].Resolution != model.ResolutionCaseInsensitive ||
-		facts2.Includes[1].Resolved != model.ComputeFileID(PathKey(filepath.Join(root, "src", "Rel.h"))) {
-		t.Fatalf("case-insensitive relative = %+v", facts2.Includes[1])
+	for i, wantPath := range []string{target, filepath.Join(root, "src", "Rel.h")} {
+		wantID := model.ComputeFileID(PathKey(wantPath))
+		if facts2.Includes[i].Resolved != wantID {
+			t.Fatalf("case-insensitive edge %d = %+v, want %d", i, facts2.Includes[i], wantID)
+		}
+		if runtime.GOOS == "windows" {
+			// The host filesystem resolves the exact path directly, so the
+			// case-insensitive retry marker never appears on Windows.
+			if facts2.Includes[i].Resolution == model.ResolutionUnresolved {
+				t.Fatalf("edge %d unresolved despite case-insensitive FS: %+v", i, facts2.Includes[i])
+			}
+			continue
+		}
+		if facts2.Includes[i].Resolution != model.ResolutionCaseInsensitive {
+			t.Fatalf("case-insensitive edge %d = %+v, want %s", i, facts2.Includes[i], model.ResolutionCaseInsensitive)
+		}
 	}
 }
 
