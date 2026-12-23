@@ -1,0 +1,14 @@
+{
+  "defines": null,
+  "std": "",
+  "includes": null,
+  "caveats": [
+    {
+      "makefile_path": "",
+      "line": 3,
+      "kind": "unsupported",
+      "detail": "unsupported variable name: ﻿CRLF_TEST"
+    }
+  ],
+  "included": null
+}

@@ -1,0 +1,28 @@
+{
+  "defines": [
+    {
+      "value": "CHIP_STM32F4",
+      "source": {
+        "makefile_path": "",
+        "line": 3,
+        "file": ""
+      },
+      "confidence": "high"
+    }
+  ],
+  "std": "",
+  "includes": [
+    {
+      "path": "/proj/sdk/stm32f4/inc",
+      "is_system": false,
+      "source": {
+        "makefile_path": "",
+        "line": 3,
+        "file": ""
+      },
+      "confidence": "high"
+    }
+  ],
+  "caveats": null,
+  "included": null
+}

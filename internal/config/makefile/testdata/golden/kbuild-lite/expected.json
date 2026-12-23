@@ -1,0 +1,36 @@
+{
+  "defines": [
+    {
+      "value": "KBUILD_DEF",
+      "source": {
+        "makefile_path": "",
+        "line": 4,
+        "file": ""
+      },
+      "confidence": "low"
+    }
+  ],
+  "std": "",
+  "includes": null,
+  "caveats": [
+    {
+      "makefile_path": "",
+      "line": 1,
+      "kind": "shell-expr",
+      "detail": "unresolvable expansion in ARCH"
+    },
+    {
+      "makefile_path": "",
+      "line": 3,
+      "kind": "unsupported",
+      "detail": "target-specific variable: obj-y: CFLAGS += -DOBJ_FLAG"
+    },
+    {
+      "makefile_path": "",
+      "line": 4,
+      "kind": "shell-expr",
+      "detail": "unresolvable expansion in EXTRA_CFLAGS"
+    }
+  ],
+  "included": null
+}

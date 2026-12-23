@@ -1,0 +1,28 @@
+{
+  "defines": [
+    {
+      "value": "FOO",
+      "source": {
+        "makefile_path": "",
+        "line": 1,
+        "file": ""
+      },
+      "confidence": "high"
+    }
+  ],
+  "std": "c++17",
+  "includes": [
+    {
+      "path": "/proj/inc",
+      "is_system": false,
+      "source": {
+        "makefile_path": "",
+        "line": 1,
+        "file": ""
+      },
+      "confidence": "high"
+    }
+  ],
+  "caveats": null,
+  "included": null
+}

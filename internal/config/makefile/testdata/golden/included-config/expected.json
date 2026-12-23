@@ -1,0 +1,47 @@
+{
+  "defines": [
+    {
+      "value": "CONFIG_FLAG",
+      "source": {
+        "makefile_path": "",
+        "line": 1,
+        "file": "/proj/config.mk"
+      },
+      "confidence": "high"
+    },
+    {
+      "value": "TOP_LEVEL",
+      "source": {
+        "makefile_path": "",
+        "line": 2,
+        "file": ""
+      },
+      "confidence": "high"
+    }
+  ],
+  "std": "",
+  "includes": [
+    {
+      "path": "/proj/config_inc",
+      "is_system": false,
+      "source": {
+        "makefile_path": "",
+        "line": 1,
+        "file": "/proj/config.mk"
+      },
+      "confidence": "high"
+    }
+  ],
+  "caveats": [
+    {
+      "makefile_path": "",
+      "line": 1,
+      "kind": "include-limit",
+      "detail": "include cycle: /proj/config.mk"
+    }
+  ],
+  "included": [
+    "/proj/config.mk",
+    "/proj/config_depth.mk"
+  ]
+}
