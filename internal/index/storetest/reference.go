@@ -172,6 +172,22 @@ func (m *refModel) symbolCount() int64 {
 	return n
 }
 
+// occurrencesByName aggregates every persisted occurrence matching (ns, name)
+// across files. sortedFacts orders files by path and occurrences keep their
+// file order, matching the store's (file_id, file_order) stream shape.
+func (m *refModel) occurrencesByName(ns model.NameSpace, name string) []model.SymbolOccurrence {
+	out := make([]model.SymbolOccurrence, 0)
+	for _, facts := range m.sortedFacts() {
+		for _, occ := range facts.Occurrences {
+			if occ.NS == ns && occ.Name == name {
+				occ.File = facts.File
+				out = append(out, occ)
+			}
+		}
+	}
+	return out
+}
+
 type detRNG struct {
 	state uint64
 }

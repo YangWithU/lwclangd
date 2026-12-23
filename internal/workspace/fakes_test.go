@@ -398,6 +398,10 @@ func (s *fakeStore) SymbolsByName(_ context.Context, ns model.NameSpace, name st
 	return out, nil
 }
 
+func (s *fakeStore) OccurrencesByName(context.Context, model.NameSpace, string, int, index.OccurrenceCursor) (index.OccurrencePage, error) {
+	return index.OccurrencePage{}, nil
+}
+
 func (s *fakeStore) SymbolsInScope(_ context.Context, scope model.ScopeID) ([]model.Symbol, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -56,6 +56,15 @@ func Run(t *testing.T, opts Options) {
 	t.Run("CanceledContextAtomicity", func(t *testing.T) { testCanceledContextAtomicity(t, opts) })
 	t.Run("CloseAndReopen", func(t *testing.T) { testCloseAndReopen(t, opts) })
 	t.Run("RandomSequenceModel", func(t *testing.T) { testRandomSequenceModel(t, opts) })
+	t.Run("OccurrencesByNameRoundTrip", func(t *testing.T) { testOccurrencesByNameRoundTrip(t, opts) })
+	t.Run("OccurrencesByNamePagination", func(t *testing.T) { testOccurrencesByNamePagination(t, opts) })
+	t.Run("OccurrencesByNameCursorResume", func(t *testing.T) { testOccurrencesByNameCursorResume(t, opts) })
+	t.Run("OccurrencesByNameCaseSensitivityAndNS", func(t *testing.T) { testOccurrencesByNameCaseSensitivityAndNS(t, opts) })
+	t.Run("OccurrencesDeleteCascadeLookup", func(t *testing.T) { testOccurrencesDeleteCascadeLookup(t, opts) })
+	t.Run("NamesGCKeepOccurrences", func(t *testing.T) { testNamesGCKeepOccurrences(t, opts) })
+	t.Run("RebuildMigrationOccurrencesByName", func(t *testing.T) { testRebuildMigrationOccurrencesByName(t, opts) })
+	t.Run("OccurrencesByNameRandomSequence", func(t *testing.T) { testOccurrencesByNameRandomSequence(t, opts) })
+	t.Run("OccurrencesByNameClosed", func(t *testing.T) { testOccurrencesByNameClosed(t, opts) })
 }
 
 func openNew(t *testing.T, opts Options) index.Store {

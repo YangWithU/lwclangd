@@ -298,6 +298,10 @@ func (s *fakeStore) SymbolsByName(context.Context, model.NameSpace, string) ([]m
 	return nil, nil
 }
 
+func (s *fakeStore) OccurrencesByName(context.Context, model.NameSpace, string, int, index.OccurrenceCursor) (index.OccurrencePage, error) {
+	return index.OccurrencePage{}, nil
+}
+
 func (s *fakeStore) SymbolsInScope(context.Context, model.ScopeID) ([]model.Symbol, error) {
 	return nil, nil
 }

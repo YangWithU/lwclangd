@@ -36,8 +36,14 @@ const (
 	queryIncludesByTail    = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.tail_key = ? ORDER BY f.path, i.line, i.ord, i.id`
 	queryIncludesByRaw     = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.raw_norm = ? ORDER BY f.path, i.line, i.ord, i.id`
 	queryIncluders         = `SELECT DISTINCT f.id, f.path FROM includes i JOIN files f ON f.id = i.file_id WHERE i.resolved_file_id = ? ORDER BY f.path`
-	queryStatus            = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0')`
-	queryGenerationValue   = `SELECT value FROM meta WHERE key = 'generation'`
+	// occurrences_by_name index prefix (ns, name_id) narrows to the exact
+	// name; the (file_id, file_order) tail drives cursor range scans.
+	queryOccurrencesByName = `SELECT o.file_id, o.file_order, o.span_start, o.span_end, o.kind, o.ns, o.args, o.write, o.guard ` +
+		`FROM occurrences o WHERE o.ns = ?1 AND o.name_id = ?2 ` +
+		`AND (o.file_id > ?3 OR (o.file_id = ?3 AND o.file_order > ?4)) ` +
+		`ORDER BY o.file_id, o.file_order LIMIT ?5`
+	queryStatus          = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0')`
+	queryGenerationValue = `SELECT value FROM meta WHERE key = 'generation'`
 )
 
 func (s *Store) withReadTx(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -651,4 +657,73 @@ func (s *Store) Status(ctx context.Context) (index.Status, error) {
 		return index.Status{}, s.mapErr(err)
 	}
 	return st, nil
+}
+
+// OccurrencesByName streams occurrences matching (ns, name) exactly and
+// case-sensitively, ordered by (file_id, file_order), in pages of at most
+// pageSize items (pageSize <= 0 means the default of 1000). The returned
+// cursor resumes after the last item; Valid == false marks exhaustion.
+func (s *Store) OccurrencesByName(ctx context.Context, ns model.NameSpace, name string, pageSize int, after index.OccurrenceCursor) (index.OccurrencePage, error) {
+	if pageSize <= 0 {
+		pageSize = index.DefaultOccurrencePageSize
+	}
+	page := index.OccurrencePage{Items: make([]model.SymbolOccurrence, 0)}
+	if s.closed.Load() {
+		return page, index.ErrClosed
+	}
+	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
+		var nameID int64
+		err := tx.QueryRowContext(ctx, queryNameID, name).Scan(&nameID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var lastFile, lastOrder int64
+		if after.Valid {
+			lastFile, lastOrder = int64(after.LastFileID), after.LastOrder
+		}
+		rows, err := tx.QueryContext(ctx, queryOccurrencesByName,
+			int(ns), nameID, lastFile, lastOrder, pageSize)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				fileID, order, start, end, guard int64
+				kind, nsVal, args, write         int
+			)
+			if err := rows.Scan(&fileID, &order, &start, &end, &kind, &nsVal, &args, &write, &guard); err != nil {
+				return err
+			}
+			page.Items = append(page.Items, model.SymbolOccurrence{
+				File:  model.FileID(fileID),
+				Span:  model.Span{Start: uint32(start), End: uint32(end)},
+				Name:  name,
+				Kind:  model.OccurrenceKind(kind),
+				NS:    model.NameSpace(nsVal),
+				Args:  uint16(args),
+				Write: write != 0,
+				Guard: model.GuardID(guard),
+			})
+			page.Next = index.OccurrenceCursor{
+				LastFileID: model.FileID(fileID),
+				LastOrder:  order,
+				Valid:      true,
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(page.Items) < pageSize {
+			page.Next = index.OccurrenceCursor{}
+		}
+		return nil
+	})
+	if err != nil {
+		return index.OccurrencePage{}, s.mapErr(err)
+	}
+	return page, nil
 }

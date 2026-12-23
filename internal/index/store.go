@@ -40,6 +40,13 @@ type Store interface {
 	SymbolsInScope(ctx context.Context, scope model.ScopeID) ([]model.Symbol, error)
 	SymbolByID(ctx context.Context, id model.SymbolID) (model.Symbol, bool, error)
 
+	// OccurrencesByName streams use-site occurrences matching (ns, name)
+	// exactly, ordered by (file_id, file_order), in pages of at most
+	// pageSize items (pageSize <= 0 means index.DefaultOccurrencePageSize).
+	// The returned cursor resumes after the last item; see OccurrenceLookup.
+	OccurrencesByName(ctx context.Context, ns model.NameSpace, name string,
+		pageSize int, after OccurrenceCursor) (OccurrencePage, error)
+
 	Includes(ctx context.Context, id model.FileID) ([]model.IncludeEdge, error)
 	Includers(ctx context.Context, id model.FileID) ([]model.FileID, error)
 	// IncludesByTail and IncludesByRawNorm find raw include edges for newly

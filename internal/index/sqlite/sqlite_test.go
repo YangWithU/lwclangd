@@ -1212,3 +1212,78 @@ func TestDBSizeSanity(t *testing.T) {
 		t.Fatalf("Status after churn = (%+v,%v)", st, err)
 	}
 }
+
+// TestV2MigrationOccurrencesByName crafts a genuine schema-v2 database with
+// the old occurrences.name TEXT column, reopens it with the current code and
+// asserts the rebuild-to-v3 migration leaves by-name occurrence lookup
+// working. The v2 facts themselves are dropped by the rebuild (same contract
+// as every version bump); the assertion is that v3 lookups are usable and
+// consistent after re-indexing the same facts.
+func TestV2MigrationOccurrencesByName(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "index.db")
+
+	// Build a v2 store and populate it with occurrence facts.
+	store := openTestStore(t, path)
+	facts := testFacts("src/mig.c", 2)
+	facts.Occurrences = append(facts.Occurrences,
+		model.SymbolOccurrence{File: facts.File, Span: model.Span{Start: 100, End: 104}, Name: "carry", Kind: model.OccurrenceIdent, NS: model.NameSpaceOrdinary},
+		model.SymbolOccurrence{File: facts.File, Span: model.Span{Start: 110, End: 114}, Name: "carry", Kind: model.OccurrenceCall, NS: model.NameSpaceOrdinary, Args: 1},
+	)
+	mustReplaceTest(t, store, facts)
+	if err := store.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	// Downgrade meta to v2 and restore the old occurrences shape so Open
+	// exercises the same inspectMeta path a real v2 database hits.
+	db := openRawDB(t, path)
+	if _, err := db.ExecContext(ctx, `DROP INDEX occurrences_by_name`); err != nil {
+		t.Fatalf("drop v3 index: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE occurrences_v2 (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, file_order INTEGER NOT NULL, span_start INTEGER NOT NULL, span_end INTEGER NOT NULL, name TEXT NOT NULL, kind INTEGER NOT NULL, ns INTEGER NOT NULL, args INTEGER NOT NULL, write INTEGER NOT NULL, guard INTEGER NOT NULL)`,
+		`INSERT INTO occurrences_v2 SELECT o.id, o.file_id, o.file_order, o.span_start, o.span_end, n.text, o.kind, o.ns, o.args, o.write, o.guard FROM occurrences o JOIN names n ON n.id = o.name_id`,
+		`DROP TABLE occurrences`,
+		`ALTER TABLE occurrences_v2 RENAME TO occurrences`,
+		`CREATE INDEX occurrences_by_file ON occurrences(file_id, file_order)`,
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("reshape to v2 (%s): %v", stmt, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE meta SET value = '2' WHERE key = 'schema_version'`); err != nil {
+		t.Fatalf("downgrade schema_version: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close raw: %v", err)
+	}
+
+	migrated := openTestStore(t, path)
+	if meta, ok := readMetaRaw(t, path, "schema_version"); !ok || meta != fmt.Sprint(SchemaVersion) {
+		t.Fatalf("schema_version after migration = (%q,%v), want %d", meta, ok, SchemaVersion)
+	}
+	// The rebuild drops stale facts (established rebuild contract) but leaves
+	// a fully usable v3 store: re-index and assert by-name lookup works.
+	mustReplaceTest(t, migrated, facts)
+	page, err := migrated.OccurrencesByName(ctx, model.NameSpaceOrdinary, "carry", 1, index.OccurrenceCursor{})
+	if err != nil {
+		t.Fatalf("OccurrencesByName: %v", err)
+	}
+	if len(page.Items) != 1 || page.Items[0].Name != "carry" || page.Items[0].Span.Start != 100 {
+		t.Fatalf("first page = %#v", page.Items)
+	}
+	if !page.Next.Valid {
+		t.Fatal("first page cursor should be valid")
+	}
+	rest, err := migrated.OccurrencesByName(ctx, model.NameSpaceOrdinary, "carry", 100, page.Next)
+	if err != nil {
+		t.Fatalf("second page: %v", err)
+	}
+	if len(rest.Items) != 1 || rest.Items[0].Kind != model.OccurrenceCall || rest.Next.Valid {
+		t.Fatalf("second page = %#v next=%+v", rest.Items, rest.Next)
+	}
+	if err := migrated.Close(); err != nil {
+		t.Fatalf("close migrated: %v", err)
+	}
+}
