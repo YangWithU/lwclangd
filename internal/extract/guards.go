@@ -356,7 +356,7 @@ type openCond struct {
 	openingDir   int
 }
 
-func buildGuards(src []byte, dirs []directive, assumeUndefined bool) guardBuild {
+func buildGuards(src []byte, dirs []directive, assumeUndefined bool, injected []CondDefine) guardBuild {
 	gb := guardBuild{guards: make([]model.Guard, 0, 8)}
 	if len(dirs) == 0 {
 		return gb
@@ -365,6 +365,11 @@ func buildGuards(src []byte, dirs []directive, assumeUndefined bool) guardBuild 
 	guardOpen, guardName, guardDefine := findIncludeGuard(src, dirs, matches)
 	_ = guardDefine
 	env := newFileCondEnv()
+	// Predefine injected -D values before processing file directives; any
+	// in-file #define/#undef of the same name overwrites them (map write).
+	for _, d := range injected {
+		env.setDefined(d.Name, d.Body, nil, false, false)
+	}
 	n := len(src)
 	addGuard := func(g model.Guard) model.GuardID {
 		id := model.GuardID(len(gb.guards))

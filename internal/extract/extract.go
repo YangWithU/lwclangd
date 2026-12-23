@@ -32,6 +32,13 @@ type Meta struct {
 	ExtractVersion string
 	GrammarHash    string
 	QueryHash      string
+
+	// Defines carries raw -D style defines (NAME=BODY or bare NAME, without
+	// the -D prefix) for this file. When empty, extraction behaves exactly as
+	// before. The Extractor resolves them into condition-evaluation presets
+	// and synthetic macro defs per Extract call; the Extractor itself stays
+	// immutable.
+	Defines []string
 }
 
 // FillMetaDefaults returns meta with empty version fields filled with the
@@ -63,6 +70,7 @@ func WithAssumeUndefined(v bool) Option {
 type Extractor struct {
 	rt              parse.Runtime
 	assumeUndefined bool
+	defines         []CondDefine
 }
 
 // New constructs an Extractor using rt for optional repair reparses. rt may be
@@ -93,6 +101,13 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 		ctx = context.Background()
 	}
 	meta = FillMetaDefaults(meta)
+	// Per-file defines from the request layer merge with extractor-level
+	// defines (extractor values first; per-file values win on duplicates via
+	// the merge dedupe below).
+	injected := e.defines
+	if len(meta.Defines) > 0 {
+		injected = append(append([]CondDefine(nil), e.defines...), ParseCmdDefines(meta.Defines)...)
+	}
 	lang := meta.Lang
 	if lang == model.LangUnknown {
 		lang = tree.Lang()
@@ -152,14 +167,18 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	errSpans, parseErrors := collectErrorSpans(root, len(src))
 	parseStopped, _ := usedTree.Stopped()
 
-	gb := buildGuards(src, dirs, e.assumeUndefined)
+	gb := buildGuards(src, dirs, e.assumeUndefined, injected)
 	st := newExtractState(meta.File, src, lang, &gb, errSpans, blankToks)
 	st.collectMacroClean(root)
 	st.walkTranslationUnit(root)
 	st.collectOccurrences(root)
 
+	// Merge injected defines as synthetic macro defs (form A of the design
+	// doc): qualifier/attribute bodies participate in classifyMacros and
+	// buildBlankedCopy like in-file defines. In-file definitions win on name
+	// conflicts (dedupe here rather than relying on order).
+	defs = mergeInjectedDefs(defs, injected)
 	classifyMacros(defs, st.typedefs)
-
 	// Macro facts and macro symbols.
 	macros := make([]model.Macro, 0, len(defs))
 	for _, def := range defs {
