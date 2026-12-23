@@ -53,6 +53,19 @@ func WithIncludeResolver(r IncludeResolver) Option {
 	return func(ix *Indexer) { ix.resolver = r }
 }
 
+// FileStoredHook is called after a file's facts have been committed to the
+// store. created reports whether the store had no facts for the file before
+// this write. It runs on the indexing goroutine before the task completes, so
+// pipeline status does not report the task as finished until the hook returns.
+type FileStoredHook func(ctx context.Context, path string, created bool)
+
+// WithFileStoredHook installs fn to run after each successful store write.
+// Workspace uses it to re-resolve stored include edges targeting newly stored
+// files, so include resolution does not depend on indexing order.
+func WithFileStoredHook(fn FileStoredHook) Option {
+	return func(ix *Indexer) { ix.storedHook = fn }
+}
+
 // Priority orders queued indexing work. Higher values are scheduled first.
 type Priority int
 
@@ -106,10 +119,9 @@ type Indexer struct {
 	workers    int
 	progress   func(model.PipelineStatus)
 	resolver   IncludeResolver
+	storedHook FileStoredHook
 	errHandler ErrorHandler
 	versions   versionHashes
-
-	indexedHook func(context.Context, model.FileID)
 
 	mu         sync.Mutex
 	cond       *sync.Cond
@@ -178,16 +190,6 @@ func detectVersionHashes(ex extractor) (versionHashes, bool) {
 	return versionHashes{}, false
 }
 
-// SetIndexedHook installs a callback invoked after IndexContent stores facts
-// for a file. It is used by the workspace to re-resolve include edges that
-// pointed at a lazily indexed header. The callback runs on the indexing
-// goroutine and must not call back into the same file's indexing.
-func (ix *Indexer) SetIndexedHook(fn func(context.Context, model.FileID)) {
-	ix.mu.Lock()
-	ix.indexedHook = fn
-	ix.mu.Unlock()
-}
-
 // IndexContent indexes one file synchronously.
 func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) error {
 	if ctx == nil {
@@ -201,20 +203,26 @@ func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) err
 	}
 	contentHash := sha256.Sum256(req.Content)
 	flagsHash := flagsHashFor(req)
-	if !req.Force {
-		existing, err := ix.store.FileFacts(ctx, req.File)
+	var existing model.FileFacts
+	loaded := false
+	created := false
+	if !req.Force || ix.storedHook != nil {
+		facts, err := ix.store.FileFacts(ctx, req.File)
 		switch {
 		case err == nil:
-			if ix.unchanged(existing, contentHash, flagsHash, req.Lang) {
-				if err := ctx.Err(); err != nil {
-					return fmt.Errorf("indexer: index content file %d: %w", req.File, err)
-				}
-				return nil
-			}
+			existing = facts
+			loaded = true
 		case errors.Is(err, index.ErrNotFound), errors.Is(err, model.ErrNotFound):
+			created = true
 		default:
 			return fmt.Errorf("indexer: load facts for file %d: %w", req.File, err)
 		}
+	}
+	if loaded && !req.Force && ix.unchanged(existing, contentHash, flagsHash, req.Lang) {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("indexer: index content file %d: %w", req.File, err)
+		}
+		return nil
 	}
 	facts, err := ix.buildFacts(ctx, req, contentHash, flagsHash)
 	if err != nil {
@@ -234,11 +242,8 @@ func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) err
 	if err := ix.store.ReplaceFile(ctx, facts); err != nil {
 		return fmt.Errorf("indexer: store file %d: %w", req.File, err)
 	}
-	ix.mu.Lock()
-	hook := ix.indexedHook
-	ix.mu.Unlock()
-	if hook != nil {
-		hook(ctx, req.File)
+	if ix.storedHook != nil {
+		ix.storedHook(ctx, req.Path, created)
 	}
 	return nil
 }

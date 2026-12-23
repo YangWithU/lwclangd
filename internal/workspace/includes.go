@@ -516,6 +516,23 @@ func sameIncludeResolution(a, b []model.IncludeEdge) bool {
 	return true
 }
 
+// NoteIndexedFile re-resolves stored include edges whose target matches path
+// after the indexer has stored path's facts. The store only keeps a resolved
+// edge when its target row exists, so without this pass an includer indexed
+// before its header would stay unresolved until something else re-resolved it.
+// It is safe to call from the indexing worker and is idempotent.
+func (w *Workspace) NoteIndexedFile(ctx context.Context, path string) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	// Hooks can run concurrently on indexer workers; serialize the
+	// read-resolve-replace cycle so two headers of the same source file do not
+	// overwrite each other's resolution.
+	w.lazyReResolveMu.Lock()
+	defer w.lazyReResolveMu.Unlock()
+	w.reResolveForNewFile(ctx, path)
+}
+
 // reResolveForNewFile finds stored include edges whose tail matches the newly
 // discovered file and re-resolves only those source files.
 func (w *Workspace) reResolveForNewFile(ctx context.Context, path string) {

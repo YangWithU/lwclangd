@@ -290,43 +290,7 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		vk := resolveRelativeKey(base, v)
 		w.headerConfig[hk] = vk
 	}
-	if hs, ok := pipeline.(indexedHookSetter); ok {
-		hs.SetIndexedHook(w.onFileIndexed)
-	}
 	return w
-}
-
-// indexedHookSetter is implemented by pipelines (the indexer) that report
-// stored files. The workspace uses it to re-resolve edges pointing at lazily
-// indexed headers once the target facts exist in the store.
-type indexedHookSetter interface {
-	SetIndexedHook(func(context.Context, model.FileID))
-}
-
-// onFileIndexed re-resolves include edges that reference a newly indexed file
-// from a lazy root (the bundled sysroot). Without this, edges stored before
-// the target existed would remain unresolved in the index.
-func (w *Workspace) onFileIndexed(ctx context.Context, id model.FileID) {
-	path, ok := w.Path(id)
-	if !ok || path == "" {
-		return
-	}
-	w.mu.RLock()
-	roots := w.roots
-	w.mu.RUnlock()
-	rootIdx, ok := rootForPath(roots, path)
-	if !ok || rootIdx < 0 || rootIdx >= len(roots) || !roots[rootIdx].lazy {
-		return
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	// Hooks can run concurrently on indexer workers; serialize the
-	// read-resolve-replace cycle so two headers of the same source file do not
-	// overwrite each other's resolution.
-	w.lazyReResolveMu.Lock()
-	defer w.lazyReResolveMu.Unlock()
-	w.reResolveForNewFile(ctx, path)
 }
 
 func workspaceBaseDir(cfg *config.Config, roots []rootInfo) string {

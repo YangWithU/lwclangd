@@ -185,7 +185,7 @@ func waitFileFacts(t *testing.T, env *indexEnv, path string) model.FileFacts {
 	}
 }
 
-func includeEdge(t *testing.T, facts model.FileFacts, raw string) model.IncludeEdge {
+func findIncludeEdge(t *testing.T, facts model.FileFacts, raw string) model.IncludeEdge {
 	t.Helper()
 	for _, edge := range facts.Includes {
 		if strings.Contains(edge.Raw, raw) || edge.RawNorm == strings.ToLower(raw) {
@@ -262,7 +262,7 @@ func TestBundledSysrootIntegration(t *testing.T) {
 		"arpa/inet.h":      "include/arpa/inet.h",
 	}
 	for raw, rel := range wantHeaders {
-		edge := includeEdge(t, mainFacts, raw)
+		edge := findIncludeEdge(t, mainFacts, raw)
 		got := resolvedPath(t, env, edge)
 		want := filepath.Join(sysrootRoot, filepath.FromSlash(rel))
 		if got != want {
@@ -272,7 +272,7 @@ func TestBundledSysrootIntegration(t *testing.T) {
 
 	// Nested system includes resolve inside the sysroot and are lazily indexed.
 	etherFacts := waitFileFacts(t, env, filepath.Join(sysrootRoot, "include", "linux", "if_ether.h"))
-	typesEdge := includeEdge(t, etherFacts, "linux/types.h")
+	typesEdge := findIncludeEdge(t, etherFacts, "linux/types.h")
 	if got, want := resolvedPath(t, env, typesEdge), filepath.Join(sysrootRoot, "include", "linux", "types.h"); got != want {
 		t.Errorf("nested <linux/types.h> resolved to %s, want %s", got, want)
 	}
