@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v1",
+  "ExtractVersion": "lwclangd-extract-v2",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [],
@@ -200,6 +200,34 @@
       },
       "State": 0,
       "Assumed": false
+    }
+  ],
+  "Occurrences": [
+    {
+      "File": 5068500014585927108,
+      "Span": {
+        "Start": 80,
+        "End": 92
+      },
+      "Name": "MACRO_HEADER",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5068500014585927108,
+      "Span": {
+        "Start": 123,
+        "End": 130
+      },
+      "Name": "FEATURE",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
     }
   ],
   "ParseErrors": 0,

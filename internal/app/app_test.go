@@ -71,6 +71,7 @@ func startClient(t *testing.T, dir, configPath string) *testClient {
 			"uri": c.mainURI(), "languageId": "c", "version": 1, "text": mainSource,
 		},
 	})
+	c.waitHeaderReady(10 * time.Second)
 	return c
 }
 

@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v1",
+  "ExtractVersion": "lwclangd-extract-v2",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
@@ -1238,6 +1238,320 @@
   ],
   "Includes": [],
   "Guards": [],
+  "Occurrences": [
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 8,
+        "End": 12
+      },
+      "Name": "__IO",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 30,
+        "End": 45
+      },
+      "Name": "__STATIC_INLINE",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 68,
+        "End": 74
+      },
+      "Name": "__WEAK",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 105,
+        "End": 113
+      },
+      "Name": "__PACKED",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 146,
+        "End": 159
+      },
+      "Name": "__read_mostly",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 219,
+        "End": 228
+      },
+      "Name": "__aligned",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 229,
+        "End": 230
+      },
+      "Name": "x",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 296,
+        "End": 298
+      },
+      "Name": "CR",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 302,
+        "End": 305
+      },
+      "Name": "Reg",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 329,
+        "End": 334
+      },
+      "Name": "delay",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 349,
+        "End": 350
+      },
+      "Name": "n",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 365,
+        "End": 366
+      },
+      "Name": "n",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 393,
+        "End": 400
+      },
+      "Name": "weak_fn",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 442,
+        "End": 450
+      },
+      "Name": "packed_s",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 461,
+        "End": 462
+      },
+      "Name": "a",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 475,
+        "End": 483
+      },
+      "Name": "trailing",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 494,
+        "End": 497
+      },
+      "Name": "len",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 523,
+        "End": 526
+      },
+      "Name": "buf",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 555,
+        "End": 559
+      },
+      "Name": "mask",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 582,
+        "End": 587
+      },
+      "Name": "__pad",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 632,
+        "End": 633
+      },
+      "Name": "A",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 635,
+        "End": 636
+      },
+      "Name": "B",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 639,
+        "End": 640
+      },
+      "Name": "E",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 942078382759348915,
+      "Span": {
+        "Start": 657,
+        "End": 660
+      },
+      "Name": "CCR",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    }
+  ],
   "ParseErrors": 0,
   "ParseStopped": false,
   "Caveats": ""

@@ -140,6 +140,7 @@ func (w *Workspace) DidChange(ctx context.Context, path string, content []byte, 
 	ov.Due = due
 	ov.Pending = true
 	w.mu.Unlock()
+	w.wakeRun()
 	return nil
 }
 

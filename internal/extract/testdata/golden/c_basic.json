@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v1",
+  "ExtractVersion": "lwclangd-extract-v2",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
@@ -1632,6 +1632,801 @@
       },
       "State": 0,
       "Assumed": false
+    }
+  ],
+  "Occurrences": [
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 110,
+        "End": 121
+      },
+      "Name": "BUFFER_SIZE",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 133,
+        "End": 136
+      },
+      "Name": "MAX",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 137,
+        "End": 138
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 140,
+        "End": 141
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 175,
+        "End": 184
+      },
+      "Name": "GPIO_BASE",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 204,
+        "End": 209
+      },
+      "Name": "GPIOA",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 255,
+        "End": 260
+      },
+      "Name": "Point",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 271,
+        "End": 272
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 282,
+        "End": 283
+      },
+      "Name": "y",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 287,
+        "End": 292
+      },
+      "Name": "Point",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 302,
+        "End": 308
+      },
+      "Name": "Widget",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 315,
+        "End": 320
+      },
+      "Name": "Point",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 321,
+        "End": 327
+      },
+      "Name": "origin",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 339,
+        "End": 347
+      },
+      "Name": "callback",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 372,
+        "End": 377
+      },
+      "Name": "Color",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 384,
+        "End": 393
+      },
+      "Name": "COLOR_RED",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 403,
+        "End": 414
+      },
+      "Name": "COLOR_GREEN",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 420,
+        "End": 430
+      },
+      "Name": "COLOR_BLUE",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 433,
+        "End": 438
+      },
+      "Name": "Color",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 452,
+        "End": 455
+      },
+      "Name": "add",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 460,
+        "End": 461
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 467,
+        "End": 468
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 480,
+        "End": 483
+      },
+      "Name": "sum",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 486,
+        "End": 487
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 490,
+        "End": 491
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 504,
+        "End": 507
+      },
+      "Name": "sum",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 531,
+        "End": 537
+      },
+      "Name": "g_name",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 544,
+        "End": 554
+      },
+      "Name": "use_widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 562,
+        "End": 568
+      },
+      "Name": "Widget",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 570,
+        "End": 571
+      },
+      "Name": "w",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 573,
+        "End": 578
+      },
+      "Name": "Point",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 580,
+        "End": 581
+      },
+      "Name": "p",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 596,
+        "End": 601
+      },
+      "Name": "Point",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 602,
+        "End": 607
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 613,
+        "End": 618
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 619,
+        "End": 620
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 623,
+        "End": 624
+      },
+      "Name": "p",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 626,
+        "End": 627
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 633,
+        "End": 638
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 639,
+        "End": 640
+      },
+      "Name": "y",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 643,
+        "End": 644
+      },
+      "Name": "p",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 646,
+        "End": 647
+      },
+      "Name": "y",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 659,
+        "End": 661
+      },
+      "Name": "fn",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 670,
+        "End": 671
+      },
+      "Name": "w",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 673,
+        "End": 681
+      },
+      "Name": "callback",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 691,
+        "End": 693
+      },
+      "Name": "fn",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 714,
+        "End": 719
+      },
+      "Name": "inner",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 722,
+        "End": 724
+      },
+      "Name": "fn",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 722,
+        "End": 747
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 1,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 764,
+        "End": 769
+      },
+      "Name": "inner",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 790,
+        "End": 791
+      },
+      "Name": "i",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 797,
+        "End": 798
+      },
+      "Name": "i",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 804,
+        "End": 805
+      },
+      "Name": "i",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 819,
+        "End": 824
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 825,
+        "End": 826
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 830,
+        "End": 831
+      },
+      "Name": "i",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 871,
+        "End": 874
+      },
+      "Name": "add",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 871,
+        "End": 892
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 2,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 904,
+        "End": 917
+      },
+      "Name": "FEATURE_EXTRA",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 922,
+        "End": 935
+      },
+      "Name": "extra_feature",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9030359832456843964,
+      "Span": {
+        "Start": 955,
+        "End": 966
+      },
+      "Name": "BUFFER_SIZE",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
     }
   ],
   "ParseErrors": 0,

@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v1",
+  "ExtractVersion": "lwclangd-extract-v2",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
@@ -1782,6 +1782,814 @@
     }
   ],
   "Guards": [],
+  "Occurrences": [
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 45,
+        "End": 50
+      },
+      "Name": "LIMIT",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 61,
+        "End": 65
+      },
+      "Name": "Size",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 95,
+        "End": 99
+      },
+      "Name": "Mode",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 106,
+        "End": 110
+      },
+      "Name": "Fast",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 116,
+        "End": 120
+      },
+      "Name": "Slow",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 131,
+        "End": 137
+      },
+      "Name": "Widget",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 152,
+        "End": 158
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 163,
+        "End": 168
+      },
+      "Name": "value",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 176,
+        "End": 182
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 194,
+        "End": 199
+      },
+      "Name": "value",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 218,
+        "End": 222
+      },
+      "Name": "draw",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 227,
+        "End": 232
+      },
+      "Name": "scale",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 252,
+        "End": 258
+      },
+      "Name": "value_",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 272,
+        "End": 278
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 283,
+        "End": 288
+      },
+      "Name": "value",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 292,
+        "End": 298
+      },
+      "Name": "value_",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 299,
+        "End": 304
+      },
+      "Name": "value",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 319,
+        "End": 325
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 344,
+        "End": 349
+      },
+      "Name": "value",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 371,
+        "End": 377
+      },
+      "Name": "value_",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 395,
+        "End": 399
+      },
+      "Name": "draw",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 404,
+        "End": 409
+      },
+      "Name": "scale",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 421,
+        "End": 426
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 429,
+        "End": 435
+      },
+      "Name": "value_",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 438,
+        "End": 443
+      },
+      "Name": "scale",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 449,
+        "End": 454
+      },
+      "Name": "total",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 458,
+        "End": 463
+      },
+      "Name": "local",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 487,
+        "End": 488
+      },
+      "Name": "T",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 490,
+        "End": 491
+      },
+      "Name": "T",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 492,
+        "End": 501
+      },
+      "Name": "max_value",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 502,
+        "End": 503
+      },
+      "Name": "T",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 504,
+        "End": 505
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 507,
+        "End": 508
+      },
+      "Name": "T",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 509,
+        "End": 510
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 525,
+        "End": 526
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 529,
+        "End": 530
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 533,
+        "End": 534
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 537,
+        "End": 538
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 550,
+        "End": 554
+      },
+      "Name": "Node",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 565,
+        "End": 567
+      },
+      "Name": "id",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 577,
+        "End": 583
+      },
+      "Name": "weight",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 593,
+        "End": 596
+      },
+      "Name": "run",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 597,
+        "End": 603
+      },
+      "Name": "Widget",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 605,
+        "End": 606
+      },
+      "Name": "w",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 608,
+        "End": 612
+      },
+      "Name": "Node",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 614,
+        "End": 615
+      },
+      "Name": "n",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 623,
+        "End": 624
+      },
+      "Name": "w",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 623,
+        "End": 633
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 1,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 626,
+        "End": 630
+      },
+      "Name": "draw",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 626,
+        "End": 630
+      },
+      "Name": "draw",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 643,
+        "End": 644
+      },
+      "Name": "v",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 647,
+        "End": 648
+      },
+      "Name": "w",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 647,
+        "End": 657
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 650,
+        "End": 655
+      },
+      "Name": "value",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 650,
+        "End": 655
+      },
+      "Name": "value",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 667,
+        "End": 668
+      },
+      "Name": "m",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 671,
+        "End": 699
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 2,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 717,
+        "End": 721
+      },
+      "Name": "text",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 764,
+        "End": 768
+      },
+      "Name": "text",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 781,
+        "End": 782
+      },
+      "Name": "m",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 785,
+        "End": 790
+      },
+      "Name": "LIMIT",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 802,
+        "End": 817
+      },
+      "Name": "after_namespace",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    }
+  ],
   "ParseErrors": 0,
   "ParseStopped": false,
   "Caveats": ""

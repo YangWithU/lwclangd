@@ -22,7 +22,9 @@ import (
 
 // SchemaVersion is the current SQLite schema version. A database written by a
 // newer schema is rejected; an older or unknown-tool database is rebuilt.
-const SchemaVersion = 1
+// Version 2 reshaped the occurrences table to store syntactic use-site facts
+// (name, namespace, argument count, write flag, guard).
+const SchemaVersion = 2
 
 // ToolVersion identifies the index implementation that owns the database.
 const ToolVersion = "lwclangd-index-sqlite-1"
@@ -354,11 +356,18 @@ CREATE INDEX relations_by_file ON relations(file_id);
 CREATE TABLE occurrences (
   id INTEGER PRIMARY KEY,
   file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  file_order INTEGER NOT NULL,
   span_start INTEGER NOT NULL,
   span_end INTEGER NOT NULL,
-  symbol_id INTEGER NOT NULL,
-  kind INTEGER NOT NULL
+  name TEXT NOT NULL,
+  kind INTEGER NOT NULL,
+  ns INTEGER NOT NULL,
+  args INTEGER NOT NULL,
+  write INTEGER NOT NULL,
+  guard INTEGER NOT NULL
 );
+
+CREATE INDEX occurrences_by_file ON occurrences(file_id, file_order);
 `
 
 func schemaStatements() []string {

@@ -67,6 +67,10 @@ type extractState struct {
 	macroClean map[int]bool
 	srcLen     int
 	depth      int
+
+	// occurrences holds the use-site name occurrences collected in a single
+	// dedicated tree pass after the declaration walk.
+	occurrences []model.SymbolOccurrence
 }
 
 func newExtractState(file model.FileID, src []byte, lang model.Lang, gb *guardBuild, errSpans []model.Span, blankToks []blankToken) *extractState {

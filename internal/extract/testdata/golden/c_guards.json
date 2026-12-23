@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v1",
+  "ExtractVersion": "lwclangd-extract-v2",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
@@ -910,6 +910,268 @@
       },
       "State": 0,
       "Assumed": false
+    }
+  ],
+  "Occurrences": [
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 8,
+        "End": 16
+      },
+      "Name": "GUARDS_H",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 25,
+        "End": 33
+      },
+      "Name": "GUARDS_H",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 69,
+        "End": 70
+      },
+      "Name": "D",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 80,
+        "End": 81
+      },
+      "Name": "D",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 86,
+        "End": 91
+      },
+      "Name": "yes_d",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 116,
+        "End": 117
+      },
+      "Name": "D",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 122,
+        "End": 126
+      },
+      "Name": "no_d",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 140,
+        "End": 147
+      },
+      "Name": "UNKNOWN",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 157,
+        "End": 164
+      },
+      "Name": "sc_true",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 177,
+        "End": 184
+      },
+      "Name": "UNKNOWN",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 194,
+        "End": 202
+      },
+      "Name": "sc_false",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 224,
+        "End": 225
+      },
+      "Name": "X",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 230,
+        "End": 231
+      },
+      "Name": "Y",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 241,
+        "End": 255
+      },
+      "Name": "branch_unknown",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 269,
+        "End": 280
+      },
+      "Name": "branch_dead",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 292,
+        "End": 303
+      },
+      "Name": "branch_else",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 327,
+        "End": 337
+      },
+      "Name": "DEAD_MACRO",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": 13
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 370,
+        "End": 381
+      },
+      "Name": "dead_symbol",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 398,
+        "End": 408
+      },
+      "Name": "DEAD_MACRO",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 8550055163597424799,
+      "Span": {
+        "Start": 413,
+        "End": 423
+      },
+      "Name": "maybe_dead",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
     }
   ],
   "ParseErrors": 0,

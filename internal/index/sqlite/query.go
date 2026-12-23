@@ -20,23 +20,24 @@ const includeColumns = `i.file_id, i.line, i.raw, i.raw_norm, i.tail_key, i.angl
 	`i.resolved_file_id, i.resolution, i.guard, i.is_next`
 
 const (
-	queryFileByID        = `SELECT id, path, lang, content_hash, flags_hash, extract_version, grammar_hash, query_hash, parse_errors, parse_stopped, caveats FROM files WHERE id = ?`
-	queryFileByPath      = `SELECT id FROM files WHERE path_key = ?`
-	queryAllFiles        = `SELECT id FROM files ORDER BY path, id`
-	queryNameID          = `SELECT id FROM names WHERE text = ?`
-	querySymbolByID      = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.id = ?`
-	querySymbolsByName   = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.ns = ? AND s.name_id = ? ORDER BY f.path, s.span_start, s.id`
-	querySymbolsInScope  = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.scope_id = ? ORDER BY f.path, s.span_start, s.id`
-	querySymbolsByFile   = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.file_id = ? ORDER BY s.span_start, s.id`
-	queryScopesByFile    = `SELECT id, parent_id, kind, name, qualified, span_start, span_end FROM scopes WHERE file_id = ? ORDER BY span_start, id`
-	queryMacrosByFile    = `SELECT name, body, body_start, body_end, params, variadic, class, mods, guard, span_start, span_end, value, alias FROM macros WHERE file_id = ? ORDER BY span_start, id`
-	queryGuardsByFile    = `SELECT parent, kind, cond_text, branch, span_start, span_end, region_start, region_end, state, assumed FROM guards WHERE file_id = ? ORDER BY idx`
-	queryIncludesByFile  = `SELECT ` + includeColumns + ` FROM includes i WHERE i.file_id = ? ORDER BY i.line, i.ord, i.id`
-	queryIncludesByTail  = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.tail_key = ? ORDER BY f.path, i.line, i.ord, i.id`
-	queryIncludesByRaw   = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.raw_norm = ? ORDER BY f.path, i.line, i.ord, i.id`
-	queryIncluders       = `SELECT DISTINCT f.id, f.path FROM includes i JOIN files f ON f.id = i.file_id WHERE i.resolved_file_id = ? ORDER BY f.path`
-	queryStatus          = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0')`
-	queryGenerationValue = `SELECT value FROM meta WHERE key = 'generation'`
+	queryFileByID          = `SELECT id, path, lang, content_hash, flags_hash, extract_version, grammar_hash, query_hash, parse_errors, parse_stopped, caveats FROM files WHERE id = ?`
+	queryFileByPath        = `SELECT id FROM files WHERE path_key = ?`
+	queryAllFiles          = `SELECT id FROM files ORDER BY path, id`
+	queryNameID            = `SELECT id FROM names WHERE text = ?`
+	querySymbolByID        = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.id = ?`
+	querySymbolsByName     = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.ns = ? AND s.name_id = ? ORDER BY f.path, s.span_start, s.id`
+	querySymbolsInScope    = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.scope_id = ? ORDER BY f.path, s.span_start, s.id`
+	querySymbolsByFile     = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.file_id = ? ORDER BY s.span_start, s.id`
+	queryScopesByFile      = `SELECT id, parent_id, kind, name, qualified, span_start, span_end FROM scopes WHERE file_id = ? ORDER BY span_start, id`
+	queryMacrosByFile      = `SELECT name, body, body_start, body_end, params, variadic, class, mods, guard, span_start, span_end, value, alias FROM macros WHERE file_id = ? ORDER BY span_start, id`
+	queryGuardsByFile      = `SELECT parent, kind, cond_text, branch, span_start, span_end, region_start, region_end, state, assumed FROM guards WHERE file_id = ? ORDER BY idx`
+	queryOccurrencesByFile = `SELECT span_start, span_end, name, kind, ns, args, write, guard FROM occurrences WHERE file_id = ? ORDER BY file_order`
+	queryIncludesByFile    = `SELECT ` + includeColumns + ` FROM includes i WHERE i.file_id = ? ORDER BY i.line, i.ord, i.id`
+	queryIncludesByTail    = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.tail_key = ? ORDER BY f.path, i.line, i.ord, i.id`
+	queryIncludesByRaw     = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.raw_norm = ? ORDER BY f.path, i.line, i.ord, i.id`
+	queryIncluders         = `SELECT DISTINCT f.id, f.path FROM includes i JOIN files f ON f.id = i.file_id WHERE i.resolved_file_id = ? ORDER BY f.path`
+	queryStatus            = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0')`
+	queryGenerationValue   = `SELECT value FROM meta WHERE key = 'generation'`
 )
 
 func (s *Store) withReadTx(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -116,7 +117,10 @@ func (s *Store) FileFacts(ctx context.Context, id model.FileID) (model.FileFacts
 		if err := loadGuards(ctx, tx, id, &out); err != nil {
 			return err
 		}
-		return loadIncludes(ctx, tx, id, &out)
+		if err := loadIncludes(ctx, tx, id, &out); err != nil {
+			return err
+		}
+		return loadOccurrences(ctx, tx, id, &out)
 	})
 	if err != nil {
 		return model.FileFacts{}, s.mapErr(err)
@@ -256,6 +260,37 @@ func loadIncludes(ctx context.Context, tx *sql.Tx, id model.FileID, out *model.F
 
 type rowScanner interface {
 	Scan(dest ...any) error
+}
+
+// loadOccurrences reads back the use-site occurrence facts for one file.
+func loadOccurrences(ctx context.Context, tx *sql.Tx, id model.FileID, out *model.FileFacts) error {
+	rows, err := tx.QueryContext(ctx, queryOccurrencesByFile, int64(id))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out.Occurrences = make([]model.SymbolOccurrence, 0)
+	for rows.Next() {
+		var (
+			start, end, kind, ns, args, guard int64
+			name                              string
+			write                             int
+		)
+		if err := rows.Scan(&start, &end, &name, &kind, &ns, &args, &write, &guard); err != nil {
+			return err
+		}
+		out.Occurrences = append(out.Occurrences, model.SymbolOccurrence{
+			File:  id,
+			Span:  model.Span{Start: uint32(start), End: uint32(end)},
+			Name:  name,
+			Kind:  model.OccurrenceKind(kind),
+			NS:    model.NameSpace(ns),
+			Args:  uint16(args),
+			Write: write != 0,
+			Guard: model.GuardID(guard),
+		})
+	}
+	return rows.Err()
 }
 
 func scanSymbol(sc rowScanner) (model.Symbol, error) {

@@ -576,9 +576,59 @@ type FileFacts struct {
 	Macros         []Macro
 	Includes       []IncludeEdge
 	Guards         []Guard
+	Occurrences    []SymbolOccurrence
 	ParseErrors    int
 	ParseStopped   bool
 	Caveats        []Caveat
+}
+
+// OccurrenceKind classifies a use-site name occurrence produced by extract.
+// The numbering mirrors the analysis.OccurrenceKind values so the workspace
+// snapshot can map facts into analysis syntax providers without a switch on
+// strings.
+type OccurrenceKind uint8
+
+const (
+	// OccurrenceIdent is a plain identifier use: variable reads and writes,
+	// function call callee names and enum constant uses.
+	OccurrenceIdent OccurrenceKind = iota
+	// OccurrenceCall is the parenthesized call site itself; Args holds the
+	// number of arguments for arity-based candidate filtering.
+	OccurrenceCall
+	// OccurrenceType is a type name use: type_identifiers in declarations,
+	// casts and sizeof expressions.
+	OccurrenceType
+	// OccurrenceMacro is a macro invocation use site.
+	OccurrenceMacro
+	// OccurrenceMember is a field or method access name after '.' or '->'.
+	OccurrenceMember
+)
+
+// SymbolOccurrence is one use-site name occurrence in a file. Occurrences are
+// syntactic facts: they record where a name is used so queries at a call site
+// or a plain identifier use can navigate even when the offset does not fall
+// inside any symbol's own span. Definition spans are carried by Symbol; an
+// occurrence never duplicates them.
+type SymbolOccurrence struct {
+	// File is the file containing the occurrence.
+	File FileID
+	// Span covers the name text only (the identifier token, not the whole
+	// call expression).
+	Span Span
+	// Name is the exact source spelling of the identifier.
+	Name string
+	// Kind classifies the syntactic role of the occurrence.
+	Kind OccurrenceKind
+	// NS is the lookup namespace the occurrence syntactically belongs to
+	// (Ordinary for identifiers, Tag for type names in C, Member for field
+	// accesses, Macro for invocations).
+	NS NameSpace
+	// Args is the argument count for OccurrenceCall sites; zero otherwise.
+	Args uint16
+	// Write marks assignments and other writes to the name.
+	Write bool
+	// Guard is the conditional-compilation region the occurrence sits in.
+	Guard GuardID
 }
 
 // IndexRequest is the unit of work handed from workspace to the indexer

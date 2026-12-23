@@ -189,6 +189,12 @@ type Workspace struct {
 	overlay          map[model.FileID]*overlayEntry
 	pendingEvents    map[string]pendingEvent
 	pendingReconcile bool
+	// wake wakes the Run loop when pending work appears (overlay debounce
+	// deadlines, watcher events, reconcile requests). Without it the loop can
+	// sleep on an empty select until the next unrelated event even though a
+	// debounce deadline is already due.
+	wake             chan struct{}
+	wakeOnce         sync.Once
 	watchedDirs      map[string]bool
 	headerOverrides  map[string]string
 	headerConfig     map[string]string
@@ -264,6 +270,7 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		view:            &fileView{byKey: map[string]fileEntry{}, byID: map[model.FileID]fileEntry{}},
 		overlay:         make(map[model.FileID]*overlayEntry),
 		pendingEvents:   make(map[string]pendingEvent),
+		wake:            make(chan struct{}, 1),
 		watchedDirs:     make(map[string]bool),
 		headerOverrides: make(map[string]string),
 		headerConfig:    make(map[string]string),
@@ -529,13 +536,15 @@ func (w *Workspace) DidChangeWatchedFiles(_ context.Context, events []Event) err
 	}
 	now := w.clock.Now()
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	if w.isClosedLocked() {
+		w.mu.Unlock()
 		return ErrClosed
 	}
 	for _, ev := range events {
 		w.applyPendingEventLocked(now, canonicalPath(ev.Path), ev.Kind)
 	}
+	w.mu.Unlock()
+	w.wakeRun()
 	return nil
 }
 
@@ -672,6 +681,14 @@ func (w *Workspace) Run(ctx context.Context) error {
 		case <-runCtx.Done():
 			stopTimer(timer)
 			continue
+		case <-w.wake:
+			// New pending work appeared; recompute deadlines and tick once so
+			// an already-due deadline is processed without extra latency.
+			stopTimer(timer)
+			if err := w.Tick(runCtx); err != nil && !errors.Is(err, ErrClosed) {
+				w.recordError(err)
+			}
+			continue
 		case ev, ok := <-events:
 			if !ok {
 				events = nil
@@ -706,6 +723,17 @@ func stopTimer(t *time.Timer) {
 		case <-t.C:
 		default:
 		}
+	}
+}
+
+// wakeRun nudges the Run loop so it recomputes the next debounce deadline.
+// It is a non-blocking send: the channel holds at most one token and the Run
+// loop always recomputes all pending state when it fires, so dropping
+// duplicates is safe.
+func (w *Workspace) wakeRun() {
+	select {
+	case w.wake <- struct{}{}:
+	default:
 	}
 }
 
@@ -763,6 +791,7 @@ func (w *Workspace) enqueueWatcherEvent(ev Event) {
 		w.applyPendingEventLocked(now, path, ev.Kind)
 	}
 	w.mu.Unlock()
+	w.wakeRun()
 }
 
 func (w *Workspace) handleWatcherError(err error) {
@@ -770,6 +799,7 @@ func (w *Workspace) handleWatcherError(err error) {
 	w.mu.Lock()
 	w.pendingReconcile = true
 	w.mu.Unlock()
+	w.wakeRun()
 }
 
 // Close stops the workspace, waits for Run to exit and closes the watcher.

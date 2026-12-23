@@ -188,6 +188,11 @@ func normalizeFacts(f model.FileFacts) model.FileFacts {
 	sort.SliceStable(out.Includes, func(i, j int) bool {
 		return out.Includes[i].Line < out.Includes[j].Line
 	})
+	out.Occurrences = make([]model.SymbolOccurrence, len(f.Occurrences))
+	copy(out.Occurrences, f.Occurrences)
+	for i := range out.Occurrences {
+		out.Occurrences[i].File = f.File
+	}
 	if len(f.Caveats) == 0 {
 		out.Caveats = nil
 	} else {

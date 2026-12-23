@@ -247,6 +247,12 @@ func richFacts(path string) model.FileFacts {
 		makeInclude(facts.File, 0, 35, `<sys/bar.h>`, "sys/bar.h", "bar.h", true, model.ResolutionMacroUnresolved),
 	)
 	facts.Includes[0].Guard = 0
+	facts.Occurrences = append(facts.Occurrences,
+		model.SymbolOccurrence{File: facts.File, Span: model.Span{Start: 200, End: 204}, Name: "main", Kind: model.OccurrenceIdent, NS: model.NameSpaceOrdinary, Guard: 0},
+		model.SymbolOccurrence{File: facts.File, Span: model.Span{Start: 210, End: 230}, Name: "", Kind: model.OccurrenceCall, NS: model.NameSpaceOrdinary, Args: 2, Guard: 0},
+		model.SymbolOccurrence{File: facts.File, Span: model.Span{Start: 240, End: 246}, Name: "Widget", Kind: model.OccurrenceType, NS: model.NameSpaceTag, Guard: model.NoGuard},
+		model.SymbolOccurrence{File: facts.File, Span: model.Span{Start: 250, End: 255}, Name: "value", Kind: model.OccurrenceMember, NS: model.NameSpaceMember, Write: true},
+	)
 	facts.ParseErrors = 2
 	facts.ParseStopped = true
 	facts.Caveats = []model.Caveat{model.CaveatGuardUnknown, model.CaveatParseError}

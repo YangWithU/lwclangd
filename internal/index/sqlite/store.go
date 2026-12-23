@@ -60,6 +60,9 @@ func (s *Store) ReplaceFile(ctx context.Context, facts model.FileFacts) error {
 		if err := insertIncludes(ctx, tx, facts, s.hooks.beforeChunk); err != nil {
 			return err
 		}
+		if err := insertOccurrences(ctx, tx, facts, s.hooks.beforeChunk); err != nil {
+			return err
+		}
 		if err := cleanupNames(ctx, tx); err != nil {
 			return err
 		}
@@ -138,7 +141,7 @@ func (s *Store) DeleteFile(ctx context.Context, id model.FileID) error {
 }
 
 func deleteFactsTx(ctx context.Context, tx *sql.Tx, id model.FileID) error {
-	tables := []string{"symbols", "scopes", "macros", "guards", "includes", "file_flags"}
+	tables := []string{"symbols", "scopes", "macros", "guards", "includes", "occurrences", "file_flags"}
 	for _, table := range tables {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE file_id = ?", int64(id)); err != nil {
 			return fmt.Errorf("index/sqlite: clear %s for file %d: %w", table, id, err)
@@ -350,6 +353,30 @@ func insertIncludes(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook
 		"resolved_file_id", "resolution", "guard", "is_next",
 	}
 	return insertChunked(ctx, tx, "includes", cols, rows, hook)
+}
+
+// insertOccurrences writes the use-site occurrence facts. The symbol_id
+// column from the phase-2 refs design is not populated: resolution happens at
+// query time from per-file facts (D28), so occurrences carry only the
+// syntactic name and position.
+func insertOccurrences(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
+	if len(facts.Occurrences) == 0 {
+		return nil
+	}
+	rows := make([][]any, 0, len(facts.Occurrences))
+	for i, occ := range facts.Occurrences {
+		rows = append(rows, []any{
+			int64(facts.File), i,
+			int64(occ.Span.Start), int64(occ.Span.End),
+			occ.Name, int(occ.Kind), int(occ.NS),
+			int64(occ.Args), boolInt(occ.Write), int64(occ.Guard),
+		})
+	}
+	cols := []string{
+		"file_id", "file_order", "span_start", "span_end",
+		"name", "kind", "ns", "args", "write", "guard",
+	}
+	return insertChunked(ctx, tx, "occurrences", cols, rows, hook)
 }
 
 // existingFileIDs returns the subset of include targets that are present in

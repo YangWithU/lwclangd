@@ -70,7 +70,7 @@
     0,
     0
   ],
-  "ExtractVersion": "lwclangd-extract-v1",
+  "ExtractVersion": "lwclangd-extract-v2",
   "GrammarHash": "gotreesitter-c-cpp-v1",
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
@@ -1389,6 +1389,437 @@
   "Macros": [],
   "Includes": [],
   "Guards": [],
+  "Occurrences": [
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 7,
+        "End": 11
+      },
+      "Name": "Base",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 30,
+        "End": 34
+      },
+      "Name": "area",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 58,
+        "End": 65
+      },
+      "Name": "Derived",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 75,
+        "End": 79
+      },
+      "Name": "Base",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 98,
+        "End": 102
+      },
+      "Name": "area",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 142,
+        "End": 143
+      },
+      "Name": "x",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 156,
+        "End": 165
+      },
+      "Name": "MarkEvent",
+      "Kind": 2,
+      "NS": 2,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 213,
+        "End": 219
+      },
+      "Name": "Parent",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 237,
+        "End": 241
+      },
+      "Name": "Kind",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 253,
+        "End": 258
+      },
+      "Name": "Start",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 293,
+        "End": 298
+      },
+      "Name": "Index",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 310,
+        "End": 315
+      },
+      "Name": "Token",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 323,
+        "End": 324
+      },
+      "Name": "U",
+      "Kind": 4,
+      "NS": 3,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 335,
+        "End": 341
+      },
+      "Name": "locals",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 346,
+        "End": 347
+      },
+      "Name": "n",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 365,
+        "End": 369
+      },
+      "Name": "item",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 372,
+        "End": 377
+      },
+      "Name": "items",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 393,
+        "End": 394
+      },
+      "Name": "a",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 417,
+        "End": 418
+      },
+      "Name": "k",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 420,
+        "End": 421
+      },
+      "Name": "v",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 425,
+        "End": 432
+      },
+      "Name": "mapping",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 448,
+        "End": 449
+      },
+      "Name": "b",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 470,
+        "End": 475
+      },
+      "Name": "value",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 478,
+        "End": 484
+      },
+      "Name": "lookup",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 478,
+        "End": 486
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 502,
+        "End": 503
+      },
+      "Name": "c",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 526,
+        "End": 527
+      },
+      "Name": "w",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 530,
+        "End": 534
+      },
+      "Name": "next",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 530,
+        "End": 536
+      },
+      "Name": "",
+      "Kind": 1,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 552,
+        "End": 553
+      },
+      "Name": "d",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 573,
+        "End": 574
+      },
+      "Name": "n",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 604,
+        "End": 605
+      },
+      "Name": "e",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 5655238842208223793,
+      "Span": {
+        "Start": 637,
+        "End": 642
+      },
+      "Name": "inner",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    }
+  ],
   "ParseErrors": 0,
   "ParseStopped": false,
   "Caveats": ""

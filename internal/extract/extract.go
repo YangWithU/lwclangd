@@ -14,7 +14,9 @@ import (
 // for a given extractor/grammar/query generation and are used by the indexer
 // as part of its hash fast path.
 const (
-	ExtractVersion = "lwclangd-extract-v1"
+	// ExtractVersion v2 adds use-site occurrence facts (FileFacts.Occurrences);
+	// v1-era stored facts are superseded by reindexing.
+	ExtractVersion = "lwclangd-extract-v2"
 	GrammarHash    = "gotreesitter-c-cpp-v1"
 	QueryHash      = "lwclangd-queries-v1"
 )
@@ -153,6 +155,7 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	st := newExtractState(meta.File, src, lang, &gb, errSpans, blankToks)
 	st.collectMacroClean(root)
 	st.walkTranslationUnit(root)
+	st.collectOccurrences(root)
 
 	classifyMacros(defs, st.typedefs)
 
@@ -269,6 +272,10 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	facts.Guards = gb.guards
 	if facts.Guards == nil {
 		facts.Guards = make([]model.Guard, 0)
+	}
+	facts.Occurrences = st.occurrences
+	if facts.Occurrences == nil {
+		facts.Occurrences = make([]model.SymbolOccurrence, 0)
 	}
 	facts.ParseErrors = parseErrors
 	facts.ParseStopped = parseStopped

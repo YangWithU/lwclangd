@@ -205,6 +205,24 @@ func (c *testClient) waitReady(deadline time.Duration) {
 	c.t.Fatal("index never became ready")
 }
 
+// waitHeaderReady polls until the header file has indexed symbols. Cross-file
+// navigation (declaration lookups into included headers) requires the header
+// facts to be present, and background indexing reaches it after the main
+// source file.
+func (c *testClient) waitHeaderReady(deadline time.Duration) {
+	c.t.Helper()
+	limit := time.Now().Add(deadline)
+	for time.Now().Before(limit) {
+		msg := c.response(c.request("textDocument/documentSymbol", map[string]any{
+			"textDocument": map[string]any{"uri": c.headerURI()},
+		}), time.Until(limit))
+		if res, ok := msg["result"].([]any); ok && len(res) > 0 {
+			return
+		}
+	}
+	c.t.Fatal("header index never became ready")
+}
+
 func (c *testClient) mainURI() string {
 	return "file://" + filepath.ToSlash(filepath.Join(c.cwd, "src", "main.c"))
 }
