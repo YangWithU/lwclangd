@@ -57,6 +57,9 @@ type testFacts struct {
 	// occLookupHook, when set, runs on every OccurrencesByName page fetch;
 	// tests use it to simulate a generation bump mid-stream.
 	occLookupHook func()
+
+	// includeFn supplies include completion candidates for C3 tests.
+	includeFn func(context.Context, model.FileID, string, bool) []IncludeCompletion
 }
 
 type testOccNameKey struct {
@@ -251,6 +254,13 @@ func (f *testFacts) ExprAt(file model.FileID, offset uint32) (Expr, bool) {
 
 func (f *testFacts) Occurrences(file model.FileID) []Occurrence {
 	return f.occs[file]
+}
+
+func (f *testFacts) CompleteInclude(ctx context.Context, file model.FileID, spelling string, angled bool) []IncludeCompletion {
+	if f.includeFn == nil {
+		return nil
+	}
+	return f.includeFn(ctx, file, spelling, angled)
 }
 
 func (f *testFacts) Initializer(file model.FileID, sym model.SymbolID) (Expr, bool) {

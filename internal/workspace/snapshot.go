@@ -28,6 +28,7 @@ type Snapshot struct {
 	headerOverrides  map[string]string
 	headerConfig     map[string]string
 	generation       uint64
+	ws               *Workspace
 
 	mu        sync.Mutex
 	headerCtx map[model.FileID]headerCtxResult
@@ -76,6 +77,7 @@ func (w *Workspace) newSnapshot() *Snapshot {
 		headerOverrides:  overrides,
 		headerConfig:     headerCfg,
 		headerCtx:        make(map[model.FileID]headerCtxResult),
+		ws:               w,
 	}
 	if w.store != nil {
 		if gen, err := w.store.Generation(context.Background()); err == nil {

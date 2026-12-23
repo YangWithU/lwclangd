@@ -543,3 +543,118 @@ func TestCLICommandCodes(t *testing.T) {
 		t.Fatalf("unknown subcommand: code=%d err=%v", code, err)
 	}
 }
+
+// TestCompletionAndSignatureHelpE2E exercises the full adapter path: the
+// overlay text drives C2/C3 context recognition, include completion goes
+// through the workspace provider, and signatureHelp resolves the callee from
+// the snapshot.
+func TestCompletionAndSignatureHelpE2E(t *testing.T) {
+	dir := makeWorkspace(t)
+	c := startClient(t, dir, "")
+
+	// C2 identifier completion inside main: local is visible after its
+	// declaration, and compute/my_int come from the file and include closure.
+	comp := c.response(c.request("textDocument/completion", map[string]any{
+		"textDocument": map[string]any{"uri": c.mainURI()},
+		"position":     map[string]any{"line": 3, "character": 4},
+	}), 10*time.Second)
+	list, ok := comp["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("completion result = %v", comp)
+	}
+	items, _ := list["items"].([]any)
+	labels := make(map[string]bool)
+	for _, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			if label, ok := m["label"].(string); ok {
+				labels[label] = true
+			}
+		}
+	}
+	for _, want := range []string{"local", "compute", "my_int"} {
+		if !labels[want] {
+			t.Errorf("completion missing %q: %v", want, labels)
+		}
+	}
+
+	// C3 include completion for the existing #include line.
+	inc := c.response(c.request("textDocument/completion", map[string]any{
+		"textDocument": map[string]any{"uri": c.mainURI()},
+		"position":     map[string]any{"line": 0, "character": 12},
+	}), 10*time.Second)
+	incList, ok := inc["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("include completion result = %v", inc)
+	}
+	incItems, _ := incList["items"].([]any)
+	foundHeader := false
+	for _, item := range incItems {
+		if m, ok := item.(map[string]any); ok && m["label"] == "api.h" {
+			foundHeader = true
+		}
+	}
+	if !foundHeader {
+		t.Fatalf("include completion missing api.h: %v", incItems)
+	}
+
+	// C5 signatureHelp at compute(|42).
+	pos := positionIn(t, mainSource, "compute(42)")
+	pos["character"] = pos["character"].(int) + len("compute(")
+	sig := c.response(c.request("textDocument/signatureHelp", map[string]any{
+		"textDocument": map[string]any{"uri": c.mainURI()},
+		"position":     pos,
+	}), 10*time.Second)
+	sigResult, ok := sig["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("signatureHelp result = %v", sig)
+	}
+	sigs, _ := sigResult["signatures"].([]any)
+	if len(sigs) == 0 {
+		t.Fatalf("signatureHelp returned no signatures: %v", sigResult)
+	}
+	first, _ := sigs[0].(map[string]any)
+	if label, _ := first["label"].(string); !strings.Contains(label, "compute") {
+		t.Fatalf("signature label = %q", label)
+	}
+
+	// didChange updates the overlay immediately: an #include typed in the new
+	// text completes from the new content even while facts are still stale.
+	changed := "#include \"ap\nint main(void) { return 0; }\n"
+	c.notify("textDocument/didChange", map[string]any{
+		"textDocument":   map[string]any{"uri": c.mainURI(), "version": 2},
+		"contentChanges": []any{map[string]any{"text": changed}},
+	})
+	changedInc := c.response(c.request("textDocument/completion", map[string]any{
+		"textDocument": map[string]any{"uri": c.mainURI()},
+		"position":     map[string]any{"line": 0, "character": 12},
+	}), 10*time.Second)
+	changedList, ok := changedInc["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("changed completion result = %v", changedInc)
+	}
+	changedItems, _ := changedList["items"].([]any)
+	foundChanged := false
+	for _, item := range changedItems {
+		if m, ok := item.(map[string]any); ok && m["label"] == "api.h" {
+			foundChanged = true
+		}
+	}
+	if !foundChanged {
+		t.Fatalf("completion after didChange missing api.h: %v", changedItems)
+	}
+
+	shutdownID := c.request("shutdown", nil)
+	if resp := c.response(shutdownID, 10*time.Second); resp["error"] != nil {
+		t.Fatalf("shutdown = %v", resp)
+	}
+	c.notify("exit", nil)
+	_ = c.in.Close()
+	select {
+	case code := <-c.done:
+		if code != 0 {
+			t.Fatalf("shutdown+exit code = %d, want 0", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not exit")
+	}
+}

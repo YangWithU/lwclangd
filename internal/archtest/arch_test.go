@@ -242,3 +242,52 @@ func checkFileImportsOnly(t *testing.T, root, rel string, forbidden string) {
 		}
 	}
 }
+
+// TestCompletionSnapshotIsolation enforces the completion/signatureHelp single
+// snapshot invariant (design 4.2): the app query adapter captures the engine
+// once per request and must not reach into the workspace directly. Analysis
+// already cannot import workspace (TestImportBoundaries).
+func TestCompletionSnapshotIsolation(t *testing.T) {
+	root := moduleRoot(t)
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, filepath.Join(root, "internal", "app", "adapter.go"), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("parse adapter.go: %v", err)
+	}
+	for _, method := range []string{"Completion", "SignatureHelp"} {
+		var fn *ast.FuncDecl
+		for _, decl := range file.Decls {
+			f, ok := decl.(*ast.FuncDecl)
+			if ok && f.Recv != nil && f.Name != nil && f.Name.Name == method {
+				fn = f
+				break
+			}
+		}
+		if fn == nil {
+			t.Fatalf("adapter method %s not found", method)
+		}
+		engineCalls := 0
+		workspaceUses := 0
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CallExpr:
+				if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "a" && sel.Sel.Name == "engine" {
+						engineCalls++
+					}
+				}
+			case *ast.SelectorExpr:
+				if id, ok := x.X.(*ast.Ident); ok && id.Name == "a" && x.Sel.Name == "ws" {
+					workspaceUses++
+				}
+			}
+			return true
+		})
+		if engineCalls != 1 {
+			t.Errorf("%s calls a.engine() %d times, want exactly one snapshot", method, engineCalls)
+		}
+		if workspaceUses != 0 {
+			t.Errorf("%s accesses a.ws directly (%d uses); it must use the snapshot", method, workspaceUses)
+		}
+	}
+}

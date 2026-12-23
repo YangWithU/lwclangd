@@ -213,6 +213,8 @@ type Workspace struct {
 	dirCache    map[string][]string
 	fuzzyGen    uint64
 	fuzzy       *fuzzyIndex
+	incCacheGen uint64
+	incCache    map[string][]includeDirEntry
 
 	lifeMu     sync.Mutex
 	running    bool
@@ -276,6 +278,7 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		headerOverrides: make(map[string]string),
 		headerConfig:    make(map[string]string),
 		dirCache:        make(map[string][]string),
+		incCache:        make(map[string][]includeDirEntry),
 	}
 	base := workspaceBaseDir(cfg, roots)
 	for k, v := range o.headerConfig {

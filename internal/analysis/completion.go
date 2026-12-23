@@ -233,10 +233,14 @@ func (e *Engine) collectIncludeCompletions(ctx context.Context, env *queryEnv, c
 		if ctx.Err() != nil {
 			break
 		}
-		if cand.Label == "" || seen[cand.Label] {
+		if cand.Label == "" {
 			continue
 		}
-		seen[cand.Label] = true
+		key := cand.Label + "\x00" + cand.Path
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		if len(items) >= maxCompletionItems {
 			incomplete = true
 			break
@@ -510,7 +514,6 @@ func (env *queryEnv) identifierCompletionCandidates(ctx context.Context, prefix,
 			add(s, false)
 		}
 	}
-	out = append(out, env.macroCompletionCandidates(prefix, lowerPrefix, offset)...)
 	return out
 }
 

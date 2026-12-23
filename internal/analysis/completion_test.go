@@ -157,7 +157,7 @@ func TestCompletionUnknownReceiverIsEmpty(t *testing.T) {
 	}
 }
 
-func TestCompletionVisibleSymbolsAndMacros(t *testing.T) {
+func TestCompletionVisibleSymbols(t *testing.T) {
 	const file = model.FileID(1)
 	const (
 		fileScope model.ScopeID = 1
@@ -180,12 +180,11 @@ func TestCompletionVisibleSymbolsAndMacros(t *testing.T) {
 		{ID: fnScope, Parent: fileScope, Kind: model.ScopeFunction, Name: "f", Span: model.Span{Start: 0, End: 50}},
 		{ID: block, Parent: fnScope, Kind: model.ScopeBlock, Span: model.Span{Start: 0, End: 40}},
 	}
-	ff.Macros = []model.Macro{{File: file, Name: "use_hal_driver", Span: model.Span{Start: 0, End: 10}, Class: model.MacroConstant}}
 	f := newTestFacts().addFile(ff).addContent(file, "usr")
 	e := New(f, nil)
 	list := e.Completion(context.Background(), Query{File: file, Offset: 3})
 	labels := completionLabels(list.Items)
-	for _, want := range []string{"usr_fifo_put", "USART1", "usr_tmp", "use_hal_driver"} {
+	for _, want := range []string{"usr_fifo_put", "USART1", "usr_tmp"} {
 		if !labels[want] {
 			t.Errorf("missing symbol %q: %v", want, labels)
 		}
@@ -234,6 +233,35 @@ func TestCompletionLimit(t *testing.T) {
 	}
 	if !list.IsIncomplete {
 		t.Fatal("truncated list must set IsIncomplete")
+	}
+}
+
+func TestCompletionIncludePath(t *testing.T) {
+	const file = model.FileID(1)
+	src := "#include \"stm32"
+	var gotSpelling string
+	var gotAngled bool
+	f := newTestFacts().addFile(fileFacts(file, "/w/src/a.c")).addContent(file, src)
+	f.includeFn = func(_ context.Context, _ model.FileID, spelling string, angled bool) []IncludeCompletion {
+		gotSpelling, gotAngled = spelling, angled
+		return []IncludeCompletion{
+			{Label: "stm32f1xx.h", Path: "/w/inc/stm32f1xx.h"},
+			{Label: "stm32f1xx_hal.h", Path: "/w/inc/stm32f1xx_hal.h"},
+			{Label: "stm32f1xx.h", Path: "/w/other/stm32f1xx.h"},
+		}
+	}
+	e := New(f, nil)
+	list := e.Completion(context.Background(), Query{File: file, Offset: uint32(len(src))})
+	if gotSpelling != "stm32" || gotAngled {
+		t.Fatalf("provider request = %q angled=%v", gotSpelling, gotAngled)
+	}
+	if len(list.Items) != 3 {
+		t.Fatalf("items = %d, want 3 (ambiguous paths kept)", len(list.Items))
+	}
+	for _, item := range list.Items {
+		if !item.IsFile {
+			t.Errorf("item %q is not a file", item.Label)
+		}
 	}
 }
 
