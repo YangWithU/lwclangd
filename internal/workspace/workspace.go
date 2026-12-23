@@ -193,17 +193,17 @@ type Workspace struct {
 	// deadlines, watcher events, reconcile requests). Without it the loop can
 	// sleep on an empty select until the next unrelated event even though a
 	// debounce deadline is already due.
-	wake             chan struct{}
-	wakeOnce         sync.Once
-	watchedDirs      map[string]bool
-	headerOverrides  map[string]string
-	headerConfig     map[string]string
-	closed           bool
-	scanning         bool
-	initialDone      bool
-	updates          UpdateCounts
-	errCount         int
-	lastErr          error
+	wake            chan struct{}
+	wakeOnce        sync.Once
+	watchedDirs     map[string]bool
+	headerOverrides map[string]string
+	headerConfig    map[string]string
+	closed          bool
+	scanning        bool
+	initialDone     bool
+	updates         UpdateCounts
+	errCount        int
+	lastErr         error
 
 	fsGen atomic.Uint64
 

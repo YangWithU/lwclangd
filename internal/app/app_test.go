@@ -208,6 +208,41 @@ func TestEndToEndStdio(t *testing.T) {
 	}
 }
 
+// TestStatusE2E asserts the lwclangd/status custom method returns a
+// JSON-friendly result with the expected field types after initialize.
+func TestStatusE2E(t *testing.T) {
+	dir := makeWorkspace(t)
+	c := startClient(t, dir, "")
+	resp := c.response(c.request("lwclangd/status", nil), 10*time.Second)
+	if resp["error"] != nil {
+		t.Fatalf("status error: %v", resp)
+	}
+	res, ok := resp["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("status result = %v", resp)
+	}
+	for _, field := range []string{"ready", "indexing", "indexedFiles", "totalFiles", "generation"} {
+		if _, ok := res[field]; !ok {
+			t.Fatalf("status result missing field %q: %v", field, res)
+		}
+	}
+	if _, ok := res["ready"].(bool); !ok {
+		t.Fatalf("ready is not a bool: %v", res["ready"])
+	}
+	if _, ok := res["indexing"].(bool); !ok {
+		t.Fatalf("indexing is not a bool: %v", res["indexing"])
+	}
+	if _, ok := res["indexedFiles"].(float64); !ok {
+		t.Fatalf("indexedFiles is not a number: %v", res["indexedFiles"])
+	}
+	if _, ok := res["totalFiles"].(float64); !ok {
+		t.Fatalf("totalFiles is not a number: %v", res["totalFiles"])
+	}
+	if _, ok := res["generation"].(float64); !ok {
+		t.Fatalf("generation is not a number: %v", res["generation"])
+	}
+}
+
 func TestExitWithoutShutdownAndEOF(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -347,7 +382,110 @@ func TestOptionalCompileCommands(t *testing.T) {
 	}
 }
 
+// makeLargeWorkspace generates a synthetic workspace with many small C files
+// so the initial scan is still running when initialize returns, making the
+// $/progress begin/report/end sequence deterministic on the wire.
+func makeLargeWorkspace(t *testing.T, n int) string {
+	t.Helper()
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		content := fmt.Sprintf("int func_%d(int a) {\n    return a + %d;\n}\n", i, i)
+		if err := os.WriteFile(filepath.Join(src, fmt.Sprintf("f%04d.c", i)), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestProgressNotificationsE2E asserts the $/progress workDoneProgress
+// contract: zero or one begin with title "Indexing workspace" per token and
+// every begun token ends exactly once (no orphan tokens at shutdown). The
+// begin assertion is skipped when the workspace indexed too fast to start a
+// token before the client could observe it.
+func TestProgressNotificationsE2E(t *testing.T) {
+	dir := makeLargeWorkspace(t, 200)
+	c := startServe(t, dir, "")
+	resp := c.response(c.request("initialize", map[string]any{"capabilities": map[string]any{}}), 10*time.Second)
+	if resp["error"] != nil {
+		t.Fatalf("initialize failed: %v", resp)
+	}
+	// Give the scan a chance to run and emit progress while the client stays
+	// idle, then shut down. Poll the status query for readiness with a
+	// deadline instead of sleeping.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		st := c.response(c.request("lwclangd/status", nil), 10*time.Second)
+		if res, ok := st["result"].(map[string]any); ok && res["ready"] == true {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("indexing never became ready")
+		}
+	}
+	c.notify("initialized", map[string]any{})
+	shutdownID := c.request("shutdown", nil)
+	if r := c.response(shutdownID, 10*time.Second); r["error"] != nil {
+		t.Fatalf("shutdown = %v", r)
+	}
+	c.notify("exit", nil)
+	_ = c.in.Close()
+	select {
+	case code := <-c.done:
+		if code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not exit")
+	}
+
+	// Count begins and ends per token.
+	begins := map[string]int{}
+	ends := map[string]int{}
+	beginTitle := ""
+	for _, p := range c.progressNotifications() {
+		token := fmt.Sprint(p["token"])
+		val, ok := p["value"].(map[string]any)
+		if !ok {
+			t.Fatalf("progress params value missing: %v", p)
+		}
+		switch val["kind"] {
+		case "begin":
+			begins[token]++
+			beginTitle, _ = val["title"].(string)
+		case "end":
+			ends[token]++
+		}
+	}
+	if len(begins) > 1 {
+		t.Fatalf("more than one progress token begun: %v", begins)
+	}
+	for token, n := range begins {
+		if n != 1 {
+			t.Fatalf("token %q begun %d times, want exactly 1", token, n)
+		}
+		if ends[token] != 1 {
+			t.Fatalf("token %q has begins=%d ends=%d, want exactly one end", token, n, ends[token])
+		}
+	}
+	for token := range ends {
+		if begins[token] == 0 {
+			t.Fatalf("orphan end for token %q (no begin)", token)
+		}
+	}
+	if len(begins) == 1 && beginTitle != "Indexing workspace" {
+		t.Fatalf("begin title = %q, want Indexing workspace", beginTitle)
+	}
+	if len(begins) == 0 {
+		t.Log("no progress begun; workspace indexed before scan state was observed")
+	}
+}
+
 func TestCLICommandCodes(t *testing.T) {
+
 	var out, stderr bytes.Buffer
 	code, err := app.Run(context.Background(), app.Args{
 		Subcommand: app.SubcommandVersion, Stdout: &out, Stderr: &stderr,

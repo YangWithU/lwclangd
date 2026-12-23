@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +26,10 @@ type testClient struct {
 	nextID  int
 	frames  chan map[string]any
 	readErr chan error
+
+	// progress records every received $/progress notification (parsed params).
+	progressMu   sync.Mutex
+	progressRecs []map[string]any
 }
 
 func startServe(t *testing.T, cwd string, configPath string) *testClient {
@@ -70,7 +75,7 @@ type frameReader struct{ r io.Reader }
 func (c *testClient) readLoop() {
 	fr := &frameReader{r: c.out}
 	for {
-		msg, err := fr.nextErr()
+		msg, err := fr.nextErrWithClient(c)
 		if err != nil {
 			c.readErr <- err
 			return
@@ -79,7 +84,7 @@ func (c *testClient) readLoop() {
 	}
 }
 
-func (f *frameReader) nextErr() (map[string]any, error) {
+func (f *frameReader) nextErrWithClient(c *testClient) (map[string]any, error) {
 	headers := make(map[string]string)
 	for {
 		line, err := readLineErr(f.r)
@@ -107,6 +112,12 @@ func (f *frameReader) nextErr() (map[string]any, error) {
 	if err := json.Unmarshal(body, &msg); err != nil {
 		return nil, fmt.Errorf("decode json: %w", err)
 	}
+	if m, ok := msg["method"].(string); ok && m == "$/progress" {
+		params, _ := msg["params"].(map[string]any)
+		c.progressMu.Lock()
+		c.progressRecs = append(c.progressRecs, params)
+		c.progressMu.Unlock()
+	}
 	return msg, nil
 }
 
@@ -126,7 +137,7 @@ func readLineErr(r io.Reader) (string, error) {
 
 func (f *frameReader) next(t *testing.T) map[string]any {
 	t.Helper()
-	msg, err := f.nextErr()
+	msg, err := f.nextErrWithClient(nil)
 	if err != nil {
 		t.Fatalf("read frame: %v", err)
 	}
@@ -225,6 +236,15 @@ func (c *testClient) waitHeaderReady(deadline time.Duration) {
 
 func (c *testClient) mainURI() string {
 	return "file://" + filepath.ToSlash(filepath.Join(c.cwd, "src", "main.c"))
+}
+
+// progressNotifications returns a copy of every recorded $/progress params.
+func (c *testClient) progressNotifications() []map[string]any {
+	c.progressMu.Lock()
+	defer c.progressMu.Unlock()
+	out := make([]map[string]any, len(c.progressRecs))
+	copy(out, c.progressRecs)
+	return out
 }
 
 func (c *testClient) headerURI() string {

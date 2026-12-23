@@ -232,6 +232,7 @@ const (
 	queryDocumentSymbol
 	queryWorkspaceSymbol
 	queryDocumentHighlight
+	queryStatus
 )
 
 type methodSpec struct {
@@ -264,6 +265,8 @@ func lookupMethod(method string) (methodSpec, bool) {
 		return methodSpec{kind: queryHover, heavy: false}, true
 	case protocol.MethodTextDocumentDocumentHighlight:
 		return methodSpec{kind: queryDocumentHighlight, heavy: false}, true
+	case MethodStatus:
+		return methodSpec{kind: queryStatus, heavy: false}, true
 	default:
 		return methodSpec{}, false
 	}
@@ -822,6 +825,12 @@ func (sess *session) callService(ctx context.Context, kind queryKind, req queryR
 			return nil, err
 		}
 		return sess.mapHighlights(req.file, hs), nil
+	case queryStatus:
+		st, err := svc.Status(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return st, nil
 	default:
 		return nil, errors.New("lsp: unknown query kind")
 	}

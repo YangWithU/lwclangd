@@ -113,6 +113,8 @@ func (sess *session) pathFor(file model.FileID) (string, bool) {
 
 func (sess *session) parseQuery(spec methodSpec, params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
 	switch spec.kind {
+	case queryStatus:
+		return queryRequest{kind: queryStatus}, nil
 	case queryWorkspaceSymbol:
 		return sess.parseWorkspaceSymbolQuery(params)
 	case queryDocumentSymbol:

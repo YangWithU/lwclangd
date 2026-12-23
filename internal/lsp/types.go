@@ -111,9 +111,13 @@ type FileEvent struct {
 
 // Status is a readiness snapshot for tests and LSP status reporting.
 type Status struct {
-	Ready        bool
-	Indexing     bool
-	IndexedFiles int
-	TotalFiles   int
-	Generation   uint64
+	Ready        bool   `json:"ready"`
+	Indexing     bool   `json:"indexing"`
+	IndexedFiles int    `json:"indexedFiles"`
+	TotalFiles   int    `json:"totalFiles"`
+	Generation   uint64 `json:"generation"`
 }
+
+// MethodStatus is the server-specific readiness query. It is a custom method
+// (not part of the LSP standard) and a fast query by design.
+const MethodStatus = "lwclangd/status"
