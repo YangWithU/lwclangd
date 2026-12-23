@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"lwclangd/internal/extract/macrotable"
 	"lwclangd/internal/model"
 	"lwclangd/internal/parse"
 )
@@ -16,8 +17,10 @@ import (
 const (
 	// ExtractVersion v3 interns occurrence names into the names table
 	// (schema v3 occurrences.name_id) so by-name lookups can stream results;
-	// older stored facts are superseded by reindexing.
-	ExtractVersion = "lwclangd-extract-v3"
+	// older stored facts are superseded by reindexing. The macro-table
+	// revision is appended so a table change invalidates stored facts
+	// (MACRO_TABLE_DESIGN §5 cache invalidation).
+	ExtractVersion = "lwclangd-extract-v3-" + macrotable.TableVersion
 	GrammarHash    = "gotreesitter-c-cpp-v1"
 	QueryHash      = "lwclangd-queries-v1"
 )
@@ -63,6 +66,25 @@ type Option func(*Extractor)
 // mark the resulting guard as assumed.
 func WithAssumeUndefined(v bool) Option {
 	return func(e *Extractor) { e.assumeUndefined = v }
+}
+
+// WithMacroTable injects the built-in vendor macro table entries. Entries go
+// through the same CondDefine channel as user defines but at lower priority:
+// user/build defines (WithDefines, Meta.Defines) and in-file #define win on
+// name conflicts because mergeMacroTableDefs drops table entries whose name
+// already exists (MACRO_TABLE_DESIGN §1.2 merge order). The slice is copied
+// at construction; Extractor stays immutable and concurrency-safe (D42).
+func WithMacroTable(entries []macrotable.Entry) Option {
+	return func(e *Extractor) {
+		injected := make([]CondDefine, 0, len(entries))
+		for _, en := range entries {
+			if !validCondIdent(en.Name) || strings.ContainsAny(en.Body, "\r\n") {
+				continue
+			}
+			injected = append(injected, CondDefine{Name: en.Name, Body: en.Body})
+		}
+		e.defines = append(e.defines, injected...)
+	}
 }
 
 // Extractor owns extraction and optional blank-and-reparse repair. It is
