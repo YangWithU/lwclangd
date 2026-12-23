@@ -101,7 +101,7 @@ func newSynthTestEnv(t *testing.T) (string, *workspace.Snapshot, *analysis.Engin
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	env, err := newIndexEnv(Args{CWD: dst, Stderr: &stderr})
+	env, err := newIndexEnv(context.Background(), Args{CWD: dst, Stderr: &stderr})
 	if err != nil {
 		t.Fatalf("newIndexEnv: %v (stderr=%s)", err, stderr.String())
 	}

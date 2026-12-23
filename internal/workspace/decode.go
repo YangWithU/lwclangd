@@ -130,6 +130,11 @@ func (w *Workspace) includeDirsForPath(cfg *config.Config, roots []rootInfo, pat
 	for _, inc := range w.rootIncludeDirs(roots, rootIdx) {
 		out = appendUniquePath(out, seen, inc)
 	}
+	if cfg != nil {
+		for _, inc := range cfg.ImplicitIncludes {
+			out = appendUniquePath(out, seen, inc)
+		}
+	}
 	return out
 }
 
@@ -169,11 +174,43 @@ func (w *Workspace) effectiveFlagsFor(cfg *config.Config, roots []rootInfo, path
 	if rootIdx >= 0 && rootIdx < len(roots) && len(roots[rootIdx].root.Defines) > 0 {
 		f.Defines = append(f.Defines, roots[rootIdx].root.Defines...)
 	}
+	f.Defines = appendPlatformDefines(f.Defines, cfg)
 	f.Defines = dedupeStrings(f.Defines)
 	f.Undefines = dedupeStrings(f.Undefines)
 	f.FlagsHash = computeFlagsHash(f, true)
 	f.ExtractHash = computeFlagsHash(f, false)
 	return f
+}
+
+// appendPlatformDefines appends target-profile defines whose macro name is not
+// already defined by user/root/compile_commands configuration. User defines
+// keep precedence and are never dropped.
+func appendPlatformDefines(dst []string, cfg *config.Config) []string {
+	if cfg == nil || len(cfg.PlatformDefines) == 0 {
+		return dst
+	}
+	seen := make(map[string]bool, len(dst)+len(cfg.PlatformDefines))
+	for _, d := range dst {
+		seen[defineName(d)] = true
+	}
+	for _, d := range cfg.PlatformDefines {
+		name := defineName(d)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		dst = append(dst, d)
+	}
+	return dst
+}
+
+func defineName(d string) string {
+	s := strings.TrimSpace(d)
+	s = strings.TrimPrefix(s, "-D")
+	if i := strings.IndexByte(s, '='); i >= 0 {
+		return s[:i]
+	}
+	return s
 }
 
 func dedupeStrings(in []string) []string {

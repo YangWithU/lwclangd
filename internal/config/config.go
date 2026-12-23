@@ -23,6 +23,9 @@ const (
 	DefaultWorkspacePriority = 1
 	// DefaultLibraryPriority is the default priority of a library root.
 	DefaultLibraryPriority = 10
+	// DefaultSysrootRootName is the stable name of the implicit sysroot root
+	// injected by the composition root when no user root uses it.
+	DefaultSysrootRootName = "sysroot"
 	// DefaultMemoryLimitMB is the default workspace memory limit in MiB.
 	DefaultMemoryLimitMB = 200
 )
@@ -115,6 +118,23 @@ type Config struct {
 	// Makefile holds the optional imported Makefile parse result, or nil when
 	// no Makefile was found. Priority: compile_commands > Makefile > TOML.
 	Makefile *makefile.Result
+	// ImplicitIncludes are extra include directories appended to every file's
+	// include search path after root and compile_commands includes. They are
+	// populated by the composition root (for example from the bundled
+	// sysroot) and are never read from .lwclangd.toml.
+	ImplicitIncludes []string
+	// PlatformDefines are target-profile -D defines (NAME or NAME=BODY)
+	// injected into every indexed file at the lowest precedence: a user or
+	// compile_commands define with the same name wins, and an in-file
+	// #define/#undef still overrides it. They are populated by the
+	// composition root and are never read from .lwclangd.toml.
+	PlatformDefines []string
+	// LazyRoots lists root paths whose files are indexed on demand when an
+	// include resolves to them instead of being walked during the initial
+	// scan. The bundled sysroot uses this so a workspace only pays for the
+	// system headers it actually includes. Populated by the composition root,
+	// never read from .lwclangd.toml.
+	LazyRoots []string
 }
 
 // Default returns the built-in configuration used when no .lwclangd.toml is
@@ -526,6 +546,9 @@ func cloneConfig(cfg *Config) *Config {
 	out.Index.Exclude = cloneStrings(cfg.Index.Exclude)
 	out.MacroTable.Enable = cloneStrings(cfg.MacroTable.Enable)
 	out.MacroTable.Disable = cloneStrings(cfg.MacroTable.Disable)
+	out.ImplicitIncludes = cloneStrings(cfg.ImplicitIncludes)
+	out.PlatformDefines = cloneStrings(cfg.PlatformDefines)
+	out.LazyRoots = cloneStrings(cfg.LazyRoots)
 	if cfg.Roots != nil {
 		out.Roots = make([]model.Root, len(cfg.Roots))
 		for i, r := range cfg.Roots {

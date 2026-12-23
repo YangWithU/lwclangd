@@ -252,6 +252,14 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 		if sig == "" {
 			sig = def.name
 		}
+		// Synthetic definitions injected from -D/platform defines have no
+		// source location (spanStart < 0). Keep them as macro facts (for
+		// hover/expansion/guard evaluation) but do not emit a file symbol:
+		// a bogus zero-width symbol would outrank real declarations in
+		// completion and pollute file symbol lists.
+		if def.spanStart < 0 {
+			continue
+		}
 		st.addSymbol(model.Symbol{
 			Name:          def.name,
 			QualifiedName: def.name,

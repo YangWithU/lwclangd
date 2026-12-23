@@ -168,6 +168,7 @@ type rootInfo struct {
 	encoding     string
 	priority     int
 	kind         model.RootKind
+	lazy         bool
 }
 
 func buildRootInfos(cfg *config.Config) []rootInfo {
@@ -175,6 +176,10 @@ func buildRootInfos(cfg *config.Config) []rootInfo {
 		return nil
 	}
 	infos := make([]rootInfo, 0, len(cfg.Roots))
+	lazy := make(map[string]bool, len(cfg.LazyRoots))
+	for _, p := range cfg.LazyRoots {
+		lazy[PathKey(canonicalPath(p))] = true
+	}
 	for i, r := range cfg.Roots {
 		ri := rootInfo{
 			root:        r,
@@ -186,6 +191,7 @@ func buildRootInfos(cfg *config.Config) []rootInfo {
 			kind:        r.Kind,
 		}
 		ri.pathKey = PathKey(ri.path)
+		ri.lazy = lazy[ri.pathKey]
 		for _, inc := range r.Includes {
 			ri.includeSpecs = append(ri.includeSpecs, canonicalPath(inc))
 		}

@@ -220,3 +220,17 @@
 
 一期与二期的技术决策已按编号记录在 `docs/IMPLEMENTATION_MAP.md`（D01–D76 及对应设计文档）。
 本 Journal 从第三期对齐开始完整逐条记录；历史决策以 IMPLEMENTATION_MAP 为准，不重复抄录。
+
+### P3-022 sysroot 运行时集成
+- **决策**：app 启动时按既有缓存目录策略调用 `sysroot.Materialize`，失败只告警并继续启动；成功后把
+  sysroot 作为隐式 `library` root（`headers_only=true`、默认 library priority、稳定名 `sysroot`）
+  加入已加载配置，并把 `IncludeDirs()` 作为隐式 include 目录（排在工程/compile_commands include
+  之后）和 `PredefinedDefines()` 作为最低优先级平台 defines 注入所有文件；不修改用户 `.lwclangd.toml`。
+  平台 define 与用户/root/compile_commands define 同名时保留用户定义；源码 `#define/#undef` 仍覆盖注入。
+  隐式 sysroot root 采用按需（lazy）索引：初始扫描跳过，include 解析到 sysroot 头时才入队索引，并在
+  目标头入库后重解析引用它的 include 边。注入的合成 define 不再生成零宽 `Symbol`（保留 `Macro` 事实），
+  避免大量平台宏挤占 completion 结果。
+- **理由**：全量索引 1533 个 sysroot 头在测试中 10 秒仅完成约 178 个（单文件 SQLite 写入开销），会拖垮
+  启动与 E2E 超时；按需索引只覆盖实际 include 闭包，默认工程几乎零开销。`extract` 的透明宏递归补环检测，
+  处理 GCC `stdbool.h` 的 `bool`/`_Bool` 条件分支互定义。
+- **状态**：已定（已实现）。
