@@ -100,3 +100,23 @@
 
 - 目标默认 Linux/glibc/x86_64；若产品实际为 ARM/MIPS 或 musl，需调整 sysroot 与 profile。
 - 主工作区存在其他会话的未提交改动；第三期实现继续在独立 worktree 进行，合入前再处理这些改动。
+
+## 5. 实施状态（2026-12-24）
+
+M0～M5 主体已实现并合入 `phase3-integ`：
+
+- M0 hover 默认简洁 + `[hover] debug` + 宏候选排序：已实现。
+- M1 hide-set 宏展开包与 hover `Expands to:`：已实现。
+- M2 内嵌 sysroot + Linux 平台预定义宏 + 懒索引：已实现；`#include_next` 已修复。
+- M3 递归 Makefile `Scopes` + 按目录 flags + config/workspace 分层：已实现。
+- M4 `*.pb-c.h` 统一索引与 fake protobuf-c 夹具：已实现。
+- M5 `synth-ac` 50 条查询执行器：**50/50 通过，0 known gap**。
+
+额外修复（由语料/集成发现）：
+
+- 初始 include 解析顺序解耦（文件入库后定向重解析 include 边）。
+- typedef 签名重复 `typedef` 前缀、`typeDefinition` 回退到 typedef 声明。
+- 调用实参内 occurrence 递归采集。
+- 宏冲突分类按 guard 层选择（互斥条件分支不再误判 opaque）。
+
+已知限制：系统头懒索引（只有被 include/打开才入索引）；`#include_next` 对“通过祖先 `-I` 目录找到的子目录头”未跟踪来源目录，采用排除自身的保守回退；sysroot 固定 Linux/glibc/x86_64（glibc 2.44 + linux-api-headers 7.1 + GCC 16.2.1）；`#undef` 精确时间线仍不做。
