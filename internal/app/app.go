@@ -267,7 +267,8 @@ func macroTableNamespaces(mt config.MacroTableConfig) []string {
 	return out
 }
 
-func cacheDir(cfg *config.Config, cwd string) (string, error) {	if cfg != nil && cfg.Index.CacheDir != "" {
+func cacheDir(cfg *config.Config, cwd string) (string, error) {
+	if cfg != nil && cfg.Index.CacheDir != "" {
 		return cfg.Index.CacheDir, nil
 	}
 	base := os.Getenv("XDG_CACHE_HOME")

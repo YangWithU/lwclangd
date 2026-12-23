@@ -8,6 +8,9 @@
     "implementationProvider": true,
     "positionEncoding": "utf-16",
     "referencesProvider": true,
+    "renameProvider": {
+      "prepareProvider": true
+    },
     "textDocumentSync": {
       "change": 1,
       "openClose": true,

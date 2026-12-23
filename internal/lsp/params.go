@@ -119,9 +119,35 @@ func (sess *session) parseQuery(spec methodSpec, params jsonrpc2.RawMessage) (qu
 		return sess.parseWorkspaceSymbolQuery(params)
 	case queryDocumentSymbol:
 		return sess.parseDocumentSymbolQuery(params)
+	case queryRename:
+		return sess.parseRenameQuery(params)
 	default:
 		return sess.parsePositionQuery(spec.kind, params)
 	}
+}
+
+// parseRenameQuery parses textDocument/rename params: a position plus the new
+// identifier name (missing newName is an invalid request).
+func (sess *session) parseRenameQuery(params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
+	if rpcErr := validateRawDocumentURI(params); rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	var p protocol.RenameParams
+	if err := protocol.Unmarshal(params, &p); err != nil {
+		return queryRequest{}, errInvalidParams("invalid params")
+	}
+	file, _, rpcErr := sess.resolveURI(p.TextDocument.URI)
+	if rpcErr != nil {
+		return queryRequest{}, rpcErr
+	}
+	idx := sess.lineIndex(file)
+	off := idx.ByteOffsetAt(clampInt(p.Position.Line), clampInt(p.Position.Character))
+	return queryRequest{
+		kind:    queryRename,
+		file:    file,
+		offset:  clampOffset(off),
+		newName: p.NewName,
+	}, nil
 }
 
 func (sess *session) parsePositionQuery(kind queryKind, params jsonrpc2.RawMessage) (queryRequest, *jsonrpc2.Error) {
@@ -183,6 +209,12 @@ func (sess *session) parsePositionQuery(kind queryKind, params jsonrpc2.RawMessa
 		req.file = file
 		req.offset = clampOffset(off)
 		return req, nil
+	case queryPrepareRename:
+		var p protocol.PrepareRenameParams
+		if err := protocol.Unmarshal(params, &p); err != nil {
+			return queryRequest{}, errInvalidParams("invalid params")
+		}
+		doc, pos = p.TextDocument, p.Position
 	default:
 		return queryRequest{}, errInvalidParams("invalid params")
 	}

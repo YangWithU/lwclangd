@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 
 	"lwclangd/internal/model"
 	"lwclangd/internal/text"
@@ -16,7 +17,7 @@ import (
 func serverCapabilities() protocol.ServerCapabilities {
 	openClose := true
 	change := protocol.TextDocumentSyncKindFull
-	return protocol.ServerCapabilities{
+	caps := protocol.ServerCapabilities{
 		PositionEncoding: protocol.PositionEncodingKindUTF16,
 		TextDocumentSync: &protocol.TextDocumentSyncOptions{
 			OpenClose: &openClose,
@@ -33,6 +34,9 @@ func serverCapabilities() protocol.ServerCapabilities {
 		DocumentSymbolProvider:    protocol.Boolean(true),
 		WorkspaceSymbolProvider:   protocol.Boolean(true),
 	}
+	prepare := true
+	caps.RenameProvider = &protocol.RenameOptions{PrepareProvider: &prepare}
+	return caps
 }
 
 func initializeResult(cfg config) protocol.InitializeResult {
@@ -343,4 +347,36 @@ func (sess *session) mapHighlights(file model.FileID, hs []Highlight) []protocol
 		})
 	}
 	return out
+}
+
+// mapPrepareRename converts the prepareRename result to the LSP
+// PrepareRenamePlaceholder form (range + placeholder).
+func (sess *session) mapPrepareRename(file model.FileID, res *PrepareRenameResult) *protocol.PrepareRenamePlaceholder {
+	idx := sess.lineIndex(file)
+	rng := spanToRange(idx, res.Span)
+	return &protocol.PrepareRenamePlaceholder{Range: rng, Placeholder: res.Placeholder}
+}
+
+// mapRenamePlan converts the verified rename plan into a protocol WorkspaceEdit.
+// Each file's edits are ordered by descending span so clients applying them
+// sequentially do not invalidate later offsets (design A.5). Overlay (open)
+// files carry their document version; disk files report version null.
+func (sess *session) mapRenamePlan(plan *RenamePlan) (protocol.WorkspaceEdit, error) {
+	changes := make(map[uri.URI][]protocol.TextEdit)
+	for _, doc := range plan.Files {
+		path, ok := sess.pathFor(doc.File)
+		if !ok {
+			return protocol.WorkspaceEdit{}, fmt.Errorf("lsp: no path for file %d", doc.File)
+		}
+		idx := sess.lineIndex(doc.File)
+		edits := make([]protocol.TextEdit, 0, len(doc.Edits))
+		for _, e := range doc.Edits {
+			edits = append(edits, protocol.TextEdit{
+				Range:   spanToRange(idx, e.Span),
+				NewText: e.NewText,
+			})
+		}
+		changes[PathToURI(path)] = edits
+	}
+	return protocol.WorkspaceEdit{Changes: changes}, nil
 }

@@ -45,6 +45,8 @@ type fakeService struct {
 	workspaceSymbols func(context.Context, lsp.WorkspaceSymbolRequest) ([]lsp.WorkspaceSymbol, error)
 	highlights       func(context.Context, lsp.HighlightRequest) ([]lsp.Highlight, error)
 	references       func(context.Context, lsp.ReferencesRequest) ([]lsp.Location, error)
+	prepareRename    func(context.Context, lsp.PrepareRenameRequest) (*lsp.PrepareRenameResult, error)
+	rename           func(context.Context, lsp.RenameRequest) (*lsp.RenamePlan, error)
 	didOpen          func(context.Context, model.FileID, []byte) error
 	didChange        func(context.Context, model.FileID, []lsp.Edit) error
 	didSave          func(context.Context, model.FileID, []byte) error
@@ -738,4 +740,20 @@ func (h *rawHarness) waitServe() serveResult {
 	h.resMu.Lock()
 	defer h.resMu.Unlock()
 	return h.serveRes
+}
+
+func (f *fakeService) PrepareRename(ctx context.Context, req lsp.PrepareRenameRequest) (*lsp.PrepareRenameResult, error) {
+	f.record(callRecord{Method: "PrepareRename", File: req.File, Offset: req.Offset})
+	if f.prepareRename != nil {
+		return f.prepareRename(ctx, req)
+	}
+	return nil, nil
+}
+
+func (f *fakeService) Rename(ctx context.Context, req lsp.RenameRequest) (*lsp.RenamePlan, error) {
+	f.record(callRecord{Method: "Rename", File: req.File, Offset: req.Offset, Text: req.NewName})
+	if f.rename != nil {
+		return f.rename(ctx, req)
+	}
+	return nil, nil
 }

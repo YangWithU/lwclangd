@@ -327,3 +327,20 @@ func (s *Snapshot) OccurrencesByName(ctx context.Context, ns model.NameSpace, na
 	}
 	return s.store.OccurrencesByName(ctx, ns, name, pageSize, after)
 }
+
+// OverlayDocumentVersion returns the overlay document version for id when the
+// file is open as overlay. Files that are not open report ok=false.
+func (s *Snapshot) OverlayDocumentVersion(file model.FileID) (int, bool) {
+	ov, ok := s.overlay[file]
+	if !ok {
+		return 0, false
+	}
+	return ov.Version, true
+}
+
+// IsOverlay reports whether the file is currently open as overlay (unsaved
+// editor content).
+func (s *Snapshot) IsOverlay(file model.FileID) bool {
+	_, ok := s.overlay[file]
+	return ok
+}

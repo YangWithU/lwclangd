@@ -233,6 +233,8 @@ const (
 	queryWorkspaceSymbol
 	queryDocumentHighlight
 	queryReferences
+	queryPrepareRename
+	queryRename
 	queryStatus
 )
 
@@ -246,6 +248,7 @@ type queryRequest struct {
 	file               model.FileID
 	offset             uint32
 	query              string
+	newName            string
 	includeDeclaration bool
 }
 
@@ -269,6 +272,10 @@ func lookupMethod(method string) (methodSpec, bool) {
 		return methodSpec{kind: queryDocumentHighlight, heavy: false}, true
 	case protocol.MethodTextDocumentReferences:
 		return methodSpec{kind: queryReferences, heavy: true}, true
+	case protocol.MethodTextDocumentPrepareRename:
+		return methodSpec{kind: queryPrepareRename, heavy: true}, true
+	case protocol.MethodTextDocumentRename:
+		return methodSpec{kind: queryRename, heavy: true}, true
 	case MethodStatus:
 		return methodSpec{kind: queryStatus, heavy: false}, true
 	default:
@@ -835,6 +842,24 @@ func (sess *session) callService(ctx context.Context, kind queryKind, req queryR
 			return nil, err
 		}
 		return sess.mapLocations(locs)
+	case queryPrepareRename:
+		res, err := svc.PrepareRename(ctx, PrepareRenameRequest{File: req.file, Offset: req.offset})
+		if err != nil {
+			return nil, err
+		}
+		if res == nil || !res.OK {
+			return nil, nil
+		}
+		return sess.mapPrepareRename(req.file, res), nil
+	case queryRename:
+		plan, err := svc.Rename(ctx, RenameRequest{File: req.file, Offset: req.offset, NewName: req.newName})
+		if err != nil {
+			return nil, err
+		}
+		if plan == nil {
+			return nil, nil
+		}
+		return sess.mapRenamePlan(plan)
 	case queryStatus:
 		st, err := svc.Status(ctx)
 		if err != nil {

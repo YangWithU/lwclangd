@@ -80,6 +80,49 @@ type ReferencesRequest struct {
 	IncludeDeclaration bool
 }
 
+// PrepareRenameRequest asks whether the symbol at Offset can be renamed.
+type PrepareRenameRequest struct {
+	File   model.FileID
+	Offset uint32
+}
+
+// PrepareRenameResult is the prepareRename answer: the placeholder name and
+// its own name-token range. OK=false means not renameable (LSP null).
+type PrepareRenameResult struct {
+	OK          bool
+	Placeholder string
+	Span        model.Span
+}
+
+// RenameRequest asks to rename the symbol at Offset to NewName.
+type RenameRequest struct {
+	File    model.FileID
+	Offset  uint32
+	NewName string
+}
+
+// TextEdit is one replacement inside a document: byte span Start..End is
+// replaced by NewText. The transport converts Span to UTF-16 ranges.
+type TextEdit struct {
+	Span    model.Span
+	NewText string
+}
+
+// DocumentEdits groups the edits of one file for a WorkspaceEdit.
+type DocumentEdits struct {
+	File    model.FileID
+	Edits   []TextEdit
+	Version int32
+	Open    bool
+}
+
+// RenamePlan is the verified rename outcome: the target placeholder plus the
+// per-file edits. Refusals surface as errors from the service instead.
+type RenamePlan struct {
+	Placeholder string
+	Files       []DocumentEdits
+}
+
 // HighlightKind classifies a document highlight.
 type HighlightKind uint8
 

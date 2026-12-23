@@ -202,7 +202,8 @@ func TestGoldenReferencesTranscript(t *testing.T) {
 	testkit.CompareGolden(t, filepath.Join("testdata", "references_transcript.golden"), []byte(b.String()), *update)
 }
 
-func TestGoldenCapabilities(t *testing.T) {	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
+func TestGoldenCapabilities(t *testing.T) {
+	h := newHarness(t, lsp.WithServerInfo("lwclangd", "test-version"))
 	resp := h.request(1, protocol.MethodInitialize, map[string]any{
 		"rootUri":      nil,
 		"capabilities": map[string]any{},

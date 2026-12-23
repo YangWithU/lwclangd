@@ -1,7 +1,7 @@
 package config
 
 import (
-		"lwclangd/internal/config/makefile"
+	"lwclangd/internal/config/makefile"
 	"lwclangd/internal/model"
 )
 

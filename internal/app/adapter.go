@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 
 	"lwclangd/internal/analysis"
 	"lwclangd/internal/lsp"
@@ -197,6 +198,103 @@ func (a *queryAdapter) pathFor(file model.FileID) (string, error) {
 		return "", fmt.Errorf("app: unknown file id %d: %w", file, model.ErrNotFound)
 	}
 	return path, nil
+}
+
+// PrepareRename resolves the symbol at the cursor through the analysis
+// rename pre-check. OK=false maps to a nil result (LSP null).
+func (a *queryAdapter) PrepareRename(ctx context.Context, req lsp.PrepareRenameRequest) (*lsp.PrepareRenameResult, error) {
+	eng, _ := a.engine()
+	plan, reason, ok, err := eng.PrepareRename(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("app: prepareRename: %w", err)
+	}
+	if !ok {
+		if reason != "" {
+			return nil, renameRefusalError(reason, "target cannot be renamed", req.File)
+		}
+		return nil, nil
+	}
+	return &lsp.PrepareRenameResult{OK: true, Placeholder: plan.Placeholder, Span: plan.DeclSpan}, nil
+}
+
+// Rename runs the fail-closed verification and converts the verified plan to
+// per-file edit groups with UTF-16 mapped spans handled by the transport.
+func (a *queryAdapter) Rename(ctx context.Context, req lsp.RenameRequest) (*lsp.RenamePlan, error) {
+	eng, snap := a.engine()
+	plan, err := eng.Rename(ctx, analysis.Query{File: req.File, Offset: req.Offset}, req.NewName)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if refusal, ok := analysis.AsRenameRefusal(err); ok {
+			return nil, refusalToError(refusal, req.File)
+		}
+		return nil, fmt.Errorf("app: rename: %w", err)
+	}
+	return a.buildRenamePlan(snap, plan)
+}
+
+// buildRenamePlan maps the analysis sites to lsp edit groups. Overlay files
+// carry their overlay document version; disk files report version 0 meaning
+// null on the wire (content ownership lies with the disk).
+func (a *queryAdapter) buildRenamePlan(snap *workspace.Snapshot, plan *analysis.RenamePlan) (*lsp.RenamePlan, error) {
+	if plan == nil || len(plan.Sites) == 0 {
+		return nil, fmt.Errorf("app: rename: empty plan: %w", model.ErrInvalid)
+	}
+	byFile := make(map[model.FileID]*lsp.DocumentEdits)
+	var order []model.FileID
+	for _, site := range plan.Sites {
+		group, ok := byFile[site.File]
+		if !ok {
+			open, version := overlayState(snap, site.File)
+			group = &lsp.DocumentEdits{File: site.File, Open: open, Version: version}
+			byFile[site.File] = group
+			order = append(order, site.File)
+		}
+		group.Edits = append(group.Edits, lsp.TextEdit{Span: site.Span, NewText: plan.NewName})
+	}
+	out := &lsp.RenamePlan{Placeholder: plan.Placeholder}
+	sort.SliceStable(order, func(i, j int) bool { return order[i] < order[j] })
+	for _, fid := range order {
+		out.Files = append(out.Files, *byFile[fid])
+	}
+	return out, nil
+}
+
+// overlayState reports whether the file is open as overlay and, if so, its
+// document version. Disk files report version 0 (null on the wire).
+func overlayState(snap *workspace.Snapshot, file model.FileID) (open bool, version int32) {
+	if v, ok := snap.OverlayDocumentVersion(file); ok {
+		return true, int32(v)
+	}
+	return false, 0
+}
+
+// renameRefusalError renders an analysis refusal reason as an error message
+// with the reason code, mirroring the fail-closed contract.
+func renameRefusalError(reason analysis.RenameReason, detail string, file model.FileID) error {
+	return fmt.Errorf("app: rename refused [%s] %s: %w", reason.String(), detail, model.ErrInvalid)
+}
+
+// refusalToError formats a full refusal (first failure + summary count).
+func refusalToError(refusal *analysis.RenameRefusal, queryFile model.FileID) error {
+	first := refusal.Reason.String()
+	if len(refusal.Failures) > 0 {
+		f := refusal.Failures[0]
+		path := f.Path
+		if path == "" {
+			path = fmt.Sprintf("file %d", f.File)
+		}
+		first = fmt.Sprintf("%s (offset %d..%d): %s", path, f.Span.Start, f.Span.End, f.Reason.String())
+	}
+	msg := fmt.Sprintf("rename refused [%s]: %s", refusal.Reason.String(), first)
+	if n := len(refusal.Failures); n > 1 {
+		msg += fmt.Sprintf(" (+%d more)", n-1)
+	}
+	return fmt.Errorf("%s: %w", msg, model.ErrInvalid)
 }
 
 func (a *queryAdapter) DidOpen(ctx context.Context, file model.FileID, textBytes []byte) error {

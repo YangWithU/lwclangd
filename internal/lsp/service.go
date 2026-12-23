@@ -28,6 +28,8 @@ type Service interface {
 	WorkspaceSymbols(ctx context.Context, req WorkspaceSymbolRequest) ([]WorkspaceSymbol, error)
 	DocumentHighlights(ctx context.Context, req HighlightRequest) ([]Highlight, error)
 	References(ctx context.Context, req ReferencesRequest) ([]Location, error)
+	PrepareRename(ctx context.Context, req PrepareRenameRequest) (*PrepareRenameResult, error)
+	Rename(ctx context.Context, req RenameRequest) (*RenamePlan, error)
 
 	DidOpen(ctx context.Context, file model.FileID, text []byte) error
 	DidChange(ctx context.Context, file model.FileID, edits []Edit) error

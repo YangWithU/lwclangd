@@ -283,7 +283,6 @@ func (e *Engine) docOccurrences(env *queryEnv) []Occurrence {
 	return sp.Occurrences(env.file)
 }
 
-
 // collectGlobalReferences streams the by-name lookup from the facts source in
 // pages, verifying each occurrence per file. Overlay (open, unsaved) files are
 // merged from in-memory facts; their disk rows are skipped because the store
@@ -484,7 +483,14 @@ func (e *Engine) fileInClosureOf(file, start model.FileID) bool {
 // stable per file for file-scope bindings, so per-occurrence re-resolution
 // only differs for local-scope names. Files without local bindings (the
 // overwhelmingly common indexed case) verify in one pass.
+//
+// The per-occurrence fallback (globalOccurrenceBindsTarget) is memoized
+// through entityMemo keyed by (binding key, offset): for the same file and
+// offset the lexical/global candidate set and its sameEntity verdicts are
+// identical, so repeated offsets across pages and overlay passes reuse the
+// first resolution (the 2.19s high-frequency references fix).
 func (e *Engine) verifyBatch(target referenceTarget, fenv *queryEnv, occs []model.SymbolOccurrence, res *referencesResult) {
+	memo := newEntityMemo()
 	// Resolve the file's global candidate set once.
 	var globalHits []model.Symbol
 	targetOK := false
@@ -505,11 +511,54 @@ func (e *Engine) verifyBatch(target referenceTarget, fenv *queryEnv, occs []mode
 			res.hits = append(res.hits, occ)
 			continue
 		}
-		// Per-occurrence resolution: local bindings differ per offset.
-		if e.globalOccurrenceBindsTarget(fenv, target, occ) {
+		// Per-occurrence resolution: local bindings differ per offset. The
+		// memo deduplicates identical offsets (same name spelled repeatedly
+		// at one call site family) across the whole query.
+		if e.entityBindsMemoized(fenv, target, occ, memo) {
 			res.hits = append(res.hits, occ)
 		}
 	}
+}
+
+// entityBindsMemoized wraps globalOccurrenceBindsTarget with a per-query
+// memo keyed by (name, ns, kind, offset). Keys that resolve identically
+// share one lexicalLookup + sameEntity pass; the memo lives for one query
+// (one snapshot), never across requests.
+type entityMemo struct {
+	entries map[entityMemoKey]bool
+}
+
+type entityMemoKey struct {
+	name   string
+	ns     model.NameSpace
+	kind   model.OccurrenceKind
+	offset uint32
+}
+
+func newEntityMemo() *entityMemo {
+	return &entityMemo{entries: make(map[entityMemoKey]bool)}
+}
+
+func (m *entityMemo) get(key entityMemoKey) (bool, bool) {
+	v, ok := m.entries[key]
+	return v, ok
+}
+
+func (m *entityMemo) put(key entityMemoKey, bound bool) {
+	m.entries[key] = bound
+}
+
+func (e *Engine) entityBindsMemoized(fenv *queryEnv, target referenceTarget, occ model.SymbolOccurrence, memo *entityMemo) bool {
+	if memo == nil {
+		return e.globalOccurrenceBindsTarget(fenv, target, occ)
+	}
+	key := entityMemoKey{name: occ.Name, ns: occ.NS, kind: occ.Kind, offset: occ.Span.Start}
+	if bound, ok := memo.get(key); ok {
+		return bound
+	}
+	bound := e.globalOccurrenceBindsTarget(fenv, target, occ)
+	memo.put(key, bound)
+	return bound
 }
 
 // occurrenceResolvesGlobally reports whether the occurrence's offset falls in
