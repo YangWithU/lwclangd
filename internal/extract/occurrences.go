@@ -79,6 +79,13 @@ func (st *extractState) walkOccurrenceTree(n parse.Node, depth int, guard model.
 	case "field_identifier":
 		st.recordMemberName(n, guard)
 		return
+	case "namespace_identifier":
+		// Namespace and class scope qualifiers in "ns::name" and
+		// "Box::get" are ordinary identifiers in C++ lookup terms. Recording
+		// them lets the semantic layer classify the scope name (namespace or
+		// record) and gives out-of-line definitions their qualifier token.
+		st.addOccurrence(n, model.OccurrenceIdent, model.NameSpaceOrdinary, guard, false)
+		return
 	}
 	for i := 0; i < n.ChildCount(); i++ {
 		ch := n.Child(i)

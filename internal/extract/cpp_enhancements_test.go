@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"strings"
 	"testing"
 
 	"lwclangd/internal/model"
@@ -93,5 +94,35 @@ Box<Other> other;
 	}
 	if !foundOther {
 		t.Fatal("nested template argument occurrence Other not found")
+	}
+}
+
+func TestScopeQualifierOccurrences(t *testing.T) {
+	rt := testRuntime(t)
+	src := `namespace ns {
+struct Box { int get(); };
+int Box::get() { return 0; }
+}
+`
+	facts := extractSrc(t, rt, model.LangCPP, src)
+	nsOff := uint32(strings.Index(src, "namespace ns") + len("namespace "))
+	boxOff := uint32(strings.Index(src, "Box::get"))
+	foundNS, foundBox := false, false
+	for _, occ := range facts.Occurrences {
+		if occ.Kind != model.OccurrenceIdent || occ.NS != model.NameSpaceOrdinary {
+			continue
+		}
+		if occ.Span.Start == nsOff && occ.Name == "ns" {
+			foundNS = true
+		}
+		if occ.Span.Start == boxOff && occ.Name == "Box" {
+			foundBox = true
+		}
+	}
+	if !foundNS {
+		t.Fatal("namespace definition identifier occurrence not found")
+	}
+	if !foundBox {
+		t.Fatal("out-of-line class scope identifier occurrence not found")
 	}
 }

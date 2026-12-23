@@ -1786,6 +1786,19 @@
     {
       "File": 9066839433471537117,
       "Span": {
+        "Start": 29,
+        "End": 33
+      },
+      "Name": "demo",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
         "Start": 45,
         "End": 50
       },
@@ -1955,6 +1968,19 @@
     {
       "File": 9066839433471537117,
       "Span": {
+        "Start": 264,
+        "End": 270
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
         "Start": 272,
         "End": 278
       },
@@ -2007,8 +2033,34 @@
     {
       "File": 9066839433471537117,
       "Span": {
+        "Start": 310,
+        "End": 316
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
         "Start": 319,
         "End": 325
+      },
+      "Name": "Widget",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 336,
+        "End": 342
       },
       "Name": "Widget",
       "Kind": 0,
@@ -2037,6 +2089,19 @@
         "End": 377
       },
       "Name": "value_",
+      "Kind": 0,
+      "NS": 1,
+      "Args": 0,
+      "Write": false,
+      "Guard": -1
+    },
+    {
+      "File": 9066839433471537117,
+      "Span": {
+        "Start": 387,
+        "End": 393
+      },
+      "Name": "Widget",
       "Kind": 0,
       "NS": 1,
       "Args": 0,

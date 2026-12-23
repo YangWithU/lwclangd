@@ -105,7 +105,7 @@ public:
 int Derived::read() const { return value; }
 }
 int use(ns::Derived &d) {
-  return d.read();
+  return d.read() + d.value;
 }
 `
 	macroSrc := `#define API __attribute__((visibility("default")))
