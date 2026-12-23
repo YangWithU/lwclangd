@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"testing"
+	"time"
 
 	"lwclangd/internal/extract"
 	"lwclangd/internal/index"
@@ -603,5 +604,135 @@ func TestDeleteFileDelegates(t *testing.T) {
 	st.deleteErr = sentinel
 	if err := ix.DeleteFile(ctx, 60); !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v, want %v", err, sentinel)
+	}
+}
+
+func TestIndexContentFileStoredHook(t *testing.T) {
+	events := &eventLog{}
+	rt := &fakeRuntime{events: events}
+	ex := &fakeExtractor{events: events}
+	st := newFakeStore(events)
+	type call struct {
+		path    string
+		created bool
+		stored  bool
+	}
+	var calls []call
+	ix := newIndexer(rt, ex, st, WithFileStoredHook(func(_ context.Context, path string, created bool) {
+		events.add("hook")
+		_, stored := st.facts(21)
+		calls = append(calls, call{path: path, created: created, stored: stored})
+	}))
+	t.Cleanup(ix.Shutdown)
+	ctx := context.Background()
+
+	req := testReq(21, "/ws/a.c", "int a;\n")
+	if err := ix.IndexContent(ctx, req); err != nil {
+		t.Fatalf("first IndexContent: %v", err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("hook calls = %d, want 1", len(calls))
+	}
+	if calls[0].path != req.Path || !calls[0].created || !calls[0].stored {
+		t.Fatalf("first hook call = %+v, want path=%q created=true stored=true", calls[0], req.Path)
+	}
+	got := events.snapshot()
+	want := []string{"parse", "extract", "store", "hook"}
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+
+	// Unchanged content skips both the store write and the hook.
+	if err := ix.IndexContent(ctx, req); err != nil {
+		t.Fatalf("unchanged IndexContent: %v", err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("hook calls after unchanged = %d, want 1", len(calls))
+	}
+
+	// A changed existing file calls the hook with created=false.
+	req2 := testReq(21, "/ws/a.c", "int b;\n")
+	if err := ix.IndexContent(ctx, req2); err != nil {
+		t.Fatalf("changed IndexContent: %v", err)
+	}
+	if len(calls) != 2 || calls[1].created || !calls[1].stored {
+		t.Fatalf("changed hook call = %+v, want created=false stored=true", calls)
+	}
+
+	// Forced reindex of an existing file also reports created=false.
+	req3 := req2
+	req3.Force = true
+	if err := ix.IndexContent(ctx, req3); err != nil {
+		t.Fatalf("force IndexContent: %v", err)
+	}
+	if len(calls) != 3 || calls[2].created || !calls[2].stored {
+		t.Fatalf("force hook call = %+v, want created=false stored=true", calls)
+	}
+}
+
+func TestIndexContentFileStoredHookSkippedOnStoreError(t *testing.T) {
+	events := &eventLog{}
+	rt := &fakeRuntime{events: events}
+	ex := &fakeExtractor{events: events}
+	st := newFakeStore(events)
+	calls := 0
+	ix := newIndexer(rt, ex, st, WithFileStoredHook(func(context.Context, string, bool) { calls++ }))
+	t.Cleanup(ix.Shutdown)
+	sentinel := errors.New("store boom")
+	st.replaceErr = sentinel
+	err := ix.IndexContent(context.Background(), testReq(22, "/ws/a.c", "int a;\n"))
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("err = %v, want %v", err, sentinel)
+	}
+	if calls != 0 {
+		t.Fatalf("hook calls = %d, want 0", calls)
+	}
+}
+
+func TestFileStoredHookRunsBeforeTaskCompletes(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	released := false
+	defer func() {
+		if !released {
+			close(release)
+		}
+	}()
+	var once bool
+	ix, _, _, _, _ := newTestIndexer(t, WithFileStoredHook(func(context.Context, string, bool) {
+		if !once {
+			once = true
+			close(started)
+		}
+		<-release
+	}))
+	if err := ix.Submit(context.Background(), testReq(23, "/ws/a.c", "int a;\n")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("hook did not run")
+	}
+	if st := ix.Status(); st.InFlight == 0 {
+		t.Fatalf("status reported idle while hook was still running: %+v", st)
+	}
+	close(release)
+	released = true
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st := ix.Status()
+		if st.Queued == 0 && st.InFlight == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pipeline did not become idle: %+v", st)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }

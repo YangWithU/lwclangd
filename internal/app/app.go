@@ -344,6 +344,22 @@ func (r *resolverAdapter) ResolveIncludes(ctx context.Context, facts *model.File
 	return ws.ResolveIncludes(ctx, facts)
 }
 
+// FileStored forwards newly stored files to the workspace so stored include
+// edges targeting them can be re-resolved. The hook runs on the indexing
+// worker, after the file row is committed.
+func (r *resolverAdapter) FileStored(ctx context.Context, path string, created bool) {
+	if !created {
+		return
+	}
+	r.mu.RLock()
+	ws := r.ws
+	r.mu.RUnlock()
+	if ws == nil {
+		return
+	}
+	ws.NoteIndexedFile(ctx, path)
+}
+
 type resolverFunc func(context.Context, *model.FileFacts) error
 
 func (f resolverFunc) ResolveIncludes(ctx context.Context, facts *model.FileFacts) error {
@@ -399,6 +415,7 @@ func newIndexEnv(args Args) (*indexEnv, error) {
 	ix := indexer.New(rt, ex, store,
 		indexer.WithWorkers(2),
 		indexer.WithIncludeResolver(resolver),
+		indexer.WithFileStoredHook(resolver.FileStored),
 	)
 
 	env := &indexEnv{store: store, rt: rt, ix: ix, cfg: cfg}

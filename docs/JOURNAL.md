@@ -214,6 +214,18 @@
   截断。`docs/MACRO_EXPANSION_DESIGN.md` 的 cap 表按此对齐。
 - **状态**：已定（`internal/macroexpand` 已按此实现）。
 
+### P3-022 Include 解析与索引顺序解耦
+- **决策**：`indexer` 新增 `WithFileStoredHook`，在文件 facts 成功写入 store 后、任务完成前
+  回调（带 `created` 标记）；app 通过 `resolverAdapter.FileStored` 把新建文件交给
+  `Workspace.NoteIndexedFile`，复用 `reResolveForNewFile` 只重解析 tail/raw 匹配的
+  includer 边。store 保留既有行为与 schema：目标文件行不存在时 include 边仍记录为
+  unresolved；不改 `ExtractVersion`，不引入外部工具。
+- **理由**：`includes.resolved_file_id` 外键要求目标文件行已存在，初始扫描或异步索引中
+  includer 可能先于 header 落库，边被降级后不再有重解析时机，导致解析/闭包依赖处理顺序。
+  在目标文件落库后按文件定向重解析，避免全量 rescan 与 O(n²)；hook 在任务完成前运行，
+  pipeline 空闲即代表重解析已完成。
+- **状态**：已实现。
+
 ---
 
 ## 2026-12-23（一期/二期）
