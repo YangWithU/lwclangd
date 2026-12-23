@@ -155,6 +155,56 @@ func TestHoverMarkdownDefaultConcise(t *testing.T) {
 	}
 }
 
+func TestHoverMarkdownMacroExpansionConcise(t *testing.T) {
+	h := newHarness(t)
+	content := "#define A B\nint x = A;\n"
+	h.initializeAndOpen("/w/h.c", content)
+	off := strings.LastIndex(content, "A")
+	span := modelSpanAt(off, off+1)
+	markdown := "```c\n#define A B\n```\n\nExpands to:\n```c\n42\n```"
+	h.svc.hover = func(ctx context.Context, req lsp.HoverRequest) (*lsp.Hover, error) {
+		return &lsp.Hover{
+			Span:     span,
+			Markdown: markdown,
+			Kind:     model.SymbolMacro,
+			Evidence: model.Evidence{
+				Fidelity:     model.FidelitySyntactic,
+				Completeness: model.CompletenessScopePartial,
+				Status:       model.StatusDegraded,
+				Caveats:      []model.Caveat{model.CaveatGuardUnknown},
+				Answered:     true,
+			},
+			UnknownWhy: model.UnknownParseError,
+		}, nil
+	}
+	resp := h.request(2, protocol.MethodTextDocumentHover, docPos("/w/h.c", 1, 8))
+	if resp.Error != nil {
+		t.Fatalf("hover: %+v", resp.Error)
+	}
+	var got struct {
+		Contents struct {
+			Kind  string `json:"kind"`
+			Value string `json:"value"`
+		} `json:"contents"`
+		Range *wireRange `json:"range"`
+	}
+	decodeResult(t, resp, &got)
+	if got.Contents.Kind != "markdown" {
+		t.Fatalf("markup kind = %q", got.Contents.Kind)
+	}
+	if got.Contents.Value != markdown {
+		t.Fatalf("concise macro hover = %q, want %q", got.Contents.Value, markdown)
+	}
+	for _, forbidden := range []string{"**Kind:**", "**Unknown:**", "**Evidence:**", "**Caveats:**", "parse-error", "confidence="} {
+		if strings.Contains(got.Contents.Value, forbidden) {
+			t.Errorf("concise macro hover contains %q:\n%s", forbidden, got.Contents.Value)
+		}
+	}
+	if got.Range == nil {
+		t.Fatal("hover range missing")
+	}
+}
+
 func TestDocumentSymbolMapping(t *testing.T) {
 	h := newHarness(t)
 	content := "int foo;\nstruct S {\n  int field;\n};\n"

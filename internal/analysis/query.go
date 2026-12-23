@@ -561,7 +561,7 @@ func (e *Engine) hoverQuery(ctx context.Context, q Query) (*Hover, error) {
 		return nil, err
 	}
 	if len(ts.macroCands) > 0 || len(ts.macros) > 0 {
-		return e.hoverMacro(env, ts, q)
+		return e.hoverMacro(ctx, env, ts, q)
 	}
 	if len(ts.symbols) > 0 {
 		return e.hoverSymbol(env, ts, q)
@@ -582,7 +582,10 @@ func (e *Engine) hoverQuery(ctx context.Context, q Query) (*Hover, error) {
 	}, nil
 }
 
-func (e *Engine) hoverMacro(env *queryEnv, ts targetSet, q Query) (*Hover, error) {
+func (e *Engine) hoverMacro(ctx context.Context, env *queryEnv, ts targetSet, q Query) (*Hover, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	opts := buildOptions{kind: queryDefinition}
 	var cands []candidate
 	if len(ts.macroCands) > 0 {
@@ -604,28 +607,31 @@ func (e *Engine) hoverMacro(env *queryEnv, ts targetSet, q Query) (*Hover, error
 		ev.Status = model.StatusPartial
 		return &Hover{Span: ts.span, Evidence: ev, UnknownWhy: model.UnknownUnsupported, Markdown: "unknown (macro)", Debug: q.Debug}, nil
 	}
-	ans := env.buildAnswer(cands, opts)
 	primary := cands[0]
 	m := primary.macro
-	var b strings.Builder
-	b.WriteString("```c\n#define ")
-	b.WriteString(m.Name)
-	if len(m.Params) > 0 || m.Class == model.MacroFunction {
-		b.WriteString("(")
-		b.WriteString(strings.Join(m.Params, ", "))
-		if m.Variadic {
-			if len(m.Params) > 0 {
-				b.WriteString(", ")
+	definitionSite := ts.fromDecl || (primary.fileID == env.file && m.Span.Valid() && q.Offset >= m.Span.Start && q.Offset < m.Span.End)
+	var resolution macroResolution
+	if !definitionSite {
+		resolution = resolveVisibleMacro(env, m.Name, q.Offset)
+		if resolution.found {
+			for _, c := range cands {
+				if c.fileID == resolution.file && sameMacroDefinition(c.macro, resolution.macro) {
+					primary = c
+					m = primary.macro
+					break
+				}
 			}
-			b.WriteString("...")
 		}
-		b.WriteString(")")
 	}
-	if strings.TrimSpace(m.Body) != "" {
-		b.WriteString(" ")
-		b.WriteString(m.Body)
+	def := macroDefinitionFromModel(m)
+	expansion, err := e.buildMacroHoverExpansion(ctx, env, q, ts, primary, m, resolution, def, definitionSite, q.Debug)
+	if err != nil {
+		return nil, err
 	}
-	b.WriteString("\n```\n")
+	ans := env.buildAnswer(append([]candidate(nil), cands...), opts)
+	var b strings.Builder
+	writeMacroSignature(&b, m)
+	writeMacroExpansionDefault(&b, expansion)
 	if q.Debug {
 		b.WriteString("- kind: macro (" + m.Class.String() + ")\n")
 		if primary.path != "" {
@@ -641,6 +647,7 @@ func (e *Engine) hoverMacro(env *queryEnv, ts targetSet, q Query) (*Hover, error
 			}
 			b.WriteString(strings.Join(parts, ", ") + "\n")
 		}
+		writeMacroExpansionDebug(&b, expansion)
 	}
 	return &Hover{
 		Span:       ts.span,
