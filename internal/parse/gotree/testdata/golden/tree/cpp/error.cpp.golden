@@ -1,0 +1,42 @@
+format: lwd-tree-v1
+language: cpp
+grammar_version: 15
+grammar_blob_sha256: 4144887faa8ec2fe548ebd524bc77439e0c89a26eacfaa532f08f06bf9dc2469
+fixture: cpp/error.cpp
+source_sha256: 6ee2d12fbea578b0085d35dd9089997bbbed80f2f6d01ac67733e2890b873776
+tree_digest: 5004111a30abedeef0a48f40bf5d0f749e271f879a18413d6d397917c757eb4a
+canonical_dump:
+node 0 kind="translation_unit" field="" span=0..89 points=0:0..10:0 flags=nh children=1
+node 1 kind="namespace_definition" field="" span=0..88 points=0:0..9:1 flags=nh children=3
+node 2 kind="namespace" field="" span=0..9 points=0:0..0:9 flags=- children=0
+node 3 kind="namespace_identifier" field="name" span=10..16 points=0:10..0:16 flags=n children=0
+node 4 kind="declaration_list" field="body" span=17..88 points=0:17..9:1 flags=nh children=4
+node 5 kind="{" field="" span=17..18 points=0:17..0:18 flags=- children=0
+node 6 kind="class_specifier" field="" span=20..84 points=2:0..7:1 flags=nh children=3
+node 7 kind="class" field="" span=20..25 points=2:0..2:5 flags=- children=0
+node 8 kind="type_identifier" field="name" span=26..31 points=2:6..2:11 flags=n children=0
+node 9 kind="field_declaration_list" field="body" span=32..84 points=2:12..7:1 flags=nh children=5
+node 10 kind="{" field="" span=32..33 points=2:12..2:13 flags=- children=0
+node 11 kind="access_specifier" field="" span=34..40 points=3:0..3:6 flags=n children=1
+node 12 kind="public" field="" span=34..40 points=3:0..3:6 flags=- children=0
+node 13 kind=":" field="" span=40..41 points=3:6..3:7 flags=- children=0
+node 14 kind="function_definition" field="" span=46..82 points=4:4..6:5 flags=nh children=3
+node 15 kind="primitive_type" field="type" span=46..50 points=4:4..4:8 flags=n children=0
+node 16 kind="function_declarator" field="declarator" span=51..56 points=4:9..4:14 flags=n children=2
+node 17 kind="field_identifier" field="declarator" span=51..54 points=4:9..4:12 flags=n children=0
+node 18 kind="parameter_list" field="parameters" span=54..56 points=4:12..4:14 flags=n children=2
+node 19 kind="(" field="" span=54..55 points=4:12..4:13 flags=- children=0
+node 20 kind=")" field="" span=55..56 points=4:13..4:14 flags=- children=0
+node 21 kind="compound_statement" field="body" span=57..82 points=4:15..6:5 flags=nh children=3
+node 22 kind="{" field="" span=57..58 points=4:15..4:16 flags=- children=0
+node 23 kind="declaration" field="" span=67..76 points=5:8..5:17 flags=nh children=3
+node 24 kind="primitive_type" field="type" span=67..70 points=5:8..5:11 flags=n children=0
+node 25 kind="init_declarator" field="declarator" span=71..76 points=5:12..5:17 flags=n children=3
+node 26 kind="identifier" field="declarator" span=71..72 points=5:12..5:13 flags=n children=0
+node 27 kind="=" field="" span=73..74 points=5:14..5:15 flags=- children=0
+node 28 kind="number_literal" field="value" span=75..76 points=5:16..5:17 flags=n children=0
+node 29 kind=";" field="" span=76..76 points=5:17..5:17 flags=mh children=0
+node 30 kind="}" field="" span=81..82 points=6:4..6:5 flags=- children=0
+node 31 kind="}" field="" span=83..84 points=7:0..7:1 flags=- children=0
+node 32 kind=";" field="" span=84..85 points=7:1..7:2 flags=- children=0
+node 33 kind="}" field="" span=87..88 points=9:0..9:1 flags=- children=0

@@ -20,6 +20,9 @@ var (
 	ErrTruncated = errors.New("parse: query truncated")
 	// ErrInternal indicates an adapter panic or invariant violation.
 	ErrInternal = errors.New("parse: internal error")
+	// ErrInvalidArgument indicates a nil argument, an empty query kind, or a
+	// tree handle that does not belong to the runtime.
+	ErrInvalidArgument = errors.New("parse: invalid argument")
 )
 
 // StopError carries the reason a parse stopped early. Partial reports whether

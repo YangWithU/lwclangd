@@ -1,0 +1,458 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+	"github.com/bmatcuk/doublestar/v4"
+
+	"lwclangd/internal/model"
+)
+
+// Default values for configuration fields.
+const (
+	// DefaultRootName is the name of the implicit workspace root.
+	DefaultRootName = "workspace"
+	// DefaultWorkspacePriority is the default priority of a workspace root.
+	DefaultWorkspacePriority = 1
+	// DefaultLibraryPriority is the default priority of a library root.
+	DefaultLibraryPriority = 10
+	// DefaultMemoryLimitMB is the default workspace memory limit in MiB.
+	DefaultMemoryLimitMB = 200
+)
+
+// HeaderLanguage selects how header files are parsed.
+type HeaderLanguage string
+
+const (
+	HeaderLanguageAuto HeaderLanguage = "auto"
+	HeaderLanguageC    HeaderLanguage = "c"
+	HeaderLanguageCPP  HeaderLanguage = "cpp"
+)
+
+// Encoding selects how source bytes are decoded.
+type Encoding string
+
+const (
+	EncodingAuto    Encoding = "auto"
+	EncodingUTF8    Encoding = "utf-8"
+	EncodingGBK     Encoding = "gbk"
+	EncodingGB18030 Encoding = "gb18030"
+	EncodingUTF16LE Encoding = "utf-16le"
+	EncodingUTF16BE Encoding = "utf-16be"
+)
+
+// DefaultExclude returns the default exclusion globs. The returned slice is
+// fresh on every call.
+func DefaultExclude() []string {
+	return []string{"build", "**/generated/**", "**/.git/**"}
+}
+
+// IndexConfig holds [index] settings.
+type IndexConfig struct {
+	// CacheDir is the resolved cache directory. It is empty when the caller
+	// should derive a user cache directory plus a workspace hash.
+	CacheDir string
+	// Exclude holds forward-slash doublestar globs matched against workspace
+	// relative paths.
+	Exclude []string
+}
+
+// WorkspaceConfig holds [workspace] settings.
+type WorkspaceConfig struct {
+	HeaderLanguage HeaderLanguage
+	Encoding       Encoding
+	MemoryLimitMB  int
+}
+
+// Config is the validated, immutable result of parsing .lwclangd.toml.
+type Config struct {
+	// AssumeUndefined makes undefined identifiers in #if evaluate to 0. The
+	// resulting facts must be marked as assumed by downstream consumers.
+	AssumeUndefined bool
+	Index           IndexConfig
+	// Roots lists configured roots. Paths and include entries are resolved
+	// against ConfigDir and use the host path separator. An empty Includes
+	// list means the root path itself.
+	Roots     []model.Root
+	Workspace WorkspaceConfig
+	// ConfigDir is the normalized directory of the configuration file. An
+	// empty base directory passed to Parse is normalized to ".".
+	ConfigDir string
+	// CompileCommands holds the optional imported compilation database, or
+	// nil when none was imported.
+	CompileCommands *CompileCommands
+}
+
+// Default returns the built-in configuration used when no .lwclangd.toml is
+// present. It contains a single workspace root at "." and default excludes.
+func Default() *Config {
+	return &Config{
+		Index: IndexConfig{Exclude: DefaultExclude()},
+		Roots: []model.Root{defaultWorkspaceRoot(".")},
+		Workspace: WorkspaceConfig{
+			HeaderLanguage: HeaderLanguageAuto,
+			Encoding:       EncodingAuto,
+			MemoryLimitMB:  DefaultMemoryLimitMB,
+		},
+		ConfigDir: ".",
+	}
+}
+
+func defaultWorkspaceRoot(baseSlash string) model.Root {
+	return model.Root{
+		Name:        DefaultRootName,
+		Path:        filepath.FromSlash(baseSlash),
+		Kind:        model.RootWorkspace,
+		Priority:    DefaultWorkspacePriority,
+		HeadersOnly: false,
+	}
+}
+
+type rawConfig struct {
+	AssumeUndefined bool         `toml:"assume_undefined"`
+	Index           rawIndex     `toml:"index"`
+	Root            []rawRoot    `toml:"root"`
+	Workspace       rawWorkspace `toml:"workspace"`
+}
+
+type rawIndex struct {
+	CacheDir string   `toml:"cache_dir"`
+	Exclude  []string `toml:"exclude"`
+}
+
+type rawRoot struct {
+	Name        string   `toml:"name"`
+	Path        string   `toml:"path"`
+	Kind        *string  `toml:"kind"`
+	Includes    []string `toml:"includes"`
+	Defines     []string `toml:"defines"`
+	HeadersOnly *bool    `toml:"headers_only"`
+	Priority    *int     `toml:"priority"`
+	Extensions  []string `toml:"extensions"`
+	Encoding    string   `toml:"encoding"`
+}
+
+type rawWorkspace struct {
+	HeaderLanguage *string `toml:"header_language"`
+	Encoding       *string `toml:"encoding"`
+	MemoryLimitMB  *int    `toml:"memory_limit_mb"`
+}
+
+// Parse parses and validates .lwclangd.toml bytes. baseDir is the directory
+// containing the configuration file; relative root, include, and cache paths
+// are resolved against it. Parse performs no filesystem access.
+func Parse(data []byte, baseDir string) (*Config, error) {
+	var raw rawConfig
+	md, err := toml.Decode(string(data), &raw)
+	if err != nil {
+		return nil, fmt.Errorf("config: parse toml: %w", err)
+	}
+	if undecoded := md.Undecoded(); len(undecoded) > 0 {
+		keys := make([]string, 0, len(undecoded))
+		seen := make(map[string]bool, len(undecoded))
+		for _, k := range undecoded {
+			s := k.String()
+			if seen[s] {
+				continue
+			}
+			seen[s] = true
+			keys = append(keys, s)
+		}
+		sort.Strings(keys)
+		return nil, fmt.Errorf("config: unknown key(s): %s", strings.Join(keys, ", "))
+	}
+
+	base := cleanBaseDir(baseDir)
+	cfg := &Config{
+		AssumeUndefined: raw.AssumeUndefined,
+		ConfigDir:       filepath.FromSlash(base),
+		Index:           IndexConfig{Exclude: DefaultExclude()},
+		Workspace: WorkspaceConfig{
+			HeaderLanguage: HeaderLanguageAuto,
+			Encoding:       EncodingAuto,
+			MemoryLimitMB:  DefaultMemoryLimitMB,
+		},
+	}
+	if err := parseIndex(&raw, md, base, &cfg.Index); err != nil {
+		return nil, err
+	}
+	if err := parseWorkspace(&raw, &cfg.Workspace); err != nil {
+		return nil, err
+	}
+	roots, err := parseRoots(raw.Root, base)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Roots = roots
+	return cfg, nil
+}
+
+func parseIndex(raw *rawConfig, md toml.MetaData, base string, out *IndexConfig) error {
+	if raw.Index.CacheDir != "" {
+		resolved, err := resolvePath(base, raw.Index.CacheDir)
+		if err != nil {
+			return fmt.Errorf("config: index.cache_dir: %w", err)
+		}
+		out.CacheDir = resolved
+	}
+	if !md.IsDefined("index", "exclude") {
+		return nil
+	}
+	patterns := make([]string, 0, len(raw.Index.Exclude))
+	for i, pat := range raw.Index.Exclude {
+		norm := normalizeSlash(pat)
+		if norm == "" {
+			return fmt.Errorf("config: index.exclude[%d]: empty glob", i)
+		}
+		if !doublestar.ValidatePattern(norm) {
+			return fmt.Errorf("config: index.exclude[%d]: invalid glob %q", i, pat)
+		}
+		patterns = append(patterns, norm)
+	}
+	out.Exclude = patterns
+	return nil
+}
+
+func parseWorkspace(raw *rawConfig, out *WorkspaceConfig) error {
+	if raw.Workspace.HeaderLanguage != nil {
+		hl, err := parseHeaderLanguage(*raw.Workspace.HeaderLanguage)
+		if err != nil {
+			return fmt.Errorf("config: workspace.header_language: %w", err)
+		}
+		out.HeaderLanguage = hl
+	}
+	if raw.Workspace.Encoding != nil {
+		enc, err := parseEncoding(*raw.Workspace.Encoding)
+		if err != nil {
+			return fmt.Errorf("config: workspace.encoding: %w", err)
+		}
+		out.Encoding = enc
+	}
+	if raw.Workspace.MemoryLimitMB != nil {
+		v := *raw.Workspace.MemoryLimitMB
+		if v <= 0 {
+			return fmt.Errorf("config: workspace.memory_limit_mb: must be > 0, got %d", v)
+		}
+		out.MemoryLimitMB = v
+	}
+	return nil
+}
+
+func parseHeaderLanguage(s string) (HeaderLanguage, error) {
+	switch HeaderLanguage(strings.ToLower(s)) {
+	case HeaderLanguageAuto:
+		return HeaderLanguageAuto, nil
+	case HeaderLanguageC:
+		return HeaderLanguageC, nil
+	case HeaderLanguageCPP:
+		return HeaderLanguageCPP, nil
+	default:
+		return "", fmt.Errorf("invalid value %q (want auto, c, or cpp)", s)
+	}
+}
+
+func parseEncoding(s string) (Encoding, error) {
+	switch Encoding(strings.ToLower(s)) {
+	case EncodingAuto:
+		return EncodingAuto, nil
+	case EncodingUTF8:
+		return EncodingUTF8, nil
+	case EncodingGBK:
+		return EncodingGBK, nil
+	case EncodingGB18030:
+		return EncodingGB18030, nil
+	case EncodingUTF16LE:
+		return EncodingUTF16LE, nil
+	case EncodingUTF16BE:
+		return EncodingUTF16BE, nil
+	default:
+		return "", fmt.Errorf("invalid value %q (want auto, utf-8, gbk, gb18030, utf-16le, or utf-16be)", s)
+	}
+}
+
+func parseRoots(rawRoots []rawRoot, base string) ([]model.Root, error) {
+	if len(rawRoots) == 0 {
+		return []model.Root{defaultWorkspaceRoot(base)}, nil
+	}
+	roots := make([]model.Root, 0, len(rawRoots))
+	seen := make(map[string]bool, len(rawRoots))
+	for i, rr := range rawRoots {
+		if strings.TrimSpace(rr.Name) == "" {
+			return nil, fmt.Errorf("config: root[%d]: missing name", i)
+		}
+		label := fmt.Sprintf("root[%d] %q", i, rr.Name)
+		if seen[rr.Name] {
+			return nil, fmt.Errorf("config: %s: duplicate root name", label)
+		}
+		seen[rr.Name] = true
+		root, err := parseRoot(rr, base)
+		if err != nil {
+			return nil, fmt.Errorf("config: %s: %w", label, err)
+		}
+		roots = append(roots, root)
+	}
+	return roots, nil
+}
+
+func parseRoot(rr rawRoot, base string) (model.Root, error) {
+	if strings.TrimSpace(rr.Path) == "" {
+		return model.Root{}, errors.New("missing path")
+	}
+	resolvedSlash, err := resolveSlash(base, rr.Path)
+	if err != nil {
+		return model.Root{}, fmt.Errorf("path: %w", err)
+	}
+
+	kind, err := parseRootKind(rr, resolvedSlash, base)
+	if err != nil {
+		return model.Root{}, err
+	}
+
+	headersOnly := kind == model.RootLibrary
+	if rr.HeadersOnly != nil {
+		if kind == model.RootWorkspace && *rr.HeadersOnly {
+			return model.Root{}, errors.New("headers_only must be false for workspace root")
+		}
+		headersOnly = *rr.HeadersOnly
+	}
+
+	priority := DefaultLibraryPriority
+	if kind == model.RootWorkspace {
+		priority = DefaultWorkspacePriority
+	}
+	if rr.Priority != nil {
+		if *rr.Priority <= 0 {
+			return model.Root{}, fmt.Errorf("priority must be > 0, got %d", *rr.Priority)
+		}
+		priority = *rr.Priority
+	}
+
+	var includes []string
+	for i, inc := range rr.Includes {
+		norm := normalizeSlash(inc)
+		if norm == "" {
+			return model.Root{}, fmt.Errorf("includes[%d]: empty path", i)
+		}
+		if !doublestar.ValidatePattern(norm) {
+			return model.Root{}, fmt.Errorf("includes[%d]: invalid glob %q", i, inc)
+		}
+		resolved, err := resolvePath(resolvedSlash, norm)
+		if err != nil {
+			return model.Root{}, fmt.Errorf("includes[%d]: %w", i, err)
+		}
+		includes = append(includes, resolved)
+	}
+
+	var defines []string
+	for i, d := range rr.Defines {
+		if strings.TrimSpace(d) == "" {
+			return model.Root{}, fmt.Errorf("defines[%d]: empty define", i)
+		}
+		if strings.ContainsAny(d, " \t\r\n") {
+			return model.Root{}, fmt.Errorf("defines[%d]: define %q contains whitespace", i, d)
+		}
+		defines = append(defines, d)
+	}
+
+	extensions, err := parseExtensions(rr.Extensions)
+	if err != nil {
+		return model.Root{}, err
+	}
+
+	enc := ""
+	if rr.Encoding != "" {
+		parsed, err := parseEncoding(rr.Encoding)
+		if err != nil {
+			return model.Root{}, fmt.Errorf("encoding: %w", err)
+		}
+		enc = string(parsed)
+	}
+
+	return model.Root{
+		Name:        rr.Name,
+		Path:        filepath.FromSlash(resolvedSlash),
+		Kind:        kind,
+		Priority:    priority,
+		Includes:    includes,
+		Defines:     defines,
+		HeadersOnly: headersOnly,
+		Extensions:  extensions,
+		Encoding:    enc,
+	}, nil
+}
+
+func parseRootKind(rr rawRoot, resolvedSlash, base string) (model.RootKind, error) {
+	if rr.Kind != nil {
+		switch *rr.Kind {
+		case "workspace":
+			return model.RootWorkspace, nil
+		case "library":
+			return model.RootLibrary, nil
+		default:
+			return model.RootLibrary, fmt.Errorf("invalid kind %q (want workspace or library)", *rr.Kind)
+		}
+	}
+	if rr.Name == DefaultRootName || pathKey(resolvedSlash) == pathKey(base) {
+		return model.RootWorkspace, nil
+	}
+	return model.RootLibrary, nil
+}
+
+func parseExtensions(in []string) ([]string, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(in))
+	seen := make(map[string]bool, len(in))
+	for i, orig := range in {
+		if orig == "" || strings.TrimSpace(orig) != orig {
+			return nil, fmt.Errorf("extensions[%d]: empty or padded extension %q", i, orig)
+		}
+		ext := strings.ToLower(orig)
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		if ext == "." || strings.ContainsAny(ext, "/\\ \t\r\n") {
+			return nil, fmt.Errorf("extensions[%d]: invalid extension %q", i, orig)
+		}
+		if seen[ext] {
+			continue
+		}
+		seen[ext] = true
+		out = append(out, ext)
+	}
+	return out, nil
+}
+
+func cloneStrings(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
+
+func cloneRoot(r model.Root) model.Root {
+	r.Includes = cloneStrings(r.Includes)
+	r.Defines = cloneStrings(r.Defines)
+	r.Extensions = cloneStrings(r.Extensions)
+	return r
+}
+
+func cloneConfig(cfg *Config) *Config {
+	out := *cfg
+	out.Index.Exclude = cloneStrings(cfg.Index.Exclude)
+	if cfg.Roots != nil {
+		out.Roots = make([]model.Root, len(cfg.Roots))
+		for i, r := range cfg.Roots {
+			out.Roots[i] = cloneRoot(r)
+		}
+	}
+	return &out
+}

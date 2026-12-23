@@ -26,6 +26,18 @@ type TreeOps interface {
 	NodeValid(n Node) bool
 }
 
+// NodePointsOps is an optional TreeOps extension that reports node start and
+// end points. Adapters without it expose zero points.
+type NodePointsOps interface {
+	NodePoints(n Node) (Point, Point)
+}
+
+// NodeExtraOps is an optional TreeOps extension that reports whether a node
+// is an extra (non-syntactic) node.
+type NodeExtraOps interface {
+	NodeIsExtra(n Node) bool
+}
+
 // Node is a value-type handle to a parser node. It is safe to copy and does
 // not allocate per child access.
 type Node struct {
@@ -72,6 +84,32 @@ func (n Node) Span() Span {
 		return Span{}
 	}
 	return n.ops.NodeSpan(n)
+}
+
+// Points returns the node's start and end points. Adapters that do not
+// implement NodePointsOps return zero points.
+func (n Node) Points() (Point, Point) {
+	if !n.Valid() {
+		return Point{}, Point{}
+	}
+	ops, ok := n.ops.(NodePointsOps)
+	if !ok {
+		return Point{}, Point{}
+	}
+	return ops.NodePoints(n)
+}
+
+// IsExtra reports whether the node is an extra node. Adapters that do not
+// implement NodeExtraOps report false.
+func (n Node) IsExtra() bool {
+	if !n.Valid() {
+		return false
+	}
+	ops, ok := n.ops.(NodeExtraOps)
+	if !ok {
+		return false
+	}
+	return ops.NodeIsExtra(n)
 }
 
 func (n Node) IsNamed() bool {

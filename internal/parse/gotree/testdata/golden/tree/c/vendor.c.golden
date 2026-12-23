@@ -1,0 +1,63 @@
+format: lwd-tree-v1
+language: c
+grammar_version: 15
+grammar_blob_sha256: c331c6dd471e4cc3b50952149453f93bda7c589f1b735e9f0bd3259cb57d4146
+fixture: c/vendor.c
+source_sha256: 2509b6bfe8aad103a61a2bf101424d4c0dde74da6d2a735a3401eaac0c0f9756
+tree_digest: eda9a264091e4d5f6efa1837aaf16b62c59bce26061be3a2420ac0574f98d574
+canonical_dump:
+node 0 kind="translation_unit" field="" span=0..201 points=0:0..13:0 flags=nh children=5
+node 1 kind="preproc_include" field="" span=0..20 points=0:0..1:0 flags=n children=2
+node 2 kind="#include" field="" span=0..8 points=0:0..0:8 flags=- children=0
+node 3 kind="system_lib_string" field="path" span=9..19 points=0:9..0:19 flags=n children=0
+node 4 kind="preproc_def" field="" span=21..43 points=2:0..3:0 flags=n children=3
+node 5 kind="#define" field="" span=21..28 points=2:0..2:7 flags=- children=0
+node 6 kind="identifier" field="name" span=29..33 points=2:8..2:12 flags=n children=0
+node 7 kind="preproc_arg" field="value" span=34..42 points=2:13..2:21 flags=n children=0
+node 8 kind="preproc_def" field="" span=43..81 points=3:0..4:0 flags=n children=3
+node 9 kind="#define" field="" span=43..50 points=3:0..3:7 flags=- children=0
+node 10 kind="identifier" field="name" span=51..66 points=3:8..3:23 flags=n children=0
+node 11 kind="preproc_arg" field="value" span=67..80 points=3:24..3:37 flags=n children=0
+node 12 kind="type_definition" field="" span=82..127 points=5:0..7:6 flags=nh children=4
+node 13 kind="typedef" field="" span=82..89 points=5:0..5:7 flags=- children=0
+node 14 kind="struct_specifier" field="type" span=90..122 points=5:8..7:1 flags=nh children=2
+node 15 kind="struct" field="" span=90..96 points=5:8..5:14 flags=- children=0
+node 16 kind="field_declaration_list" field="body" span=97..122 points=5:15..7:1 flags=nh children=3
+node 17 kind="{" field="" span=97..98 points=5:15..5:16 flags=- children=0
+node 18 kind="field_declaration" field="" span=103..120 points=6:4..6:21 flags=nh children=4
+node 19 kind="type_identifier" field="type" span=103..107 points=6:4..6:8 flags=n children=0
+node 20 kind="field_identifier" field="declarator" span=108..116 points=6:9..6:17 flags=n children=0
+node 21 kind="ERROR" field="" span=117..119 points=6:18..6:20 flags=nxeh children=1
+node 22 kind="identifier" field="" span=117..119 points=6:18..6:20 flags=n children=0
+node 23 kind=";" field="" span=119..120 points=6:20..6:21 flags=- children=0
+node 24 kind="}" field="" span=121..122 points=7:0..7:1 flags=- children=0
+node 25 kind="type_identifier" field="declarator" span=123..126 points=7:2..7:5 flags=n children=0
+node 26 kind=";" field="" span=126..127 points=7:5..7:6 flags=- children=0
+node 27 kind="function_definition" field="" span=129..200 points=9:0..12:1 flags=nh children=4
+node 28 kind="type_identifier" field="type" span=129..144 points=9:0..9:15 flags=n children=0
+node 29 kind="ERROR" field="" span=145..149 points=9:16..9:20 flags=nxeh children=1
+node 30 kind="identifier" field="" span=145..149 points=9:16..9:20 flags=n children=0
+node 31 kind="function_declarator" field="declarator" span=150..172 points=9:21..9:43 flags=nh children=2
+node 32 kind="identifier" field="declarator" span=150..155 points=9:21..9:26 flags=n children=0
+node 33 kind="parameter_list" field="parameters" span=155..172 points=9:26..9:43 flags=nh children=4
+node 34 kind="(" field="" span=155..156 points=9:26..9:27 flags=- children=0
+node 35 kind="parameter_declaration" field="" span=156..169 points=9:27..9:40 flags=n children=2
+node 36 kind="type_identifier" field="type" span=156..160 points=9:27..9:31 flags=n children=0
+node 37 kind="identifier" field="declarator" span=161..169 points=9:32..9:40 flags=n children=0
+node 38 kind="ERROR" field="" span=170..171 points=9:41..9:42 flags=nxeh children=1
+node 39 kind="identifier" field="" span=170..171 points=9:41..9:42 flags=n children=0
+node 40 kind=")" field="" span=171..172 points=9:42..9:43 flags=- children=0
+node 41 kind="compound_statement" field="body" span=173..200 points=9:44..12:1 flags=n children=3
+node 42 kind="{" field="" span=173..174 points=9:44..9:45 flags=- children=0
+node 43 kind="while_statement" field="" span=179..198 points=10:4..11:5 flags=n children=3
+node 44 kind="while" field="" span=179..184 points=10:4..10:9 flags=- children=0
+node 45 kind="parenthesized_expression" field="condition" span=185..190 points=10:10..10:15 flags=n children=3
+node 46 kind="(" field="" span=185..186 points=10:10..10:11 flags=- children=0
+node 47 kind="update_expression" field="" span=186..189 points=10:11..10:14 flags=n children=2
+node 48 kind="identifier" field="argument" span=186..187 points=10:11..10:12 flags=n children=0
+node 49 kind="--" field="operator" span=187..189 points=10:12..10:14 flags=- children=0
+node 50 kind=")" field="" span=189..190 points=10:14..10:15 flags=- children=0
+node 51 kind="compound_statement" field="body" span=191..198 points=10:16..11:5 flags=n children=2
+node 52 kind="{" field="" span=191..192 points=10:16..10:17 flags=- children=0
+node 53 kind="}" field="" span=197..198 points=11:4..11:5 flags=- children=0
+node 54 kind="}" field="" span=199..200 points=12:0..12:1 flags=- children=0

@@ -53,6 +53,65 @@ type WorkLimits struct {
 	NodeLimit      int
 }
 
+// Runtime defaults used when the corresponding Config field is zero or
+// negative.
+const (
+	// DefaultMaxSourceBytes is the default maximum accepted source size.
+	DefaultMaxSourceBytes = 4 << 20
+	// DefaultTimeout is the default per-parse timeout.
+	DefaultTimeout = 2 * time.Second
+	// DefaultMaxMatches is the default query match limit.
+	DefaultMaxMatches uint32 = 200000
+	// DefaultMemoryBudgetFloor is the minimum default memory budget.
+	DefaultMemoryBudgetFloor int64 = 128 << 20
+	// DefaultMemoryBudgetBytesPerSource scales the default budget per input
+	// byte.
+	DefaultMemoryBudgetBytesPerSource int64 = 64
+)
+
+// DefaultMemoryBudget returns the default memory budget for a source of
+// sourceLen bytes: max(128 MiB, 64*sourceLen).
+func DefaultMemoryBudget(sourceLen int) int64 {
+	budget := int64(sourceLen) * DefaultMemoryBudgetBytesPerSource
+	if budget < DefaultMemoryBudgetFloor {
+		return DefaultMemoryBudgetFloor
+	}
+	return budget
+}
+
+// EffectiveMaxSourceBytes returns the configured source limit or the default.
+func (c Config) EffectiveMaxSourceBytes() int {
+	if c.MaxSourceBytes > 0 {
+		return c.MaxSourceBytes
+	}
+	return DefaultMaxSourceBytes
+}
+
+// EffectiveTimeout returns the configured parse timeout or the default.
+func (c Config) EffectiveTimeout() time.Duration {
+	if c.Timeout > 0 {
+		return c.Timeout
+	}
+	return DefaultTimeout
+}
+
+// EffectiveMemoryBudget returns the configured memory budget or the
+// source-scaled default for sourceLen bytes.
+func (c Config) EffectiveMemoryBudget(sourceLen int) int64 {
+	if c.MemoryBudgetBytes > 0 {
+		return c.MemoryBudgetBytes
+	}
+	return DefaultMemoryBudget(sourceLen)
+}
+
+// EffectiveMaxMatches returns the configured query match limit or the default.
+func (c Config) EffectiveMaxMatches() uint32 {
+	if c.MaxMatches > 0 {
+		return c.MaxMatches
+	}
+	return DefaultMaxMatches
+}
+
 // Config configures a Runtime. Zero values select runtime defaults.
 type Config struct {
 	MaxSourceBytes    int

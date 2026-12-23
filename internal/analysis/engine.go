@@ -19,34 +19,44 @@ func New(facts Facts, roots []model.Root) *Engine {
 	return &Engine{facts: facts, roots: roots}
 }
 
-func (e *Engine) Definition(_ context.Context, _ Query) Answer {
-	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
+// Definition resolves the definition of the symbol or macro at q. Definitions
+// with bodies are preferred over declarations.
+func (e *Engine) Definition(ctx context.Context, q Query) Answer {
+	return e.definitionQuery(ctx, q)
 }
 
-func (e *Engine) Implementation(_ context.Context, _ Query) Answer {
-	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
+// Implementation returns only body definitions of the function at q.
+func (e *Engine) Implementation(ctx context.Context, q Query) Answer {
+	return e.implementationQuery(ctx, q)
 }
 
-func (e *Engine) Declaration(_ context.Context, _ Query) Answer {
-	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
+// Declaration returns declarations or prototypes for the symbol at q.
+func (e *Engine) Declaration(ctx context.Context, q Query) Answer {
+	return e.declarationQuery(ctx, q)
 }
 
-func (e *Engine) TypeDefinition(_ context.Context, _ Query) Answer {
-	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
+// TypeDefinition follows typedefs and named types to their type definitions.
+func (e *Engine) TypeDefinition(ctx context.Context, q Query) Answer {
+	return e.typeDefinitionQueryMethod(ctx, q)
 }
 
-func (e *Engine) Hover(_ context.Context, _ Query) (*Hover, error) {
-	return &Hover{UnknownWhy: model.UnknownUnsupported}, nil
+// Hover returns hover information for the symbol or expression at q.
+func (e *Engine) Hover(ctx context.Context, q Query) (*Hover, error) {
+	return e.hoverQuery(ctx, q)
 }
 
-func (e *Engine) DocumentSymbols(_ context.Context, _ model.FileID) ([]DocumentSymbol, error) {
-	return nil, nil
+// DocumentSymbols returns the hierarchical symbol outline of file.
+func (e *Engine) DocumentSymbols(ctx context.Context, file model.FileID) ([]DocumentSymbol, error) {
+	return e.documentSymbolsQuery(ctx, file)
 }
 
-func (e *Engine) WorkspaceSymbols(_ context.Context, _ WorkspaceSymbolRequest) ([]WorkspaceSymbol, error) {
-	return nil, nil
+// WorkspaceSymbols searches file-level symbols and macros by prefix and fuzzy
+// match.
+func (e *Engine) WorkspaceSymbols(ctx context.Context, req WorkspaceSymbolRequest) ([]WorkspaceSymbol, error) {
+	return e.workspaceSymbolsQuery(ctx, req)
 }
 
-func (e *Engine) Highlights(_ context.Context, _ Query) ([]Highlight, error) {
-	return nil, nil
+// Highlights returns local variable/parameter highlights in the current file.
+func (e *Engine) Highlights(ctx context.Context, q Query) ([]Highlight, error) {
+	return e.highlightsQuery(ctx, q)
 }
