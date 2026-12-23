@@ -19,16 +19,13 @@ type Location struct {
 	Evidence   model.Evidence
 }
 
-// Answer is the result of a navigation query.
+// Answer is the result of a navigation query. Status, caveats, answered and
+// lowered are carried by Evidence.
 type Answer struct {
 	Locations  []Location
 	Evidence   model.Evidence
 	Confidence model.Confidence
-	Status     model.Status
-	Lowered    bool
-	Caveats    []model.Caveat
 	Message    string
-	Answered   bool
 }
 
 // Hover is the hover result for a symbol or expression.

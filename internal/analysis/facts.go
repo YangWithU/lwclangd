@@ -9,6 +9,7 @@ type Facts interface {
 	File(id model.FileID) (model.FileFacts, bool)
 	Overlay(id model.FileID) (model.FileFacts, bool)
 	SymbolsByName(ns model.NameSpace, name string) []model.Symbol
+	SymbolByID(id model.SymbolID) (model.Symbol, bool)
 	Includes(id model.FileID) []model.IncludeEdge
 	Includers(id model.FileID) []model.FileID
 	FileByPath(path string) (model.FileID, bool)

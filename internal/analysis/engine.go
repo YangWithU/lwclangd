@@ -20,19 +20,19 @@ func New(facts Facts, roots []model.Root) *Engine {
 }
 
 func (e *Engine) Definition(_ context.Context, _ Query) Answer {
-	return Answer{Status: model.StatusUnsupported, Message: "analysis: not implemented"}
+	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
 }
 
 func (e *Engine) Implementation(_ context.Context, _ Query) Answer {
-	return Answer{Status: model.StatusUnsupported, Message: "analysis: not implemented"}
+	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
 }
 
 func (e *Engine) Declaration(_ context.Context, _ Query) Answer {
-	return Answer{Status: model.StatusUnsupported, Message: "analysis: not implemented"}
+	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
 }
 
 func (e *Engine) TypeDefinition(_ context.Context, _ Query) Answer {
-	return Answer{Status: model.StatusUnsupported, Message: "analysis: not implemented"}
+	return Answer{Evidence: model.Evidence{Status: model.StatusUnsupported}, Message: "analysis: not implemented"}
 }
 
 func (e *Engine) Hover(_ context.Context, _ Query) (*Hover, error) {

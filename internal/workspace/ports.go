@@ -9,8 +9,12 @@ import (
 
 // Pipeline is the narrow port from workspace to the indexer.
 type Pipeline interface {
+	// Submit enqueues work on the indexer worker pool.
+	Submit(ctx context.Context, req model.IndexRequest) error
+	// IndexContent indexes one file synchronously.
 	IndexContent(ctx context.Context, req model.IndexRequest) error
 	DeleteFile(ctx context.Context, file model.FileID) error
+	Status() model.PipelineStatus
 }
 
 // EventKind classifies a filesystem watch event.

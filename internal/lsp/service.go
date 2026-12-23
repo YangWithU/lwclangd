@@ -10,6 +10,9 @@ import (
 // implements it; the LSP layer uses it for URI conversion.
 type Resolver interface {
 	FileID(path string) (model.FileID, bool)
+	// EnsureFile returns an existing FileID or registers a new file for an
+	// opened or watched path.
+	EnsureFile(path string) (model.FileID, error)
 	Path(id model.FileID) (string, bool)
 }
 

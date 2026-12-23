@@ -142,6 +142,7 @@ type Evidence struct {
 	Status       Status
 	Caveats      []Caveat
 	Answered     bool
+	Lowered      bool
 }
 
 // SupportsNegativeClaim reports whether an empty result may be presented as
@@ -160,12 +161,11 @@ func (e Evidence) HasCaveat(c Caveat) bool {
 	return false
 }
 
-// Result is a generic query result carrying evidence and status.
+// Result is a generic query result carrying evidence and confidence.
 type Result[T any] struct {
 	Value      T
 	Evidence   Evidence
 	Confidence Confidence
-	Lowered    bool
 }
 
 // Lower only weakens evidence/confidence; it never strengthens a result.
@@ -179,5 +179,5 @@ func (r *Result[T]) Lower(f Fidelity, c Completeness, conf Confidence) {
 	if conf < r.Confidence {
 		r.Confidence = conf
 	}
-	r.Lowered = true
+	r.Evidence.Lowered = true
 }

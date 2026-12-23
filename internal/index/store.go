@@ -24,7 +24,8 @@ type Status struct {
 // owned by the caller and must not share mutable slices with internal state.
 type Store interface {
 	// ReplaceFile atomically replaces all facts for facts.File in a single
-	// transaction and strictly increases Generation on success.
+	// transaction and strictly increases Generation on success. IDs in facts
+	// are content-derived and must be persisted unchanged.
 	ReplaceFile(ctx context.Context, facts model.FileFacts) error
 	// DeleteFile removes a file and its facts, cascading to symbols, macros,
 	// includes and guards. Deleting a missing file is a no-op.
@@ -37,6 +38,7 @@ type Store interface {
 	// case-sensitive on every platform.
 	SymbolsByName(ctx context.Context, ns model.NameSpace, name string) ([]model.Symbol, error)
 	SymbolsInScope(ctx context.Context, scope model.ScopeID) ([]model.Symbol, error)
+	SymbolByID(ctx context.Context, id model.SymbolID) (model.Symbol, bool, error)
 
 	Includes(ctx context.Context, id model.FileID) ([]model.IncludeEdge, error)
 	Includers(ctx context.Context, id model.FileID) ([]model.FileID, error)

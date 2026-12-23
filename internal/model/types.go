@@ -168,6 +168,16 @@ const (
 // Has reports whether all bits in mask are set.
 func (f SymbolFlags) Has(mask SymbolFlags) bool { return f&mask == mask }
 
+// SymbolOrigin records how a symbol was established.
+type SymbolOrigin uint8
+
+const (
+	OriginUnknown SymbolOrigin = iota
+	OriginSyntactic
+	OriginIndexed
+	OriginResolved
+)
+
 // Linkage describes C/C++ linkage of a symbol.
 type Linkage uint8
 
@@ -360,6 +370,7 @@ type Symbol struct {
 	USR           string
 	Flags         SymbolFlags
 	Linkage       Linkage
+	Origin        SymbolOrigin
 	Guard         GuardID
 }
 
@@ -579,6 +590,14 @@ type IndexRequest struct {
 	Lang      Lang
 	FlagsHash [32]byte
 	Force     bool
+}
+
+// PipelineStatus is a cheap snapshot of indexer work for progress reporting.
+type PipelineStatus struct {
+	Queued    int
+	InFlight  int
+	Completed int
+	Failed    int
 }
 
 // UnresolvedCall records a call site whose target could not be resolved.

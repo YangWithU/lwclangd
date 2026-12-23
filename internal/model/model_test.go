@@ -45,7 +45,7 @@ func TestLowerOnlyWeakens(t *testing.T) {
 	if r.Evidence.Fidelity != FidelitySyntactic || r.Evidence.Completeness != CompletenessScopePartial || r.Confidence != ConfidenceHeuristic {
 		t.Fatalf("Lower did not weaken: %+v", r)
 	}
-	if !r.Lowered {
+	if !r.Evidence.Lowered {
 		t.Fatalf("Lowered flag not set")
 	}
 	r.Lower(FidelityResolved, CompletenessScopeTotal, ConfidenceExact)

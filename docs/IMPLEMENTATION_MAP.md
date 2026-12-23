@@ -333,6 +333,8 @@ model      -> 无
 
 `FileFacts` 现包含 `Path`、`FlagsHash`、`ExtractVersion`、`GrammarHash`、`QueryHash`、`ParseStopped`、`Caveats` 等字段；`IncludeEdge` 保留 `RawNorm`/`TailKey`/`Angled`/`Resolution`；`Symbol` 保留 `QualifiedName`/`ScopePath`/`Flags`/`Linkage`/`Guard` 等字段。完整字段以 `internal/model/types.go` 为准。
 
+ID 语义（Wave 0 补充）：`FileID`/`SymbolID`/`ScopeID` 由 `model.ComputeFileID`/`ComputeSymbolID`/`ComputeScopeID` 按内容派生（非零、跨 run 稳定），`extract` 计算、`index` 原样持久化，不做重新编号。`index.Store` 增加 `SymbolByID`；`analysis.Facts` 同步增加；`lsp.Resolver` 增加 `EnsureFile`；`workspace.Pipeline` 增加 `Submit`/`Status`。
+
 `extract` 产出 `FileFacts`，`indexer` 写入存储，`analysis` 读取，`lsp` 转协议类型。`analysis` 不需要 AST，`lsp` 不需要解析细节。
 
 `parse.Node` 采用值类型 + `TreeOps` 适配器接口（避免每节点堆分配）；`parse.Runtime` 带 `context.Context`，支持 `Parse`/`Reparse`/`Query`/`Tags`/UTF-16/`ValidateQueryPatterns`/`Close`。
