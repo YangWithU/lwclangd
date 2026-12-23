@@ -1,0 +1,53 @@
+{
+  "name": "lwclangd",
+  "displayName": "lwclangd",
+  "description": "Lightweight pure-Go C/C++ language server: definitions, hover, symbols, document highlights.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "publisher": "YangWithU",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YangWithU/lwclangd"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:c",
+    "onLanguage:cpp"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "lwclangd",
+      "properties": {
+        "lwclangd.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the lwclangd binary. Empty uses the bundled binary."
+        },
+        "lwclangd.configPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional explicit path to a .lwclangd.toml config file passed to the server via --config."
+        },
+        "lwclangd.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Tracing of the communication between VS Code and the lwclangd server."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

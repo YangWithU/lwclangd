@@ -1,0 +1,135 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath -o lwclangd-linux-amd64 ./cmd/lwclangd
+      - name: Smoke test
+        run: |
+          ./lwclangd-linux-amd64 version | grep -q 'lwclangd 0.1.0'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lwclangd-linux-amd64
+          path: lwclangd-linux-amd64
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - name: Build
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath -o lwclangd-windows-amd64.exe ./cmd/lwclangd
+      - name: Smoke test
+        run: ./lwclangd-windows-amd64.exe version | Select-String 'lwclangd 0.1.0'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lwclangd-windows-amd64.exe
+          path: lwclangd-windows-amd64.exe
+
+  package:
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lwclangd-linux-amd64
+          path: extension/bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: lwclangd-windows-amd64.exe
+          path: extension/bin
+      - name: Prepare binaries
+        run: |
+          chmod +x extension/bin/lwclangd-linux-amd64
+          ls -l extension/bin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Package VSIX
+        working-directory: extension
+        run: |
+          npm install --omit=dev
+          npx @vscode/vsce@3 package --no-dependencies -o ../lwclangd-0.1.0.vsix
+      - name: Verify VSIX contents
+        run: |
+          unzip -l lwclangd-0.1.0.vsix
+          unzip -l lwclangd-0.1.0.vsix | grep -q 'extension/bin/lwclangd-linux-amd64'
+          unzip -l lwclangd-0.1.0.vsix | grep -q 'extension/bin/lwclangd-windows-amd64.exe'
+      - name: Compress bare binaries
+        run: |
+          tar czf lwclangd-linux-amd64.tar.gz -C extension/bin lwclangd-linux-amd64
+          zip -j lwclangd-windows-amd64.zip extension/bin/lwclangd-windows-amd64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            lwclangd-0.1.0.vsix
+            lwclangd-linux-amd64.tar.gz
+            lwclangd-windows-amd64.zip
+
+  release:
+    needs: [package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            lwclangd-0.1.0.vsix
+            lwclangd-linux-amd64.tar.gz
+            lwclangd-windows-amd64.zip
+          body: |
+            ## lwclangd 0.1.0
+
+            Lightweight, pure-Go (`CGO_ENABLED=0`) C/C++ language server for embedded projects.
+            No `compile_commands.json` required; a workspace `.lwclangd.toml` is optional.
+
+            ### Features
+            - Go to definition / implementation / declaration / type definition
+            - Hover information (symbol and local variable types)
+            - Document symbols and workspace symbol search
+            - Document highlight
+            - Indexing progress notifications and status
+
+            ### Install (VS Code)
+            1. Download `lwclangd-0.1.0.vsix`.
+            2. In VS Code run **Extensions: Install from VSIX** and pick the file.
+               The VSIX bundles both windows-amd64 and linux-amd64 binaries — one package works on both.
+
+            ### Install (standalone)
+            Download the archive for your platform, extract `lwclangd`, and run:
+            `lwclangd serve --stdio`
+
+            ### Configuration (VS Code settings)
+            - `lwclangd.path`: path to a custom lwclangd binary (empty = bundled binary)
+            - `lwclangd.configPath`: optional explicit `.lwclangd.toml` path (`--config`)
+            - `lwclangd.trace.server`: `off` / `messages` / `verbose`
+
+            No CGO or C/C++ toolchain is needed on the target machine.
