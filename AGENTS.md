@@ -73,9 +73,10 @@ profiling is deferred to its own phase).
    Exact per-file flags remain an optional external `compile_commands.json`
    path; do not add a built-in capture-make command. Undefined external make
    variables evaluate to Unknown (both branches) where statically unresolvable.
-3. Bundle Linux/glibc system headers (sysroot) and platform predefined macros;
-   default target is Linux/glibc/x86_64 (configurable). On a Windows host,
-   activate `__linux__` and similar branches using target semantics.
+3. Bundle Linux/glibc system headers and Linux UAPI headers (`linux/`, `asm/`,
+   `asm-generic/`) as the sysroot, plus platform predefined macros; default
+   target is Linux/glibc/x86_64 (configurable). On a Windows host, activate
+   `__linux__` and similar branches using target semantics.
 4. Concise hover: by default only a concise signature/type, and `Expands to:`
    for macros; no paths or evidence metadata. Definition locations are reached
    via Ctrl+click; Debug Mode reveals the detailed evidence block and is
@@ -83,8 +84,11 @@ profiling is deferred to its own phase).
 5. Normal indexing, symbol lookup and type inference for protobuf-c generated
    headers (`*.pb-c.h`).
 6. Corpus: STM32CubeF4 + libopencm3 + hostapd/libuv (extended) + a synthetic
-   "industry-shaped" project. Public-corpus analysis may be delegated to a
-   subagent and reported back to the decision center.
+   "industry-shaped" project. STM32CubeF4 v1.29.0 has no `Projects/*` Makefiles;
+   use it for CMSIS/HAL macros, conditions and navigation only. Makefile coverage
+   comes from libopencm3, hostapd and the synthetic project. The synthetic
+   acceptance queries exclude deferred variadic macros. Public-corpus analysis
+   may be delegated to a subagent and reported back to the decision center.
 7. Explicitly not doing: diagnostics, deeper C++ template instantiation or
    overload work, performance-specific optimization, formatting/refactoring.
 

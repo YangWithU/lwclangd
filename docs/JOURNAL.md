@@ -53,12 +53,20 @@
 - **许可证**：用户明确不关心许可证（自用工具）；仍按惯例保留来源声明。
 - **默认目标**：先按 Linux/glibc/x86_64，架构可配置；不按宿主 Windows 推断目标语义。
   若确认产品实际为 ARM/MIPS，再调整默认 profile。
+- **补充（语料调研）**：sysroot 除 glibc 头外必须同时包含 Linux UAPI 的 `linux/`、`asm/`、
+  `asm-generic/`。hostapd 与 libuv 大量使用 `<linux/if_ether.h>`、`<linux/wireless.h>`、
+  `<linux/errqueue.h>` 等内核 UAPI 头；只内置 glibc 会导致网络/系统 C 头解析率明显下降。
+  合成工程保留 `<linux/if_ether.h>` 用例锁住该能力。
 - **状态**：已定。
 
 ### P3-005 公开嵌入式样本
 - **决策**：采用组合语料：STM32CubeF4 + libopencm3 + hostapd/libuv 扩展 + 自建"行业形状"合成工程；
   公开语料分析/筛选可外包给子代理，结果报回决策中心。
 - **理由**：没有单一公开仓库能覆盖"厂商宏、递归 Makefile、Linux 网络 C"三种形态。
+- **角色调整（语料调研）**：STM32CubeF4 v1.29.0 的 `Projects/*` 没有 Makefile（只有
+  Keil/IAR/STM32CubeIDE 工程和 CMSIS-DSP 的 CMakeLists），因此它只用于 CMSIS/HAL 宏、
+  条件编译与导航语料，不承担递归 Makefile/公共 `.mk` 覆盖；Makefile 覆盖由 libopencm3、
+  hostapd 与合成工程承担。合成验收查询集不包含尚未承诺的 variadic 宏。
 - **状态**：已定。
 
 ### P3-006 真实仓库形状
