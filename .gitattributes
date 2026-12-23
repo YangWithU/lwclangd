@@ -1,1 +1,12 @@
 *.go text eol=lf
+# Test fixtures and golden files are compared byte-exactly by tests
+# (os.ReadFile), so checkout must never convert their line endings.
+*.c text eol=lf
+*.h text eol=lf
+*.cpp text eol=lf
+*.cc text eol=lf
+*.cxx text eol=lf
+*.hpp text eol=lf
+*.json text eol=lf
+*.golden text eol=lf
+testdata/** text eol=lf

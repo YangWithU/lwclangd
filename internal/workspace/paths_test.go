@@ -1,12 +1,18 @@
 package workspace
 
 import (
+	"runtime"
 	"testing"
 
 	"lwclangd/internal/model"
 )
 
 func TestPathKeyNormalization(t *testing.T) {
+	// POSIX-style paths fold case only on Windows hosts (D27/D52).
+	wantPOSIX := "/A/B"
+	if runtime.GOOS == "windows" {
+		wantPOSIX = "/a/b"
+	}
 	cases := []struct {
 		in   string
 		want string
@@ -14,7 +20,7 @@ func TestPathKeyNormalization(t *testing.T) {
 		{"/a/b/../c", "/a/c"},
 		{`C:\Proj\Foo.C`, "c:/proj/foo.c"},
 		{`\\server\Share\A.h`, "//server/share/a.h"},
-		{"/A/B", "/A/B"},
+		{"/A/B", wantPOSIX},
 	}
 	for _, tc := range cases {
 		if got := PathKey(tc.in); got != tc.want {

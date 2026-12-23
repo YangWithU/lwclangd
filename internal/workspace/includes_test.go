@@ -126,9 +126,11 @@ func TestResolveIncludesCaseInsensitiveRetry(t *testing.T) {
 	cfg := testConfig(root)
 	cfg.Roots[0].Includes = []string{inc}
 
-	// Case-sensitive (Linux default) leaves mismatched case unresolved.
+	// Case-sensitive mode leaves mismatched case unresolved. Pass
+	// WithCaseInsensitiveFS(false) explicitly: on Windows the default is
+	// case-insensitive matching (runtime.GOOS), which would resolve here.
 	store := newFakeStore()
-	envWs := New(cfg, store, newFakePipeline(), nil, newFakeClock(), WithFuzzyIncludes(false))
+	envWs := New(cfg, store, newFakePipeline(), nil, newFakeClock(), WithCaseInsensitiveFS(false), WithFuzzyIncludes(false))
 	t.Cleanup(func() { _ = envWs.Close() })
 	facts := &model.FileFacts{
 		File: model.ComputeFileID(PathKey(main)),

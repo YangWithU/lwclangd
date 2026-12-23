@@ -3,6 +3,7 @@ package config
 import (
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -532,11 +533,18 @@ func TestResolveSlashHelpers(t *testing.T) {
 }
 
 func TestPathKey(t *testing.T) {
+	// POSIX-style paths fold case only on Windows hosts (D27/D52: path_key is
+	// case-insensitive on Windows, case-sensitive on Linux); Windows-style
+	// drive/UNC paths always fold.
+	wantPOSIX := "/Home/User/Proj"
+	if runtime.GOOS == "windows" {
+		wantPOSIX = "/home/user/proj"
+	}
 	cases := []struct {
 		in   string
 		want string
 	}{
-		{in: "/Home/User/Proj", want: "/Home/User/Proj"},
+		{in: "/Home/User/Proj", want: wantPOSIX},
 		{in: `C:\Work\Proj\A.C`, want: "c:/work/proj/a.c"},
 		{in: "C:/Work/Proj/A.C", want: "c:/work/proj/a.c"},
 		{in: `\\Server\Share\Inc`, want: "//server/share/inc"},
