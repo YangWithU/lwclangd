@@ -10,6 +10,7 @@
 - The extension activates on C/C++ workspace files, so indexing can start when a folder is opened.
 - `Create Config File` and the new `lwclangd init` command generate a commented starter config from a workspace scan (`--print` previews, `--force` overwrites).
 - The server uses LSP `workspaceFolders` / `rootUri` (fallback `rootPath` / cwd) to determine workspace roots.
+- Phase 3 language features: recursive Makefile parsing with per-directory flags, bundled Linux/glibc/x86_64 sysroot with platform predefined macros, recursive macro expansion (`Expands to:`) in hover, concise default hover with `[hover] debug` detailed mode, and uniform indexing of protobuf-c generated `*.pb-c.h` headers.
 
 ## 0.2.0
 

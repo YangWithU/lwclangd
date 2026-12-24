@@ -11,6 +11,10 @@ VS Code client for [lwclangd](https://github.com/YangWithU/lwclangd), a lightwei
 - References, rename, call hierarchy
 - Semantic tokens, completion, signature help
 - Indexing progress notifications and server status
+- Recursive Makefile parsing with per-directory compile flags
+- Bundled Linux/glibc/x86_64 sysroot and platform predefined macros (Linux headers work on Windows hosts)
+- Recursive macro expansion in hover (`Expands to:`), with concise default hover and `[hover] debug` detailed mode
+- protobuf-c generated `*.pb-c.h` headers indexed like ordinary C headers
 
 ## Quick start
 

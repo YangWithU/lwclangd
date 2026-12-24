@@ -2,6 +2,8 @@
 
 面向嵌入式 C/C++ 的轻量代码导航服务器：纯 Go、`CGO_ENABLED=0`、低内存、项目级配置，不要求 `compile_commands.json`，通过标准 LSP 提供定义/实现/声明、悬停、查找引用、重命名、调用层级、语义高亮、补全与签名帮助、符号与局部变量类型信息。
 
+第三期增强：递归 Makefile 与按目录编译参数、内置 Linux/glibc/x86_64 sysroot（含 Linux UAPI 头与平台预定义宏）、hide-set 递归宏展开与 hover `Expands to:`、默认简洁 hover + `[hover] debug` 调试模式、`*.pb-c.h` 生成头统一索引。
+
 ## 命令行
 
 ```sh

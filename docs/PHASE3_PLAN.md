@@ -1,6 +1,6 @@
 # 第三期实施计划
 
-状态：已对齐，开始实施（2026-12-24）。
+状态：已实现并通过验收（2026-12-24）。
 依据：`docs/JOURNAL.md` P3-000～P3-021、`AGENTS.md`、`docs/MACRO_EXPANSION_DESIGN.md`、`docs/MAKEFILE_MODE_ANALYSIS.md`、`docs/CORPUS_PLAN.md`。
 
 ## 0. 目标与边界

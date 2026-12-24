@@ -123,6 +123,11 @@ jobs:
             - Indexing progress notifications and status
             - Workspace roots taken from LSP `workspaceFolders` / `rootUri`
             - `lwclangd init` starter-config generator with project detection summary
+            - Recursive Makefile parsing with per-directory compile flags
+            - Bundled Linux/glibc/x86_64 sysroot and Linux UAPI headers, with Linux target predefined macros
+            - Recursive macro expansion in hover (`Expands to:`) using hide-set semantics
+            - Concise default hover; `[hover] debug = true` in `.lwclangd.toml` shows full evidence
+            - protobuf-c generated `*.pb-c.h` headers indexed as ordinary C headers
 
             ### VS Code client
             - Config-file, `compile_commands.json`, and Makefile changes restart the server

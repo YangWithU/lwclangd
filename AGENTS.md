@@ -20,7 +20,7 @@ help.
 - Design docs: `docs/*_DESIGN.md`; Phase 3 plan is `docs/PHASE3_PLAN.md`;
   implementation map and test strategy are `docs/IMPLEMENTATION_MAP.md` and
   `docs/TEST_STRATEGY.md`.
-- Current version: v0.2.0 (Phase 2 released).
+- Current version: v0.3.0 (Phase 3 released).
 
 ## Hard Constraints (change the decision table first)
 
