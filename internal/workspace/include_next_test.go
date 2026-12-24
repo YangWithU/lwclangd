@@ -1,7 +1,7 @@
 package workspace
 
 import (
-	"fmt"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -145,9 +145,15 @@ func TestResolveIncludeNextHonorsConfiguredDirOrder(t *testing.T) {
 		src := writeFile(t, filepath.Join(root, "src", "main.c"), "#include <x.h>\n")
 
 		cfg := testConfig(root)
-		cdb := fmt.Sprintf(`[{"directory":%q,"file":%q,"arguments":["cc","-I%s","-I%s","-c","src/main.c"]}]`,
-			root, src, first, second)
-		cc, err := config.ParseCompileCommands([]byte(cdb), root)
+		cdb, err := json.Marshal([]map[string]any{{
+			"directory": root,
+			"file":      src,
+			"arguments": []string{"cc", "-I" + first, "-I" + second, "-c", "src/main.c"},
+		}})
+		if err != nil {
+			t.Fatalf("marshal compile_commands: %v", err)
+		}
+		cc, err := config.ParseCompileCommands(cdb, root)
 		if err != nil {
 			t.Fatalf("ParseCompileCommands: %v", err)
 		}

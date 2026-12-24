@@ -49,7 +49,7 @@ func TestWithSysrootAttachesImplicitRootAndDefines(t *testing.T) {
 	if want := []string{"__linux__=1", "__x86_64__=1"}; !reflect.DeepEqual(got.PlatformDefines, want) {
 		t.Fatalf("platform defines = %v, want %v", got.PlatformDefines, want)
 	}
-	if want := []string{filepath.ToSlash(rootPath)}; !reflect.DeepEqual(got.LazyRoots, want) {
+	if want := []string{rootPath}; !reflect.DeepEqual(got.LazyRoots, want) {
 		t.Fatalf("lazy roots = %v, want %v", got.LazyRoots, want)
 	}
 }
