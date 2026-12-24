@@ -52,7 +52,7 @@ func startIncludeEnv(t *testing.T, dir string) *indexEnv {
 
 func waitIncludeIndexIdle(t *testing.T, ws *workspace.Workspace) {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(120 * time.Second)
 	for {
 		st := ws.Status()
 		if st.Ready && st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 {

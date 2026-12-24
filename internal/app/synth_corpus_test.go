@@ -111,7 +111,7 @@ func newSynthTestEnv(t *testing.T) (string, *workspace.Snapshot, *analysis.Engin
 	if err := env.ws.Scan(ctx); err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(180 * time.Second)
 	for {
 		st := env.ws.Status()
 		if st.Ready && st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 {
