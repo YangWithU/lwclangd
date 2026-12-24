@@ -266,6 +266,16 @@ func (e *Engine) typeDefinitionQuery(env *queryEnv, ts targetSet) Answer {
 		}
 	}
 	if len(targets) == 0 {
+		// A typedef with no deeper target (function pointer, incomplete
+		// struct, unresolved target) falls back to the typedef declaration the
+		// cursor refers to instead of returning nothing.
+		for _, s := range ts.symbols {
+			if s.Kind == model.SymbolTypedef || s.Kind == model.SymbolTypeAlias {
+				targets = append(targets, s)
+			}
+		}
+	}
+	if len(targets) == 0 {
 		return env.buildAnswer(nil, opts)
 	}
 	targets = dedupeSymbols(targets)
@@ -553,6 +563,7 @@ func (e *Engine) hoverQuery(ctx context.Context, q Query) (*Hover, error) {
 			Evidence:   ev,
 			UnknownWhy: model.UnknownUnsupported,
 			Markdown:   "file not found in facts",
+			Debug:      q.Debug,
 		}, nil
 	}
 	ts := e.targetAt(env, q)
@@ -560,7 +571,7 @@ func (e *Engine) hoverQuery(ctx context.Context, q Query) (*Hover, error) {
 		return nil, err
 	}
 	if len(ts.macroCands) > 0 || len(ts.macros) > 0 {
-		return e.hoverMacro(env, ts, q)
+		return e.hoverMacro(ctx, env, ts, q)
 	}
 	if len(ts.symbols) > 0 {
 		return e.hoverSymbol(env, ts, q)
@@ -577,10 +588,14 @@ func (e *Engine) hoverQuery(ctx context.Context, q Query) (*Hover, error) {
 		Evidence:   ev,
 		UnknownWhy: model.UnknownUnsupported,
 		Markdown:   "unknown (unsupported)",
+		Debug:      q.Debug,
 	}, nil
 }
 
-func (e *Engine) hoverMacro(env *queryEnv, ts targetSet, q Query) (*Hover, error) {
+func (e *Engine) hoverMacro(ctx context.Context, env *queryEnv, ts targetSet, q Query) (*Hover, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	opts := buildOptions{kind: queryDefinition}
 	var cands []candidate
 	if len(ts.macroCands) > 0 {
@@ -600,43 +615,49 @@ func (e *Engine) hoverMacro(env *queryEnv, ts targetSet, q Query) (*Hover, error
 	if len(cands) == 0 {
 		ev := env.baseEvidence(false)
 		ev.Status = model.StatusPartial
-		return &Hover{Span: ts.span, Evidence: ev, UnknownWhy: model.UnknownUnsupported, Markdown: "unknown (macro)"}, nil
+		return &Hover{Span: ts.span, Evidence: ev, UnknownWhy: model.UnknownUnsupported, Markdown: "unknown (macro)", Debug: q.Debug}, nil
 	}
-	ans := env.buildAnswer(cands, opts)
 	primary := cands[0]
 	m := primary.macro
-	var b strings.Builder
-	b.WriteString("```c\n#define ")
-	b.WriteString(m.Name)
-	if len(m.Params) > 0 || m.Class == model.MacroFunction {
-		b.WriteString("(")
-		b.WriteString(strings.Join(m.Params, ", "))
-		if m.Variadic {
-			if len(m.Params) > 0 {
-				b.WriteString(", ")
+	definitionSite := ts.fromDecl || (primary.fileID == env.file && m.Span.Valid() && q.Offset >= m.Span.Start && q.Offset < m.Span.End)
+	var resolution macroResolution
+	if !definitionSite {
+		resolution = resolveVisibleMacro(env, m.Name, q.Offset)
+		if resolution.found {
+			for _, c := range cands {
+				if c.fileID == resolution.file && sameMacroDefinition(c.macro, resolution.macro) {
+					primary = c
+					m = primary.macro
+					break
+				}
 			}
-			b.WriteString("...")
 		}
-		b.WriteString(")")
 	}
-	if strings.TrimSpace(m.Body) != "" {
-		b.WriteString(" ")
-		b.WriteString(m.Body)
+	def := macroDefinitionFromModel(m)
+	expansion, err := e.buildMacroHoverExpansion(ctx, env, q, ts, primary, m, resolution, def, definitionSite, q.Debug)
+	if err != nil {
+		return nil, err
 	}
-	b.WriteString("\n```\n")
-	b.WriteString("- kind: macro (" + m.Class.String() + ")\n")
-	if primary.path != "" {
-		b.WriteString("- defined in: " + primary.path + "\n")
-	}
-	b.WriteString("- guard: " + primary.guard.String() + "\n")
-	b.WriteString("- origin: syntactic\n")
-	if len(ans.Locations) > 1 {
-		b.WriteString("- other definitions: ")
-		parts := make([]string, 0, len(ans.Locations)-1)
-		for _, loc := range ans.Locations[1:] {
-			parts = append(parts, loc.Path)
+	ans := env.buildAnswer(append([]candidate(nil), cands...), opts)
+	var b strings.Builder
+	writeMacroSignature(&b, m)
+	writeMacroExpansionDefault(&b, expansion)
+	if q.Debug {
+		b.WriteString("- kind: macro (" + m.Class.String() + ")\n")
+		if primary.path != "" {
+			b.WriteString("- defined in: " + primary.path + "\n")
 		}
-		b.WriteString(strings.Join(parts, ", ") + "\n")
+		b.WriteString("- guard: " + primary.guard.String() + "\n")
+		b.WriteString("- origin: syntactic\n")
+		if len(ans.Locations) > 1 {
+			b.WriteString("- other definitions: ")
+			parts := make([]string, 0, len(ans.Locations)-1)
+			for _, loc := range ans.Locations[1:] {
+				parts = append(parts, loc.Path)
+			}
+			b.WriteString(strings.Join(parts, ", ") + "\n")
+		}
+		writeMacroExpansionDebug(&b, expansion)
 	}
 	return &Hover{
 		Span:       ts.span,
@@ -644,6 +665,7 @@ func (e *Engine) hoverMacro(env *queryEnv, ts targetSet, q Query) (*Hover, error
 		Kind:       model.SymbolMacro,
 		Confidence: ans.Confidence,
 		Evidence:   ans.Evidence,
+		Debug:      q.Debug,
 	}, nil
 }
 
@@ -678,7 +700,9 @@ func (e *Engine) hoverSymbol(env *queryEnv, ts targetSet, q Query) (*Hover, erro
 	b.WriteString("```c\n")
 	b.WriteString(hoverSignature(primary.sym))
 	b.WriteString("\n```\n")
-	b.WriteString("- kind: " + primary.sym.Kind.String() + "\n")
+	if q.Debug {
+		b.WriteString("- kind: " + primary.sym.Kind.String() + "\n")
+	}
 	unknownWhy := model.UnknownNone
 	if tr.isUnknown() {
 		why := tr.Why
@@ -686,54 +710,62 @@ func (e *Engine) hoverSymbol(env *queryEnv, ts targetSet, q Query) (*Hover, erro
 			why = model.UnknownUnsupported
 		}
 		unknownWhy = why
-		b.WriteString("- type: unknown (" + why.String() + ")" + exprTypeNote + "\n")
+		if q.Debug {
+			b.WriteString("- type: unknown (" + why.String() + ")" + exprTypeNote + "\n")
+		}
 	} else {
-		b.WriteString("- type: " + TypeSpelling(tr.Type) + " (confidence: " + tr.Confidence.String() + ")" + exprTypeNote + "\n")
+		if q.Debug {
+			b.WriteString("- type: " + TypeSpelling(tr.Type) + " (confidence: " + tr.Confidence.String() + ")" + exprTypeNote + "\n")
+		}
 		if tr.Type.Kind == model.TNamed && tr.Type.Target == 0 && !strings.Contains(tr.Type.Name, "<") {
 			if res := resolver.resolveNamedType(tr.Type, env, primary.sym.Span.Start); !res.hasTarget {
 				unknownWhy = model.UnknownUnresolvedTypedef
-				b.WriteString("- note: named type target unresolved\n")
+				if q.Debug {
+					b.WriteString("- note: named type target unresolved\n")
+				}
 			}
 		}
 	}
-	if primary.path != "" {
-		b.WriteString("- declared in: " + primary.path + "\n")
-	}
-	if ts.templateUse {
-		b.WriteString("- template: 声明于 " + primary.path + "，实参 [" + strings.Join(ts.templateArgs, ", ") + "]\n")
-	}
-	for _, c := range prepared {
-		if c.sym.ID == primary.sym.ID {
-			continue
+	if q.Debug {
+		if primary.path != "" {
+			b.WriteString("- declared in: " + primary.path + "\n")
 		}
-		if isBodyDefinition(c.sym) && c.path != primary.path {
-			b.WriteString("- definition: " + c.path + "\n")
-			break
+		if ts.templateUse {
+			b.WriteString("- template: 声明于 " + primary.path + "，实参 [" + strings.Join(ts.templateArgs, ", ") + "]\n")
 		}
-	}
-	if primary.sym.Linkage != model.LinkageNone {
-		b.WriteString("- linkage: " + linkageString(primary.sym.Linkage) + "\n")
-	}
-	if flags := flagsString(primary.sym); flags != "" {
-		b.WriteString("- flags: " + flags + "\n")
-	}
-	b.WriteString("- guard: " + primary.guard.String() + "\n")
-	b.WriteString("- origin: " + originString(primary.sym.Origin) + "\n")
-	if tr.Detail != "" {
-		b.WriteString("- note: " + tr.Detail + "\n")
-	}
-	if tr.Unresolved != nil {
-		b.WriteString("- unresolved call: " + tr.Unresolved.Reason + " (candidates: " + strconv.Itoa(tr.Unresolved.CandidateCount) + ")\n")
-	}
-	if primary.sym.Doc != "" {
-		b.WriteString("- doc: " + strings.TrimSpace(primary.sym.Doc) + "\n")
-	}
-	e.appendInheritsHover(env, &b, primary.sym)
-	e.appendVirtualHover(env, &b, primary.sym, prepared)
-	if len(ans.Locations) > 1 {
-		b.WriteString("- other candidates:\n")
-		for _, loc := range ans.Locations[1:] {
-			b.WriteString("  - " + loc.Path + " (" + loc.Confidence.String() + ", " + loc.Kind.String() + ")\n")
+		for _, c := range prepared {
+			if c.sym.ID == primary.sym.ID {
+				continue
+			}
+			if isBodyDefinition(c.sym) && c.path != primary.path {
+				b.WriteString("- definition: " + c.path + "\n")
+				break
+			}
+		}
+		if primary.sym.Linkage != model.LinkageNone {
+			b.WriteString("- linkage: " + linkageString(primary.sym.Linkage) + "\n")
+		}
+		if flags := flagsString(primary.sym); flags != "" {
+			b.WriteString("- flags: " + flags + "\n")
+		}
+		b.WriteString("- guard: " + primary.guard.String() + "\n")
+		b.WriteString("- origin: " + originString(primary.sym.Origin) + "\n")
+		if tr.Detail != "" {
+			b.WriteString("- note: " + tr.Detail + "\n")
+		}
+		if tr.Unresolved != nil {
+			b.WriteString("- unresolved call: " + tr.Unresolved.Reason + " (candidates: " + strconv.Itoa(tr.Unresolved.CandidateCount) + ")\n")
+		}
+		if primary.sym.Doc != "" {
+			b.WriteString("- doc: " + strings.TrimSpace(primary.sym.Doc) + "\n")
+		}
+		e.appendInheritsHover(env, &b, primary.sym)
+		e.appendVirtualHover(env, &b, primary.sym, prepared)
+		if len(ans.Locations) > 1 {
+			b.WriteString("- other candidates:\n")
+			for _, loc := range ans.Locations[1:] {
+				b.WriteString("  - " + loc.Path + " (" + loc.Confidence.String() + ", " + loc.Kind.String() + ")\n")
+			}
 		}
 	}
 	span := ts.span
@@ -749,6 +781,7 @@ func (e *Engine) hoverSymbol(env *queryEnv, ts targetSet, q Query) (*Hover, erro
 		Confidence: ans.Confidence,
 		Evidence:   ans.Evidence,
 		UnknownWhy: unknownWhy,
+		Debug:      q.Debug,
 	}, nil
 }
 
@@ -1009,6 +1042,7 @@ func (e *Engine) hoverExpr(env *queryEnv, ts targetSet, q Query) (*Hover, error)
 			Evidence:   ev,
 			UnknownWhy: model.UnknownUnsupported,
 			Markdown:   "unknown (unsupported)",
+			Debug:      q.Debug,
 		}, nil
 	}
 	resolver := newTypeResolver(env)
@@ -1027,32 +1061,42 @@ func (e *Engine) hoverExpr(env *queryEnv, ts targetSet, q Query) (*Hover, error)
 		ev.Status = model.StatusPartial
 		ev.Completeness = model.CompletenessScopePartial
 		ev.Fidelity = model.FidelityIndexed
-		b.WriteString("```c\nunknown\n```\n")
-		b.WriteString("- type: unknown (" + why.String() + ")\n")
-		if tr.Detail != "" {
+		if q.Debug {
+			b.WriteString("```c\nunknown\n```\n")
+			b.WriteString("- type: unknown (" + why.String() + ")\n")
+		} else {
+			b.WriteString("```c\nunknown (" + why.String() + ")\n```\n")
+		}
+		if q.Debug && tr.Detail != "" {
 			b.WriteString("- note: " + tr.Detail + "\n")
 		}
 	} else {
 		b.WriteString("```c\n" + TypeSpelling(tr.Type) + "\n```\n")
-		b.WriteString("- type: " + TypeSpelling(tr.Type) + " (confidence: " + tr.Confidence.String() + ")\n")
+		if q.Debug {
+			b.WriteString("- type: " + TypeSpelling(tr.Type) + " (confidence: " + tr.Confidence.String() + ")\n")
+		}
 		if tr.Type.Kind == model.TNamed && tr.Type.Target == 0 && !strings.Contains(tr.Type.Name, "<") {
 			if res := resolver.resolveNamedType(tr.Type, env, ts.span.Start); !res.hasTarget {
 				unknownWhy = model.UnknownUnresolvedTypedef
-				b.WriteString("- note: named type target unresolved\n")
+				if q.Debug {
+					b.WriteString("- note: named type target unresolved\n")
+				}
 			}
 		}
-		if tr.Detail != "" {
+		if q.Debug && tr.Detail != "" {
 			b.WriteString("- note: " + tr.Detail + "\n")
 		}
 		if tr.Confidence <= model.ConfidenceWeak {
 			ev.Status = model.StatusDegraded
 		}
 	}
-	if tr.Unresolved != nil {
-		b.WriteString("- unresolved call: " + tr.Unresolved.Reason + " (candidates: " + strconv.Itoa(tr.Unresolved.CandidateCount) + ")\n")
-	}
-	if len(tr.Candidates) > 0 {
-		b.WriteString("- candidates: " + strconv.Itoa(len(tr.Candidates)) + "\n")
+	if q.Debug {
+		if tr.Unresolved != nil {
+			b.WriteString("- unresolved call: " + tr.Unresolved.Reason + " (candidates: " + strconv.Itoa(tr.Unresolved.CandidateCount) + ")\n")
+		}
+		if len(tr.Candidates) > 0 {
+			b.WriteString("- candidates: " + strconv.Itoa(len(tr.Candidates)) + "\n")
+		}
 	}
 	span := ts.span
 	if !span.Valid() && ts.expr.Span.Valid() {
@@ -1065,6 +1109,7 @@ func (e *Engine) hoverExpr(env *queryEnv, ts targetSet, q Query) (*Hover, error)
 		Confidence: tr.Confidence,
 		Evidence:   ev,
 		UnknownWhy: unknownWhy,
+		Debug:      q.Debug,
 	}, nil
 }
 

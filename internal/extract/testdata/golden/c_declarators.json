@@ -655,7 +655,7 @@
       "Guard": -1
     },
     {
-      "ID": 1120429158658584175,
+      "ID": 13493146647317560220,
       "File": 4574644577856265650,
       "Name": "point_t",
       "QualifiedName": "point_t",
@@ -671,7 +671,7 @@
         "Start": 493,
         "End": 500
       },
-      "Signature": "typedef typedef struct { int x, *y; char name[8]; } point_t",
+      "Signature": "typedef struct { int x, *y; char name[8]; } point_t",
       "Doc": "",
       "Type": {
         "Kind": 2,
@@ -860,7 +860,7 @@
       "Guard": -1
     },
     {
-      "ID": 15469239159721888225,
+      "ID": 8965855473997436300,
       "File": 4574644577856265650,
       "Name": "a_t",
       "QualifiedName": "a_t",
@@ -876,7 +876,7 @@
         "Start": 528,
         "End": 531
       },
-      "Signature": "typedef typedef struct { int a; } a_t",
+      "Signature": "typedef struct { int a; } a_t",
       "Doc": "",
       "Type": {
         "Kind": 2,
@@ -897,7 +897,7 @@
       "Guard": -1
     },
     {
-      "ID": 1511558549409840102,
+      "ID": 14397003300872476943,
       "File": 4574644577856265650,
       "Name": "b_t",
       "QualifiedName": "b_t",
@@ -913,7 +913,7 @@
         "Start": 534,
         "End": 537
       },
-      "Signature": "typedef typedef struct { int a; } *b_t",
+      "Signature": "typedef struct { int a; } *b_t",
       "Doc": "",
       "Type": {
         "Kind": 3,
@@ -1018,7 +1018,7 @@
       "Guard": -1
     },
     {
-      "ID": 752917749652369547,
+      "ID": 10954590643563324944,
       "File": 4574644577856265650,
       "Name": "value_t",
       "QualifiedName": "value_t",
@@ -1034,7 +1034,7 @@
         "Start": 573,
         "End": 580
       },
-      "Signature": "typedef typedef union { int i; float f; } value_t",
+      "Signature": "typedef union { int i; float f; } value_t",
       "Doc": "",
       "Type": {
         "Kind": 2,
@@ -2231,7 +2231,7 @@
       "Guard": -1
     },
     {
-      "ID": 11811044252546807422,
+      "ID": 9983853117239604912,
       "File": 4574644577856265650,
       "Name": "PWCHAR",
       "QualifiedName": "PWCHAR",
@@ -2247,7 +2247,7 @@
         "Start": 874,
         "End": 880
       },
-      "Signature": "typedef typedef WCHAR *PWCHAR",
+      "Signature": "typedef WCHAR *PWCHAR",
       "Doc": "",
       "Type": {
         "Kind": 3,
@@ -2278,7 +2278,7 @@
       "Guard": -1
     },
     {
-      "ID": 17348160782767683004,
+      "ID": 4643762231351285355,
       "File": 4574644577856265650,
       "Name": "LPWCH",
       "QualifiedName": "LPWCH",
@@ -2294,7 +2294,7 @@
         "Start": 883,
         "End": 888
       },
-      "Signature": "typedef typedef WCHAR *LPWCH",
+      "Signature": "typedef WCHAR *LPWCH",
       "Doc": "",
       "Type": {
         "Kind": 3,
@@ -2325,7 +2325,7 @@
       "Guard": -1
     },
     {
-      "ID": 14420164699730633167,
+      "ID": 16579602779174616459,
       "File": 4574644577856265650,
       "Name": "PWCH",
       "QualifiedName": "PWCH",
@@ -2341,7 +2341,7 @@
         "Start": 891,
         "End": 895
       },
-      "Signature": "typedef typedef WCHAR *PWCH",
+      "Signature": "typedef WCHAR *PWCH",
       "Doc": "",
       "Type": {
         "Kind": 3,
@@ -3031,7 +3031,7 @@
       "Guard": -1
     },
     {
-      "ID": 10647603831111953118,
+      "ID": 8163305423805306537,
       "File": 4574644577856265650,
       "Name": "E",
       "QualifiedName": "E",
@@ -3047,7 +3047,7 @@
         "Start": 1294,
         "End": 1295
       },
-      "Signature": "typedef typedef enum __attribute__((packed)) { A, B } E",
+      "Signature": "typedef enum __attribute__((packed)) { A, B } E",
       "Doc": "",
       "Type": {
         "Kind": 2,

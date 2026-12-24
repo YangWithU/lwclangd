@@ -107,7 +107,7 @@
   这一选择。默认 hover 的 Kind/Unknown/Evidence 等证据字段必须由 Debug 开关门控。
 - **理由**：现有候选按 include 距离排序，距离为 0 的合成宏可能排在真实头文件定义之前；
   `hoverMarkdown` 无条件追加证据会让默认简洁 hover 失效。详见 `docs/MACRO_EXPANSION_DESIGN.md`。
-- **状态**：已定（实现待做）。
+- **状态**：已定（已实现）。
 
 ### P3-011 Makefile 未定义外部变量策略
 - **决策**：在解析图中从未赋值、且不是已知内置变量或可静态判定的变量，在 `ifdef`/`ifndef`
@@ -116,7 +116,7 @@
 - **理由**：变量可能来自环境、命令行或生成的 `.config`；当前 `isDefined` 只看解析到的变量，
   直接判 false 会造成假阴性。Unknown 两边收与“未知是一等结果”一致，代价是 caveat 和结果
   放宽。详细评估见 `docs/MAKEFILE_MODE_ANALYSIS.md`。
-- **状态**：已定（实现待做）。
+- **状态**：已定（已实现）。
 
 ### P3-012 外部编译数据库路径映射
 - **决策**：第三期不新增 `compile_commands.json` 的 Linux→Windows 路径前缀映射；只保留现有
@@ -132,7 +132,7 @@
   遇到无法唯一确定的定义时显式标记 unknown/多候选，不猜。
 - **理由**：完整 `#undef`/include 顺序需要记录预处理事件，属于完整预处理器范围；当前
   设计只做查询期展开，不改变索引事实。后续如需要再单独设计。
-- **状态**：已定（实现待做）。
+- **状态**：已定（已实现）。
 
 ### P3-014 Makefile flags 口径
 - **决策**：语义索引只提取 `-D`、`-I`、`-isystem`、`-std=`；`-O2`、`-fPIC`、告警等非语义
@@ -184,7 +184,7 @@
   `Kind`/`Unknown`/`Evidence` 只在 Debug 追加。
 - **理由**：默认回答“这是什么/展开成什么”，详细证据放 Debug；必须同时改 analysis 与 LSP
   映射，否则通用证据追加会让简洁模式失效。候选排序按 P3-010 共用。
-- **状态**：已定（实现待做）。
+- **状态**：已定（已实现）。
 
 ### P3-019 递归 Makefile 设计定稿
 - **决策**：`makefile.Result` 增加 `Scopes []Scope`（`Directory/Makefile/Flags/Caveats`），保留
@@ -197,7 +197,7 @@
   TOML root。
 - **理由**：真实仓库根 Makefile 只递归、子目录独立编译；当前全局 flags 合并会污染兄弟目录，
   必须按目录作用域解析。静态解析不执行 make，符合 P3-008。
-- **状态**：已定（实现待做）。
+- **状态**：已定（已实现）。
 
 ### P3-020 第三期实施计划与权重
 - **决策**：按 `docs/PHASE3_PLAN.md` 推进。权重：sysroot/profile、递归 Makefile、hover 分层+
@@ -213,6 +213,77 @@
 - **理由**：cap 是资源保护，不是语义错误；统一返回 partial 便于调用方展示已确定前缀并标明
   截断。`docs/MACRO_EXPANSION_DESIGN.md` 的 cap 表按此对齐。
 - **状态**：已定（`internal/macroexpand` 已按此实现）。
+
+### P3-022 Include 解析与索引顺序解耦
+- **决策**：`indexer` 新增 `WithFileStoredHook`，在文件 facts 成功写入 store 后、任务完成前
+  回调（带 `created` 标记）；app 通过 `resolverAdapter.FileStored` 把新建文件交给
+  `Workspace.NoteIndexedFile`，复用 `reResolveForNewFile` 只重解析 tail/raw 匹配的
+  includer 边。store 保留既有行为与 schema：目标文件行不存在时 include 边仍记录为
+  unresolved；不改 `ExtractVersion`，不引入外部工具。
+- **理由**：`includes.resolved_file_id` 外键要求目标文件行已存在，初始扫描或异步索引中
+  includer 可能先于 header 落库，边被降级后不再有重解析时机，导致解析/闭包依赖处理顺序。
+  在目标文件落库后按文件定向重解析，避免全量 rescan 与 O(n²)；hook 在任务完成前运行，
+  pipeline 空闲即代表重解析已完成。
+- **状态**：已实现。
+
+### P3-023 sysroot 运行时集成
+- **决策**：app 启动时按既有缓存目录策略调用 `sysroot.Materialize`，失败只告警并继续启动；成功后把
+  sysroot 作为隐式 `library` root（`headers_only=true`、默认 library priority、稳定名 `sysroot`）
+  加入已加载配置，并把 `IncludeDirs()` 作为隐式 include 目录（排在工程/compile_commands include
+  之后）和 `PredefinedDefines()` 作为最低优先级平台 defines 注入所有文件；不修改用户 `.lwclangd.toml`。
+  平台 define 与用户/root/compile_commands define 同名时保留用户定义；源码 `#define/#undef` 仍覆盖注入。
+  隐式 sysroot root 采用按需（lazy）索引：初始扫描跳过，include 解析到 sysroot 头时才入队索引，并在
+  目标头入库后重解析引用它的 include 边。注入的合成 define 不再生成零宽 `Symbol`（保留 `Macro` 事实），
+  避免大量平台宏挤占 completion 结果。
+- **理由**：全量索引 1533 个 sysroot 头在测试中 10 秒仅完成约 178 个（单文件 SQLite 写入开销），会拖垮
+  启动与 E2E 超时；按需索引只覆盖实际 include 闭包，默认工程几乎零开销。`extract` 的透明宏递归补环检测，
+  处理 GCC `stdbool.h` 的 `bool`/`_Bool` 条件分支互定义。
+- **状态**：已定（已实现）。
+
+### P3-024 `#include_next` 解析
+- **决策**：`IncludeEdge.IsNext` 为真时，`Workspace.ResolveIncludes` 通过 `includeNextDirs` 仅保留
+  有效搜索目录（compile_commands → Makefile scope → root includes → 隐式/sysroot includes）中
+  位于当前文件目录之后的项；当前文件目录按清理后的路径精确匹配，找到则从下一项开始搜索，
+  不先搜自身目录，也不在剩余目录耗尽后回退到当前文件目录、向上查找或 fuzzy 匹配。找不到当前
+  文件目录时保守回退：搜索全部有效目录但排除当前文件目录本身，避免自解析；找不到则记为
+  unresolved。`include_next` 不再区分引号/尖括号（与 GCC 一致，都走剩余搜索路径），普通
+  `#include` 的引号规则与解析顺序不变。
+- **理由**：GCC 内建头（如 `gcc-include/stdint.h`、`limits.h`）用 `#include_next` 转发到 glibc；
+  旧解析会回到同一 gcc-include 文件形成自环，且 glibc 头尾部的 `#include_next` 也需在无剩余
+  目录时保持 unresolved。按当前文件目录精确匹配可覆盖 sysroot 与显式 `-I` 场景；当前目录不在
+  搜索路径时（如子目录内的头文件通过根目录 `-I` 找到）采用排除自身的保守回退，不猜测祖先目录位置。
+- **状态**：已定（已实现，含单元测试与 sysroot 端到端回归）。
+
+### P3-025 typedef 签名与 typeDefinition 回退
+- **决策**：`extract` 生成 typedef 符号签名时直接使用 `buildSignature`，不再额外拼接 `typedef`
+  前缀，确保各种 typedef 形式（普通、函数指针、结构体别名、匿名聚合、多声明符、枚举、C++
+  模板 typedef）只出现一个 `typedef` 关键字。`analysis` 的 typeDefinition 在沿 typedef 链
+  找不到更深目标（函数指针类型、不完整结构体别名、未解析目标）时，回退返回光标所指的
+  typedef/type alias 声明；可解析的 typedef/struct/enum 与模板解析路径保持不变。自引用
+  typedef 同样回退到其声明本身，循环 typedef 上的变量查询仍返回空结果并正常终止。
+- **理由**：重复前缀是提取层拼接错误，会污染 hover 签名；函数指针与不完整结构体没有可跳转的
+  底层类型定义，返回光标所指 typedef 声明比返回空候选更符合“转到类型定义”的语义，也满足
+  合成语料 T-005/T-007/H-006 的期望。
+- **状态**：已定（已实现，含提取与分析单测、golden 更新）。
+
+### P3-026 调用表达式出现位置递归采集
+- **决策**：`recordCall` 不再只为调用名写一个标识符出现位置，而是把 `call_expression` 的
+  callee（function）与 arguments 子树交给同一套 `walkOccurrenceTree` 递归采集；callee 为
+  `field_expression` 时由字段访问逻辑统一记录对象与成员，去掉原先额外补写成员导致的重复项。
+  调用点本身仍记录 `OccurrenceCall` 与顶层实参数量，供 arity 过滤使用。递归深度沿用
+  `maxWalkDepth`，实参里的宏样标识符、成员访问、嵌套调用、cast 类型名、一元/二元表达式均按
+  语法节点类型落到对应 occurrence kind/namespace；字符串/字符字面量不产生标识符出现位置。
+- **理由**：此前实参子树不进入 occurrence 表，analysis 的 targetAt 只能回退到外层
+  `ExprCall`，导致嵌套宏/标识符 hover 返回 `unknown (unsupported)`（reason: call without
+  callee）。递归复用现有分类逻辑避免为每种表达式维护特例，同时保留成员调用的成员名与调用点
+  span/arity 语义。合成语料 M-004 已通过；M-008 现能解析 `AC_RPC_SOCKET_PATH`，剩余差距改为
+  条件分支冲突导致宏退化为 opaque、`Expands to` 不可用，已在 known-gap 中如实记录。
+- **状态**：已定（已实现，含提取/分析与语料回归测试）。
+
+### P3-027 宏冲突分类的 guard 感知
+- **决策**：`classifyMacros` 保留原签名并委托给内部 `classifyMacrosWithGuards`；`Extract` 在修复前先用 `guardBuild` 预处理定义分类，最终合并注入定义后再带 `guardBuild` 与 typedef 表重分类一次。同名定义按 guard 状态分层：先比较 Active 定义（唯一 Active 定义胜出且不被其他层污染；多个不同 Active 定义仍冲突为 `MacroOpaque`），没有 Active 时才比较 Unknown 定义，最后才比较 Inactive 定义；只有胜出层内的不同 body/params/variadic 会降级为 `MacroOpaque`，低层定义保留各自的分类，保证在非激活定义处 hover 仍可用。透明/别名解析按同一优先级选代表定义，`buildBlankedCopy` 也只按胜出层决定可空白化与修饰符合并，避免非激活定义压制 Active 定义的 qualifier/attribute 空白化。
+- **理由**：此前同名定义只要 body 不同就全部降级为 `MacroOpaque`，导致 `#ifdef __linux__ ... #else ... #endif` 这类互斥分支在 Linux profile 下也变成 opaque，合成语料 M-008 的 `AC_RPC_SOCKET_PATH` hover 报 `Expands to: unavailable (zero-parameter opaque macro kind is ambiguous)`。按 guard 层比较与 analysis 的候选过滤/优先级一致，同时保留真实同分支冲突、宏表冲突与文件内定义覆盖注入定义的既有语义。
+- **状态**：已定（已实现，含提取分类/空白化单测、analysis guard hover 集成测试与合成语料回归；基线更新为 50/50 通过、0 known gap）。
 
 ---
 

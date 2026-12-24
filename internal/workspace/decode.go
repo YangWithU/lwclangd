@@ -106,8 +106,41 @@ func appendUniquePath(dst []string, seen map[string]bool, p string) []string {
 	return append(dst, filepath.Clean(p))
 }
 
+// includeDirsForPath returns the ordered explicit include directories for
+// path. Priority is compile_commands (per-file/directory) > Makefile scope >
+// TOML root, deduplicated in order.
+func (w *Workspace) includeDirsForPath(cfg *config.Config, roots []rootInfo, path string, rootIdx int) []string {
+	var out []string
+	seen := make(map[string]bool)
+	if cfg != nil {
+		if cf, ok := cfg.CompileFlagsFor(path); ok {
+			for _, inc := range cf.Includes {
+				out = appendUniquePath(out, seen, inc)
+			}
+			for _, inc := range cf.SystemIncludes {
+				out = appendUniquePath(out, seen, inc)
+			}
+		}
+		if mf, ok := cfg.MakefileFlagsFor(path); ok {
+			for _, inc := range mf.Includes {
+				out = appendUniquePath(out, seen, inc.Path)
+			}
+		}
+	}
+	for _, inc := range w.rootIncludeDirs(roots, rootIdx) {
+		out = appendUniquePath(out, seen, inc)
+	}
+	if cfg != nil {
+		for _, inc := range cfg.ImplicitIncludes {
+			out = appendUniquePath(out, seen, inc)
+		}
+	}
+	return out
+}
+
 // effectiveFlagsFor computes effective flags for path using the owning root's
-// configuration and optional compile database entries.
+// configuration, the matching Makefile scope, and optional compile database
+// entries. Priority: compile_commands > Makefile scope > TOML root.
 func (w *Workspace) effectiveFlagsFor(cfg *config.Config, roots []rootInfo, path string, lang model.Lang, rootIdx int) effectiveFlags {
 	var f effectiveFlags
 	f.Lang = lang
@@ -122,31 +155,62 @@ func (w *Workspace) effectiveFlagsFor(cfg *config.Config, roots []rootInfo, path
 		f.Encoding = string(config.EncodingAuto)
 	}
 
-	seen := make(map[string]bool)
-	for _, inc := range w.rootIncludeDirs(roots, rootIdx) {
-		f.Includes = appendUniquePath(f.Includes, seen, inc)
-	}
-	if rootIdx >= 0 && rootIdx < len(roots) && len(roots[rootIdx].root.Defines) > 0 {
-		f.Defines = append(f.Defines, roots[rootIdx].root.Defines...)
-	}
+	f.Includes = w.includeDirsForPath(cfg, roots, path, rootIdx)
 	if cfg != nil {
 		if cf, ok := cfg.CompileFlagsFor(path); ok {
-			for _, inc := range cf.Includes {
-				f.Includes = appendUniquePath(f.Includes, seen, inc)
-			}
-			for _, inc := range cf.SystemIncludes {
-				f.Includes = appendUniquePath(f.Includes, seen, inc)
-			}
 			f.Defines = append(f.Defines, cf.Defines...)
 			f.Undefines = append(f.Undefines, cf.Undefines...)
 			f.Std = cf.Std
 		}
+		if mf, ok := cfg.MakefileFlagsFor(path); ok {
+			for _, d := range mf.Defines {
+				f.Defines = append(f.Defines, d.Value)
+			}
+			if f.Std == "" {
+				f.Std = mf.Std
+			}
+		}
 	}
+	if rootIdx >= 0 && rootIdx < len(roots) && len(roots[rootIdx].root.Defines) > 0 {
+		f.Defines = append(f.Defines, roots[rootIdx].root.Defines...)
+	}
+	f.Defines = appendPlatformDefines(f.Defines, cfg)
 	f.Defines = dedupeStrings(f.Defines)
 	f.Undefines = dedupeStrings(f.Undefines)
 	f.FlagsHash = computeFlagsHash(f, true)
 	f.ExtractHash = computeFlagsHash(f, false)
 	return f
+}
+
+// appendPlatformDefines appends target-profile defines whose macro name is not
+// already defined by user/root/compile_commands configuration. User defines
+// keep precedence and are never dropped.
+func appendPlatformDefines(dst []string, cfg *config.Config) []string {
+	if cfg == nil || len(cfg.PlatformDefines) == 0 {
+		return dst
+	}
+	seen := make(map[string]bool, len(dst)+len(cfg.PlatformDefines))
+	for _, d := range dst {
+		seen[defineName(d)] = true
+	}
+	for _, d := range cfg.PlatformDefines {
+		name := defineName(d)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		dst = append(dst, d)
+	}
+	return dst
+}
+
+func defineName(d string) string {
+	s := strings.TrimSpace(d)
+	s = strings.TrimPrefix(s, "-D")
+	if i := strings.IndexByte(s, '='); i >= 0 {
+		return s[:i]
+	}
+	return s
 }
 
 func dedupeStrings(in []string) []string {

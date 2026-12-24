@@ -417,6 +417,45 @@ func TestExternDeclarationMatchesDefinition(t *testing.T) {
 	}
 }
 
+func TestMacroCandidateRealSourceBeatsSynthetic(t *testing.T) {
+	cur := model.FileID(2)
+	hdr := model.FileID(3)
+	synth := model.Macro{File: cur, Name: "LIMIT", Body: "synthetic", Class: model.MacroConstant, Guard: model.NoGuard}
+	local := model.Macro{File: cur, Name: "LIMIT", Body: "local", Class: model.MacroConstant, Guard: model.NoGuard, Span: model.Span{Start: 10, End: 30}}
+	header := model.Macro{File: hdr, Name: "LIMIT", Body: "header", Class: model.MacroConstant, Guard: model.NoGuard, Span: model.Span{Start: 5, End: 25}}
+
+	ffCur := fileFacts(cur, "/w/a.c")
+	ffCur.Macros = []model.Macro{synth}
+	ffCur.Includes = []model.IncludeEdge{{File: cur, Raw: "limits.h", Resolved: hdr, Resolution: model.ResolutionExact, Guard: model.NoGuard}}
+	ffHdr := fileFacts(hdr, "/w/limits.h")
+	ffHdr.Macros = []model.Macro{header}
+
+	f := newTestFacts().addFile(ffCur).addFile(ffHdr)
+	env := newTestEnv(t, f, cur)
+	got := env.macroCandidates("LIMIT", 100)
+	if len(got) != 2 {
+		t.Fatalf("macroCandidates = %+v, want 2 candidates", got)
+	}
+	if !got[0].macro.Span.Valid() || got[0].macro.Body != "header" || got[0].file != hdr {
+		t.Fatalf("first macro = %+v, want real header definition", got[0])
+	}
+	if got[1].macro.Span.Valid() || got[1].macro.Body != "synthetic" {
+		t.Fatalf("second macro = %+v, want synthetic current-file macro", got[1])
+	}
+
+	// A real current-file definition still beats the real header definition.
+	ffCur.Macros = []model.Macro{synth, local}
+	f = newTestFacts().addFile(ffCur).addFile(ffHdr)
+	env = newTestEnv(t, f, cur)
+	got = env.macroCandidates("LIMIT", 100)
+	if len(got) != 3 {
+		t.Fatalf("macroCandidates = %+v, want 3 candidates", got)
+	}
+	if got[0].macro.Body != "local" || got[1].macro.Body != "header" || got[2].macro.Body != "synthetic" {
+		t.Fatalf("macro order = %+v, want local, header, synthetic", got)
+	}
+}
+
 func TestHeaderContextSelectsTUEnvironment(t *testing.T) {
 	hdr := model.FileID(40)
 	a := model.FileID(41)

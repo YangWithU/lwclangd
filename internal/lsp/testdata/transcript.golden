@@ -96,7 +96,7 @@
   "result": {
     "contents": {
       "kind": "markdown",
-      "value": "```c\nint foo;\n```\n\n**Kind:** `variable`\n\n**Evidence:** fidelity=indexed, completeness=scope-partial, status=ok, confidence=strong"
+      "value": "```c\nint foo;\n```"
     },
     "range": {
       "end": {

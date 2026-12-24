@@ -137,6 +137,9 @@ func (s *Snapshot) isRootCandidate(id model.FileID, entry fileEntry) bool {
 		if _, ok := s.cfg.CompileFlagsFor(entry.Path); ok {
 			return true
 		}
+		if _, ok := s.cfg.MakefileFlagsFor(entry.Path); ok {
+			return true
+		}
 	}
 	return len(s.Includers(id)) == 0
 }

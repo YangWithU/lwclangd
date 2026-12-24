@@ -152,7 +152,12 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	}
 	src := tree.Source()
 	dirs := scanDirectives(src)
+	gb := buildGuards(src, dirs, e.assumeUndefined, injected)
 	defs := parseMacroDefs(dirs, src)
+	// Repair-time classification needs guard facts too: an active qualifier
+	// definition must not be poisoned by an inactive definition of the same
+	// name when blanking the copy.
+	classifyMacrosWithGuards(defs, nil, &gb)
 
 	usedTree := tree
 	blankToks := []blankToken(nil)
@@ -189,7 +194,6 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	errSpans, parseErrors := collectErrorSpans(root, len(src))
 	parseStopped, _ := usedTree.Stopped()
 
-	gb := buildGuards(src, dirs, e.assumeUndefined, injected)
 	st := newExtractState(meta.File, src, lang, &gb, errSpans, blankToks)
 	st.collectMacroClean(root)
 	st.walkTranslationUnit(root)
@@ -200,7 +204,7 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	// buildBlankedCopy like in-file defines. In-file definitions win on name
 	// conflicts (dedupe here rather than relying on order).
 	defs = mergeInjectedDefs(defs, injected)
-	classifyMacros(defs, st.typedefs)
+	classifyMacrosWithGuards(defs, st.typedefs, &gb)
 	// Macro facts and macro symbols.
 	macros := make([]model.Macro, 0, len(defs))
 	for _, def := range defs {
@@ -251,6 +255,14 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 		sig := collapseWS(st.textOfSpan(span))
 		if sig == "" {
 			sig = def.name
+		}
+		// Synthetic definitions injected from -D/platform defines have no
+		// source location (spanStart < 0). Keep them as macro facts (for
+		// hover/expansion/guard evaluation) but do not emit a file symbol:
+		// a bogus zero-width symbol would outrank real declarations in
+		// completion and pollute file symbol lists.
+		if def.spanStart < 0 {
+			continue
 		}
 		st.addSymbol(model.Symbol{
 			Name:          def.name,

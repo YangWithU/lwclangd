@@ -1,0 +1,17 @@
+profile=linux-x86_64
+target=linux-glibc-x86_64
+host_arch=x86_64
+extracted_utc=2026-12-23
+source_include=/usr/include
+source_gcc_include=/usr/lib/gcc/x86_64-pc-linux-gnu/16/include
+glibc_package=glibc 2.44+r95+ga19add984c22-2
+glibc_release=glibc 2.44
+linux_api_headers_package=linux-api-headers 1:7.1-1
+gcc_package=gcc 16.2.1+r501+g4c5507b1d4e9-1
+gcc_version=16.2.1
+glibc_header_files=486
+uapi_header_files=900
+skipped_case_collision_headers=8
+gcc_header_files=147
+total_files=1533
+total_bytes=11010930

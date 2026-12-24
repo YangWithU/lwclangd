@@ -56,6 +56,9 @@ func TestDefault(t *testing.T) {
 	if cfg.CompileCommands != nil {
 		t.Error("CompileCommands must be nil by default")
 	}
+	if cfg.Hover.Debug {
+		t.Error("Hover.Debug = true, want false")
+	}
 }
 
 func TestDefaultExcludeFreshSlice(t *testing.T) {
@@ -78,6 +81,9 @@ func TestParseDefaults(t *testing.T) {
 	}
 	if cfg.ConfigDir != base {
 		t.Errorf("ConfigDir = %q, want %q", cfg.ConfigDir, base)
+	}
+	if cfg.Hover.Debug {
+		t.Error("Hover.Debug = true, want false by default")
 	}
 	if got, want := cfg.Index.Exclude, DefaultExclude(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Index.Exclude = %v, want %v", got, want)
@@ -102,6 +108,33 @@ func TestParseDefaults(t *testing.T) {
 	}
 	if !reflect.DeepEqual(cfg.Roots[0], wantRoot) {
 		t.Errorf("root = %+v, want %+v", cfg.Roots[0], wantRoot)
+	}
+}
+
+func TestParseHoverConfig(t *testing.T) {
+	base := host("/work/proj")
+	cfg, err := Parse([]byte("[hover]\ndebug = true\n"), base)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if !cfg.Hover.Debug {
+		t.Error("Hover.Debug = false, want true")
+	}
+	cfg, err = Parse([]byte("[hover]\ndebug = false\n"), base)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if cfg.Hover.Debug {
+		t.Error("Hover.Debug = true, want false")
+	}
+	for _, input := range [][]byte{nil, []byte("# empty\n")} {
+		cfg, err = Parse(input, base)
+		if err != nil {
+			t.Fatalf("Parse default: %v", err)
+		}
+		if cfg.Hover.Debug {
+			t.Error("Hover.Debug default = true, want false")
+		}
 	}
 }
 
@@ -447,6 +480,7 @@ func TestParseErrors(t *testing.T) {
 		{name: "unknown top level", toml: "foo = 1\n", want: "unknown key(s): foo"},
 		{name: "unknown index key", toml: "[index]\nfoo = 1\n", want: "unknown key(s): index.foo"},
 		{name: "unknown workspace key", toml: "[workspace]\nfoo = 1\n", want: "unknown key(s): workspace.foo"},
+		{name: "unknown hover key", toml: "[hover]\nverbose = true\n", want: "unknown key(s): hover.verbose"},
 		{name: "unknown root key", toml: "[[root]]\nname = \"w\"\npath = \".\"\nbogus = 1\n", want: "root.bogus"},
 		{name: "missing root name", toml: "[[root]]\npath = \".\"\n", want: "root[0]: missing name"},
 		{name: "blank root name", toml: "[[root]]\nname = \"  \"\npath = \".\"\n", want: "missing name"},

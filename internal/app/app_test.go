@@ -170,6 +170,9 @@ func TestEndToEndStdio(t *testing.T) {
 	if !ok || contents["kind"] != "markdown" || !strings.Contains(fmt.Sprint(contents["value"]), "my_int") {
 		t.Fatalf("hover = %v", hover)
 	}
+	if value := fmt.Sprint(contents["value"]); strings.Contains(value, "**Kind:**") || strings.Contains(value, "- kind:") {
+		t.Fatalf("default hover is not concise: %v", value)
+	}
 
 	symbols := resultSlice(t, c.response(c.request("textDocument/documentSymbol", map[string]any{
 		"textDocument": map[string]any{"uri": c.mainURI()},
@@ -247,6 +250,30 @@ func TestEndToEndStdio(t *testing.T) {
 
 // TestStatusE2E asserts the lwclangd/status custom method returns a
 // JSON-friendly result with the expected field types after initialize.
+func TestHoverDebugConfigE2E(t *testing.T) {
+	dir := makeWorkspace(t)
+	cfgPath := filepath.Join(dir, ".lwclangd.toml")
+	if err := os.WriteFile(cfgPath, []byte("[hover]\ndebug = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := startClient(t, dir, cfgPath)
+	c.waitReady(10 * time.Second)
+	hover := c.response(c.request("textDocument/hover", map[string]any{
+		"textDocument": map[string]any{"uri": c.mainURI()},
+		"position":     positionIn(t, mainSource, "local = compute"),
+	}), 10*time.Second)
+	contents, ok := hover["result"].(map[string]any)["contents"].(map[string]any)
+	if !ok {
+		t.Fatalf("hover = %v", hover)
+	}
+	value := fmt.Sprint(contents["value"])
+	for _, want := range []string{"- kind:", "**Kind:**", "**Evidence:**"} {
+		if !strings.Contains(value, want) {
+			t.Fatalf("debug hover missing %q: %v", want, value)
+		}
+	}
+}
+
 func TestStatusE2E(t *testing.T) {
 	dir := makeWorkspace(t)
 	c := startClient(t, dir, "")

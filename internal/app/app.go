@@ -32,6 +32,7 @@ import (
 	"lwclangd/internal/model"
 	"lwclangd/internal/parse"
 	"lwclangd/internal/parse/gotree"
+	"lwclangd/internal/sysroot"
 	"lwclangd/internal/workspace"
 )
 
@@ -184,10 +185,10 @@ func loadConfig(args Args) (*config.Config, error) {
 // for one directory; the first existing name wins.
 var makefileNames = []string{"GNUmakefile", "makefile", "Makefile"}
 
-// importOptionalMakefile discovers a Makefile in CWD (one hit per root, no
-// subdirectory descent per docs/MAKEFILE_DESIGN.md 4.1), parses it through the
-// pure config/makefile package, and attaches the result. Parse and reader
-// problems only produce a warning: a broken Makefile must degrade, not abort.
+// importOptionalMakefile discovers a Makefile in CWD, parses it and any
+// recursive subdirectory makefiles through the pure config/makefile package,
+// and attaches the per-directory scopes. Parse and reader problems only
+// produce a warning: a broken Makefile must degrade, not abort.
 func importOptionalMakefile(args Args, cfg *config.Config) *config.Config {
 	var mkPath string
 	for _, name := range makefileNames {
@@ -207,20 +208,41 @@ func importOptionalMakefile(args Args, cfg *config.Config) *config.Config {
 	}
 	rootSlash := filepath.ToSlash(args.CWD)
 	read := func(resolved string) ([]byte, error) {
-		// Confine include reads to the workspace root (design 4.1).
+		// Confine makefile reads to the workspace root (design 4.1).
 		if !withinRoot(rootSlash, resolved) {
-			return nil, fmt.Errorf("include escapes workspace root: %s", resolved)
+			return nil, fmt.Errorf("path escapes workspace root: %s", resolved)
 		}
 		return os.ReadFile(filepath.FromSlash(resolved))
 	}
-	res, err := makefile.Parse(data, args.CWD, read, makefile.DefaultParseOptions())
+	opts := makefile.DefaultParseOptions()
+	opts.ListDirs = func(dirSlash string) ([]string, error) {
+		if !withinRoot(rootSlash, dirSlash) {
+			return nil, fmt.Errorf("scan escapes workspace root: %s", dirSlash)
+		}
+		entries, err := os.ReadDir(filepath.FromSlash(dirSlash))
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if e.IsDir() {
+				names = append(names, e.Name())
+			}
+		}
+		return names, nil
+	}
+	res, err := makefile.ParseTree(data, rootSlash, filepath.ToSlash(mkPath), read, opts)
 	if err != nil {
 		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: warning: skipping %s: %v\n", mkPath, err)
 		return cfg
 	}
 	for _, c := range res.Caveats {
+		path := mkPath
+		if c.MakefilePath != "" {
+			path = filepath.FromSlash(c.MakefilePath)
+		}
 		_, _ = fmt.Fprintf(args.Stderr, "lwclangd: makefile: %s:%d: %s: %s\n",
-			mkPath, c.Line, c.Kind, c.Detail)
+			path, c.Line, c.Kind, c.Detail)
 	}
 	return cfg.WithMakefile(res)
 }
@@ -339,6 +361,22 @@ func (r *resolverAdapter) ResolveIncludes(ctx context.Context, facts *model.File
 	return ws.ResolveIncludes(ctx, facts)
 }
 
+// FileStored forwards newly stored files to the workspace so stored include
+// edges targeting them can be re-resolved. The hook runs on the indexing
+// worker, after the file row is committed.
+func (r *resolverAdapter) FileStored(ctx context.Context, path string, created bool) {
+	if !created {
+		return
+	}
+	r.mu.RLock()
+	ws := r.ws
+	r.mu.RUnlock()
+	if ws == nil {
+		return
+	}
+	ws.NoteIndexedFile(ctx, path)
+}
+
 type resolverFunc func(context.Context, *model.FileFacts) error
 
 func (f resolverFunc) ResolveIncludes(ctx context.Context, facts *model.FileFacts) error {
@@ -367,11 +405,45 @@ type indexEnv struct {
 	cfg     *config.Config
 }
 
-func newIndexEnv(args Args) (*indexEnv, error) {
-	return newIndexEnvWithAdapter(args, nil)
+// applyBundledSysroot materializes the embedded Linux/glibc/x86_64 sysroot
+// under cacheRoot and attaches it to cfg as an implicit headers-only library
+// root plus its include dirs and platform defines. A materialization failure
+// is a warning, not a startup error: the workspace still works with project
+// headers and whatever the host provides.
+func applyBundledSysroot(ctx context.Context, cfg *config.Config, cacheRoot string, stderr io.Writer) *config.Config {
+	if cfg == nil {
+		return nil
+	}
+	inst, err := sysroot.Materialize(ctx, cacheRoot)
+	if err != nil {
+		if stderr != nil {
+			_, _ = fmt.Fprintf(stderr, "lwclangd: warning: bundled sysroot unavailable: %v\n", err)
+		}
+		return cfg
+	}
+	name := config.DefaultSysrootRootName
+	for _, r := range cfg.Roots {
+		if r.Name == name {
+			name = config.DefaultSysrootRootName + "-" + sysroot.Profile
+			break
+		}
+	}
+	root := model.Root{
+		Name:        name,
+		Path:        inst.Root,
+		Kind:        model.RootLibrary,
+		Priority:    config.DefaultLibraryPriority,
+		HeadersOnly: true,
+		Includes:    append([]string(nil), inst.IncludeDirs()...),
+	}
+	return cfg.WithSysroot(root, inst.IncludeDirs(), sysroot.PredefinedDefines())
 }
 
-func newIndexEnvWithAdapter(args Args, provided *queryAdapter) (*indexEnv, error) {
+func newIndexEnv(ctx context.Context, args Args) (*indexEnv, error) {
+	return newIndexEnvWithAdapter(ctx, args, nil)
+}
+
+func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapter) (*indexEnv, error) {
 	cfg, err := loadConfig(args)
 	if err != nil {
 		return nil, err
@@ -383,6 +455,7 @@ func newIndexEnvWithAdapter(args Args, provided *queryAdapter) (*indexEnv, error
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("app: create cache dir %s: %w", dir, err)
 	}
+	cfg = applyBundledSysroot(ctx, cfg, dir, args.Stderr)
 	dbPath := filepath.Join(dir, "index.db")
 	store, err := sqlite.Open(dbPath, versionHashOptions()...)
 	if err != nil {
@@ -398,6 +471,7 @@ func newIndexEnvWithAdapter(args Args, provided *queryAdapter) (*indexEnv, error
 	ix := indexer.New(rt, ex, store,
 		indexer.WithWorkers(2),
 		indexer.WithIncludeResolver(resolver),
+		indexer.WithFileStoredHook(resolver.FileStored),
 	)
 
 	env := &indexEnv{store: store, rt: rt, ix: ix, cfg: cfg}
@@ -462,7 +536,7 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 		}
 		return env.ws
 	}
-	initialize := func(_ context.Context, params protocol.InitializeParams) error {
+	initialize := func(ctx context.Context, params protocol.InitializeParams) error {
 		roots := initializeRoots(params, args.CWD)
 		envArgs := args
 		if len(roots) > 0 {
@@ -473,7 +547,7 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 				envArgs.AdditionalRoots = nil
 			}
 		}
-		built, err := newIndexEnvWithAdapter(envArgs, adapter)
+		built, err := newIndexEnvWithAdapter(ctx, envArgs, adapter)
 		if err != nil {
 			return err
 		}
@@ -586,7 +660,7 @@ func initializeRoots(params protocol.InitializeParams, fallback string) []string
 }
 
 func runIndex(ctx context.Context, args Args) (int, error) {
-	env, err := newIndexEnv(args)
+	env, err := newIndexEnv(ctx, args)
 	if err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 1, err

@@ -1842,7 +1842,7 @@ func (st *extractState) handleTypeDefinition(c cursor, node parse.Node, template
 		if c.local {
 			flags |= model.FlagLocal
 		}
-		sig := "typedef " + st.buildSignature(node, typeNode, &res, templatePrefix, nil, "")
+		sig := st.buildSignature(node, typeNode, &res, templatePrefix, nil, "")
 		ns := model.NameSpaceOrdinary
 		if c.inRecord {
 			ns = model.NameSpaceMember

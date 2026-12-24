@@ -304,3 +304,64 @@ func TestIncludeRemovedHeaderClearsResolved(t *testing.T) {
 		t.Fatalf("edge not cleared: %+v", edge)
 	}
 }
+
+// TestNoteIndexedFileReResolvesAfterAsyncTargetStore models an async pipeline
+// whose store downgrades include edges whose target row is not present yet.
+// The watcher's synchronous re-resolution runs before the new header is stored,
+// so only the indexer's post-store hook (NoteIndexedFile) converges the edge.
+func TestNoteIndexedFileReResolvesAfterAsyncTargetStore(t *testing.T) {
+	root := t.TempDir()
+	inc := filepath.Join(root, "inc")
+	main := writeFile(t, filepath.Join(root, "src", "main.c"), "#include \"target.h\"\nint main;\n")
+	cfg := testConfig(root)
+	cfg.Roots[0].Includes = []string{inc}
+	env := newTestEnv(t, cfg, false)
+	env.store.downgradeTargets = true
+	ctx := context.Background()
+	mustScan(t, env.ws)
+	env.pipeline.resetCounts()
+
+	mainID := model.ComputeFileID(PathKey(main))
+	env.store.putFacts(t, model.FileFacts{
+		File: mainID, Path: main, Lang: model.LangC,
+		Includes: []model.IncludeEdge{{
+			File: mainID, Line: 1, Raw: `"target.h"`, RawNorm: "target.h",
+			TailKey: "target.h", Form: model.IncludeQuoted,
+		}},
+	})
+
+	target := writeFile(t, filepath.Join(inc, "target.h"), "int target;\n")
+	targetID := model.ComputeFileID(PathKey(target))
+	if err := env.ws.DidChangeWatchedFiles(ctx, []Event{{Path: target, Kind: EventCreate}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.ws.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := env.store.FileFacts(ctx, mainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facts.Includes) != 1 || facts.Includes[0].Resolved != 0 ||
+		facts.Includes[0].Resolution != model.ResolutionUnresolved {
+		t.Fatalf("edge before target store = %+v, want downgraded unresolved", facts.Includes)
+	}
+
+	// The async pipeline finishes storing the target and invokes the hook.
+	env.store.putFacts(t, model.FileFacts{File: targetID, Path: target, Lang: model.LangC})
+	env.ws.NoteIndexedFile(ctx, target)
+	facts, err = env.store.FileFacts(ctx, mainID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(facts.Includes) != 1 {
+		t.Fatalf("includes after hook = %+v", facts.Includes)
+	}
+	edge := facts.Includes[0]
+	if edge.Resolved != targetID || edge.Resolution != model.ResolutionIncludeRoot {
+		t.Fatalf("edge after hook = %+v, want resolved %d include-root", edge, targetID)
+	}
+	if edge.Raw != `"target.h"` || edge.RawNorm != "target.h" || edge.TailKey != "target.h" {
+		t.Fatalf("raw include fields lost: %+v", edge)
+	}
+}

@@ -1176,8 +1176,10 @@ func (env *queryEnv) globalCandidatesFiltered(name string, ns model.NameSpace, a
 	return out
 }
 
-// macroCandidates returns macros with name visible from the query file,
-// ordered by include distance and definition offset.
+// macroCandidates returns macros with name visible from the query file.
+// Real source definitions come before synthetic (injected/predefined) macros
+// whose zero Span is invalid; within each group candidates are ordered by
+// include distance, latest definition offset, file, and name.
 type macroCandidate struct {
 	macro    model.Macro
 	guard    model.GuardState
@@ -1237,6 +1239,11 @@ func (env *queryEnv) macroCandidates(name string, offset uint32) []macroCandidat
 		addFile(fd.id, fv, fd.dist, false)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		realI := out[i].macro.Span.Valid()
+		realJ := out[j].macro.Span.Valid()
+		if realI != realJ {
+			return realI
+		}
 		if out[i].distance != out[j].distance {
 			return out[i].distance < out[j].distance
 		}

@@ -23,5 +23,8 @@
 9:4:1:variable
 9:6:1:property
 9:10:3:function
+9:14:1:variable
+9:17:5:macro
+9:23:1:variable
 10:11:1:variable
 10:13:1:property

@@ -246,6 +246,9 @@ func hoverMarkdown(h *Hover) string {
 	if body := strings.TrimSpace(h.Markdown); body != "" {
 		b.WriteString(body)
 	}
+	if !h.Debug {
+		return b.String()
+	}
 	if h.Kind != model.SymbolUnknown {
 		writeMarkdownSection(&b, fmt.Sprintf("**Kind:** `%s`", h.Kind.String()))
 	}

@@ -26,6 +26,10 @@ type macroDef struct {
 	value        *int64
 	clean        bool
 	transparent  bool
+	// guardState is the guard state of this definition, assigned by
+	// classifyMacrosWithGuards (zero value GuardActive when no guardBuild is
+	// supplied, preserving the unguarded classifier contract).
+	guardState model.GuardState
 }
 
 type macroTok struct {
@@ -134,6 +138,19 @@ func isAttributeKeyword(name string) bool {
 }
 
 func transparentKindOf(m *macroDef, byName map[string]*macroDef) (kind string, mods []string, ok bool) {
+	return transparentKindOfVisited(m, byName, make(map[*macroDef]bool))
+}
+
+// transparentKindOfVisited is transparentKindOf with a recursion guard.
+// Mutually recursive alias definitions (for example GCC stdbool.h defines
+// bool as _Bool and _Bool as bool in opposite preprocessor branches) must not
+// recurse forever; a cycle simply fails the transparent classification.
+func transparentKindOfVisited(m *macroDef, byName map[string]*macroDef, visiting map[*macroDef]bool) (kind string, mods []string, ok bool) {
+	if visiting[m] {
+		return "", nil, false
+	}
+	visiting[m] = true
+	defer delete(visiting, m)
 	toks := tokenizeMacroBody(m.body)
 	if len(toks) == 0 {
 		if m.functionLike {
@@ -195,7 +212,7 @@ func transparentKindOf(m *macroDef, byName map[string]*macroDef) (kind string, m
 			continue
 		}
 		if target, found := byName[name]; found && target != m {
-			tk, tmods, tok := transparentKindOf(target, byName)
+			tk, tmods, tok := transparentKindOfVisited(target, byName, visiting)
 			if !tok {
 				return "", nil, false
 			}
@@ -445,40 +462,56 @@ func isOpaqueSingleKeyword(body string) bool {
 
 // classifyMacros assigns MacroClass, Mods, Value and Alias to every macro
 // definition. typedefNames contains type names visible in the file; it may be
-// nil for the preliminary classification used before repair.
+// nil for the preliminary classification used before repair. This unguarded
+// variant treats every definition as active (the pre-guard contract); callers
+// with guard facts use classifyMacrosWithGuards.
 func classifyMacros(defs []*macroDef, typedefNames map[string]bool) {
+	classifyMacrosWithGuards(defs, typedefNames, nil)
+}
+
+// classifyMacrosWithGuards is classifyMacros with guard awareness. Definitions
+// of the same name are resolved by guard tier: active definitions first, then
+// unknown, then inactive. Only the winning tier participates in conflict
+// detection, so guard-exclusive definitions (for example #ifdef __linux__
+// #define X A #else #define X B #endif) do not downgrade the active branch to
+// MacroOpaque. Lower-tier definitions keep their own classification (they are
+// filtered from normal hover candidates by analysis, but a hover at the
+// definition site still works). Differing bodies/params/variadic inside the
+// winning tier remain a genuine conflict and become MacroOpaque.
+func classifyMacrosWithGuards(defs []*macroDef, typedefNames map[string]bool, gb *guardBuild) {
 	if len(defs) == 0 {
 		return
 	}
-	byName := make(map[string]*macroDef, len(defs))
+	groups := make(map[string][]*macroDef, len(defs))
 	for _, m := range defs {
-		if _, ok := byName[m.name]; !ok {
-			byName[m.name] = m
+		m.guardState = guardStateOfDef(m, gb)
+		groups[m.name] = append(groups[m.name], m)
+	}
+	// Representative per name: the highest-priority guard tier's first
+	// definition. Alias and transparent resolution use it so an inactive or
+	// unknown definition cannot poison the active definition's class.
+	byName := make(map[string]*macroDef, len(groups))
+	for name, g := range groups {
+		tier := dominantDefs(g)
+		if len(tier) > 0 {
+			byName[name] = tier[0]
 		}
 	}
-	// Transparent fixed point (attributes/qualifiers/empty/aliases).
+	// Transparent classification (attributes/qualifiers/empty/aliases) is
+	// per definition because guard-exclusive definitions may have different
+	// bodies.
 	type transInfo struct {
 		kind string
 		mods []string
 		ok   bool
 	}
-	trans := make(map[string]transInfo, len(defs))
-	for pass := 0; pass <= len(defs); pass++ {
-		changed := false
-		for _, m := range defs {
-			if _, ok := trans[m.name]; ok {
-				continue
-			}
-			k, mods, ok := transparentKindOf(m, byName)
-			if !ok {
-				continue
-			}
-			trans[m.name] = transInfo{kind: k, mods: mods, ok: true}
-			changed = true
+	trans := make(map[*macroDef]transInfo, len(defs))
+	for _, m := range defs {
+		k, mods, ok := transparentKindOf(m, byName)
+		if !ok {
+			continue
 		}
-		if !changed {
-			break
-		}
+		trans[m] = transInfo{kind: k, mods: mods, ok: true}
 	}
 	for _, m := range defs {
 		m.class = model.MacroUnknown
@@ -486,7 +519,7 @@ func classifyMacros(defs []*macroDef, typedefNames map[string]bool) {
 		m.alias = ""
 		m.value = nil
 		m.transparent = false
-		if ti, ok := trans[m.name]; ok && ti.ok {
+		if ti, ok := trans[m]; ok && ti.ok {
 			m.transparent = true
 			m.mods = append([]string(nil), ti.mods...)
 			switch ti.kind {
@@ -586,18 +619,19 @@ func classifyMacros(defs []*macroDef, typedefNames map[string]bool) {
 			break
 		}
 	}
-	// Conflicting definitions of the same name become opaque.
-	groups := make(map[string][]*macroDef, len(defs))
-	for _, m := range defs {
-		groups[m.name] = append(groups[m.name], m)
-	}
+	// Conflicting definitions of the same name within the dominant guard
+	// tier become opaque. Lower tiers do not poison the winner.
 	for _, g := range groups {
 		if len(g) < 2 {
 			continue
 		}
-		first := g[0]
+		tier := dominantDefs(g)
+		if len(tier) < 2 {
+			continue
+		}
+		first := tier[0]
 		conflict := false
-		for _, m := range g[1:] {
+		for _, m := range tier[1:] {
 			if m.functionLike != first.functionLike || m.body != first.body || !sameStrings(m.params, first.params) || m.variadic != first.variadic {
 				conflict = true
 				break
@@ -606,13 +640,44 @@ func classifyMacros(defs []*macroDef, typedefNames map[string]bool) {
 		if !conflict {
 			continue
 		}
-		for _, m := range g {
+		for _, m := range tier {
 			m.class = model.MacroOpaque
 			m.value = nil
 			m.transparent = false
 			m.mods = nil
 		}
 	}
+}
+
+// guardStateOfDef resolves a definition's guard state. A nil guardBuild or a
+// synthetic definition (no source span) is active, matching guardState in the
+// analysis package for NoGuard macros.
+func guardStateOfDef(m *macroDef, gb *guardBuild) model.GuardState {
+	if gb == nil || m.spanStart < 0 {
+		return model.GuardActive
+	}
+	gid := gb.guardAt(uint32(m.spanStart))
+	if gid == model.NoGuard || int(gid) < 0 || int(gid) >= len(gb.guards) {
+		return model.GuardActive
+	}
+	return gb.guards[gid].State
+}
+
+// dominantDefs returns the definitions in the highest non-empty guard tier:
+// active definitions when any exist, otherwise unknown, otherwise inactive.
+func dominantDefs(g []*macroDef) []*macroDef {
+	for _, want := range [...]model.GuardState{model.GuardActive, model.GuardUnknown, model.GuardInactive} {
+		var tier []*macroDef
+		for _, m := range g {
+			if m.guardState == want {
+				tier = append(tier, m)
+			}
+		}
+		if len(tier) > 0 {
+			return tier
+		}
+	}
+	return g
 }
 
 func sameStrings(a, b []string) bool {
@@ -649,6 +714,10 @@ func buildBlankedCopy(src []byte, dirs []directive, defs []*macroDef) ([]byte, [
 	}
 	blankable := make(map[string]blankableMacro, len(defs))
 	for name, group := range byName {
+		// Blanking follows the winning guard tier so an inactive or unknown
+		// definition with a different body cannot suppress the active
+		// definition's qualifier/attribute/object classification.
+		group = dominantDefs(group)
 		allBlank := true
 		var fn bool
 		var mods []string

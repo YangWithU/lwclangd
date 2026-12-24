@@ -6,6 +6,9 @@ import "lwclangd/internal/model"
 type Query struct {
 	File   model.FileID
 	Offset uint32
+	// Debug requests detailed hover evidence. The zero value produces concise
+	// hover output.
+	Debug bool
 }
 
 // Location is one navigation result.
@@ -36,6 +39,8 @@ type Hover struct {
 	Confidence model.Confidence
 	Evidence   model.Evidence
 	UnknownWhy model.UnknownWhy
+	// Debug mirrors the query flag that produced this hover result.
+	Debug bool
 }
 
 // DocumentSymbol is a hierarchical symbol in the current file.

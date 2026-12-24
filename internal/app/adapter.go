@@ -98,8 +98,9 @@ func (a *queryAdapter) TypeDefinition(ctx context.Context, req lsp.DefinitionReq
 }
 
 func (a *queryAdapter) Hover(ctx context.Context, req lsp.HoverRequest) (*lsp.Hover, error) {
-	eng, _ := a.engine()
-	h, err := eng.Hover(ctx, analysis.Query{File: req.File, Offset: req.Offset})
+	eng, snap := a.engine()
+	debug := snap.HoverDebug()
+	h, err := eng.Hover(ctx, analysis.Query{File: req.File, Offset: req.Offset, Debug: debug})
 	if err != nil {
 		return nil, fmt.Errorf("app: hover: %w", err)
 	}
@@ -113,6 +114,7 @@ func (a *queryAdapter) Hover(ctx context.Context, req lsp.HoverRequest) (*lsp.Ho
 		Confidence: h.Confidence,
 		Evidence:   h.Evidence,
 		UnknownWhy: h.UnknownWhy,
+		Debug:      debug,
 	}, nil
 }
 

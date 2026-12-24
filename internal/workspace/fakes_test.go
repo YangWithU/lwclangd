@@ -263,6 +263,9 @@ type fakeStore struct {
 	paths  map[string]model.FileID
 	gen    uint64
 	closed bool
+	// downgradeTargets mirrors the sqlite store: include edges whose target
+	// file is not present in the store are recorded as unresolved.
+	downgradeTargets bool
 }
 
 func newFakeStore() *fakeStore {
@@ -303,6 +306,20 @@ func (s *fakeStore) ReplaceFile(_ context.Context, facts model.FileFacts) error 
 	stored.Symbols = kept
 	s.facts[facts.File] = stored
 	s.paths[PathKey(facts.Path)] = facts.File
+	if s.downgradeTargets {
+		for i := range stored.Includes {
+			edge := &stored.Includes[i]
+			if edge.Resolved == 0 {
+				continue
+			}
+			if _, ok := s.facts[edge.Resolved]; ok {
+				continue
+			}
+			edge.Resolved = 0
+			edge.Resolution = model.ResolutionUnresolved
+		}
+		s.facts[facts.File] = stored
+	}
 	s.gen++
 	return nil
 }

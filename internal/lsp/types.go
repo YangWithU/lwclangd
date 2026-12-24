@@ -82,6 +82,8 @@ type Hover struct {
 	Confidence model.Confidence
 	Evidence   model.Evidence
 	UnknownWhy model.UnknownWhy
+	// Debug appends provenance sections to the Markdown response.
+	Debug bool
 }
 
 // DocumentSymbol is a hierarchical symbol in one file.

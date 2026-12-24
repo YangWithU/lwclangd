@@ -230,10 +230,58 @@ func TestTypedefSelfReferentialTypeTerminates(t *testing.T) {
 	a := symAt(1, file, "A", model.SymbolTypedef, model.NameSpaceOrdinary, 10, named("A", 0, 0))
 	ff := fileFacts(file, "/w/a.c", a)
 	f := newTestFacts().addFile(ff)
+	// Type definition on a self-referential typedef terminates and falls back
+	// to the typedef declaration itself (no deeper target exists).
 	e := New(f, nil)
 	ans := e.TypeDefinition(ctxBG(), Query{File: file, Offset: 10})
-	if len(ans.Locations) != 0 {
-		t.Fatalf("self typedef returned %d locations", len(ans.Locations))
+	if len(ans.Locations) != 1 || ans.Locations[0].Span.Start != a.Span.Start {
+		t.Fatalf("self typedef returned %+v, want typedef declaration at %d", ans.Locations, a.Span.Start)
+	}
+}
+
+func TestTypeDefinitionTypedefFallback(t *testing.T) {
+	const file = model.FileID(1)
+	fnPtr := symAt(1, file, "rpc_done_cb", model.SymbolTypedef, model.NameSpaceOrdinary, 10,
+		ptr(funcType(builtin("void", 0), builtin("int", 0)), 0))
+	incomplete := symAt(2, file, "uv_pipe_t", model.SymbolTypedef, model.NameSpaceOrdinary, 40,
+		named("uv_pipe_s", 0, 0))
+	node := symAt(3, file, "Node", model.SymbolStruct, model.NameSpaceTag, 200, model.Type{})
+	resolvable := symAt(4, file, "NodeT", model.SymbolTypedef, model.NameSpaceOrdinary, 150,
+		named("Node", node.ID, 0))
+	resolvable.Target = node.ID
+	ff := fileFacts(file, "/w/a.h", fnPtr, incomplete, resolvable, node)
+	f := newTestFacts().addFile(ff)
+	// A type use of the incomplete-struct typedef (like T-007) resolves
+	// through an occurrence to the typedef symbol.
+	f.addOcc(file, Occurrence{
+		Span: model.Span{Start: 300, End: 309},
+		Name: "uv_pipe_t",
+		Kind: OccurrenceType,
+		NS:   model.NameSpaceOrdinary,
+	})
+	e := New(f, nil)
+
+	cases := []struct {
+		name      string
+		offset    uint32
+		wantStart uint32
+		wantKind  model.SymbolKind
+	}{
+		{name: "function_pointer_typedef", offset: 10, wantStart: 10, wantKind: model.SymbolTypedef},
+		{name: "incomplete_struct_typedef", offset: 40, wantStart: 40, wantKind: model.SymbolTypedef},
+		{name: "incomplete_struct_typedef_use", offset: 305, wantStart: 40, wantKind: model.SymbolTypedef},
+		{name: "resolvable_typedef", offset: 150, wantStart: 200, wantKind: model.SymbolStruct},
+	}
+	for _, tc := range cases {
+		ans := e.TypeDefinition(ctxBG(), Query{File: file, Offset: tc.offset})
+		if len(ans.Locations) != 1 {
+			t.Fatalf("%s: locations = %+v, want 1", tc.name, ans.Locations)
+		}
+		loc := ans.Locations[0]
+		if loc.Span.Start != tc.wantStart || loc.Kind != tc.wantKind {
+			t.Fatalf("%s: location = span %d kind %s, want span %d kind %s",
+				tc.name, loc.Span.Start, loc.Kind, tc.wantStart, tc.wantKind)
+		}
 	}
 }
 

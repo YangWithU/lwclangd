@@ -199,6 +199,7 @@ type Workspace struct {
 	watchedDirs     map[string]bool
 	headerOverrides map[string]string
 	headerConfig    map[string]string
+	lazyRequested   map[string]bool
 	closed          bool
 	scanning        bool
 	initialDone     bool
@@ -215,6 +216,8 @@ type Workspace struct {
 	fuzzy       *fuzzyIndex
 	incCacheGen uint64
 	incCache    map[string][]includeDirEntry
+
+	lazyReResolveMu sync.Mutex
 
 	lifeMu     sync.Mutex
 	running    bool
@@ -277,6 +280,7 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		watchedDirs:     make(map[string]bool),
 		headerOverrides: make(map[string]string),
 		headerConfig:    make(map[string]string),
+		lazyRequested:   make(map[string]bool),
 		dirCache:        make(map[string][]string),
 		incCache:        make(map[string][]includeDirEntry),
 	}
