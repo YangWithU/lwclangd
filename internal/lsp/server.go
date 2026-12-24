@@ -35,15 +35,22 @@ const (
 )
 
 type config struct {
-	logger        *slog.Logger
-	timeout       time.Duration
-	heavySlots    int
-	fastSlots     int
-	serverName    string
-	serverVersion string
-	progress      ProgressStarter
-	documentText  func(model.FileID) ([]byte, bool)
+	logger            *slog.Logger
+	timeout           time.Duration
+	heavySlots        int
+	fastSlots         int
+	serverName        string
+	serverVersion     string
+	progress          ProgressStarter
+	documentText      func(model.FileID) ([]byte, bool)
+	initializeHandler InitializeHandler
 }
+
+// InitializeHandler is called after initialize params are parsed and before
+// the server reports a successful initialize. It lets the composition root
+// build root-dependent state (for example the workspace and index) from the
+// client's workspace folders.
+type InitializeHandler func(ctx context.Context, params protocol.InitializeParams) error
 
 // Option configures a Server.
 type Option func(*config)
@@ -103,6 +110,15 @@ func WithServerInfo(name, version string) Option {
 func WithProgress(starter ProgressStarter) Option {
 	return func(c *config) {
 		c.progress = starter
+	}
+}
+
+// WithInitializeHandler installs a hook that runs during initialize. A
+// returned error fails the initialize request and leaves the server
+// uninitialized, so the client can retry with corrected workspace folders.
+func WithInitializeHandler(handler InitializeHandler) Option {
+	return func(c *config) {
+		c.initializeHandler = handler
 	}
 }
 
@@ -553,6 +569,12 @@ func (sess *session) handleInitialize(id jsonrpc2.ID, params jsonrpc2.RawMessage
 	if err := protocol.Unmarshal(params, &p); err != nil {
 		sess.writeError(id, errInvalidParams("invalid initialize params"))
 		return
+	}
+	if sess.srv.cfg.initializeHandler != nil {
+		if err := sess.srv.cfg.initializeHandler(sess.ctx, p); err != nil {
+			sess.writeError(id, errInitializeFailed(err))
+			return
+		}
 	}
 	sess.setState(stateInitialized)
 	result := initializeResult(sess.srv.cfg)

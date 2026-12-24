@@ -51,6 +51,12 @@ func serverCapabilities() protocol.ServerCapabilities {
 	}
 	prepare := true
 	caps.RenameProvider = &protocol.RenameOptions{PrepareProvider: &prepare}
+	workspaceFoldersSupported := true
+	caps.Workspace = &protocol.WorkspaceOptions{
+		WorkspaceFolders: &protocol.WorkspaceFoldersServerCapabilities{
+			Supported: &workspaceFoldersSupported,
+		},
+	}
 	return caps
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"sync/atomic"
 
 	"lwclangd/internal/analysis"
 	"lwclangd/internal/lsp"
@@ -17,18 +18,33 @@ import (
 // queryAdapter bridges the transport's narrow Service/Resolver interfaces to
 // the pure analysis engine and workspace overlays.
 type queryAdapter struct {
-	ws *workspace.Workspace
+	// ws is installed during LSP initialize so the workspace can be built
+	// from workspaceFolders instead of the process cwd. Requests only run
+	// after initialize, so the pointer is stable by the time it is used.
+	ws atomic.Pointer[workspace.Workspace]
 	// callCache is shared across requests (one snapshot per request) and
 	// keyed by index generation inside analysis; overlay files bypass it.
 	callCache *analysis.CallHierarchyCache
 }
 
 func newQueryAdapter(ws *workspace.Workspace) *queryAdapter {
-	return &queryAdapter{ws: ws, callCache: analysis.NewCallHierarchyCache()}
+	a := &queryAdapter{callCache: analysis.NewCallHierarchyCache()}
+	if ws != nil {
+		a.ws.Store(ws)
+	}
+	return a
+}
+
+func (a *queryAdapter) setWorkspace(ws *workspace.Workspace) {
+	a.ws.Store(ws)
+}
+
+func (a *queryAdapter) workspace() *workspace.Workspace {
+	return a.ws.Load()
 }
 
 func (a *queryAdapter) engine() (*analysis.Engine, *workspace.Snapshot) {
-	snap := a.ws.Snapshot()
+	snap := a.workspace().Snapshot()
 	eng := analysis.New(snap, snap.Roots())
 	eng.SetCallHierarchyCache(a.callCache)
 	return eng, snap
@@ -375,7 +391,7 @@ func (a *queryAdapter) OutgoingCalls(ctx context.Context, req lsp.CallHierarchyR
 }
 
 func (a *queryAdapter) pathFor(file model.FileID) (string, error) {
-	path, ok := a.ws.Path(file)
+	path, ok := a.workspace().Path(file)
 	if !ok {
 		return "", fmt.Errorf("app: unknown file id %d: %w", file, model.ErrNotFound)
 	}
@@ -484,7 +500,7 @@ func (a *queryAdapter) DidOpen(ctx context.Context, file model.FileID, textBytes
 	if err != nil {
 		return err
 	}
-	return a.ws.DidOpen(ctx, path, textBytes, 1)
+	return a.workspace().DidOpen(ctx, path, textBytes, 1)
 }
 
 func (a *queryAdapter) DidChange(ctx context.Context, file model.FileID, edits []lsp.Edit) error {
@@ -492,7 +508,7 @@ func (a *queryAdapter) DidChange(ctx context.Context, file model.FileID, edits [
 	if err != nil {
 		return err
 	}
-	content, ok := a.ws.OverlayContent(file)
+	content, ok := a.workspace().OverlayContent(file)
 	if !ok {
 		var found bool
 		content, found = a.DocumentText(file)
@@ -521,7 +537,7 @@ func (a *queryAdapter) DidChange(ctx context.Context, file model.FileID, edits [
 		next = append(next, cur[end:]...)
 		cur = next
 	}
-	return a.ws.DidChange(ctx, path, cur, 2)
+	return a.workspace().DidChange(ctx, path, cur, 2)
 }
 
 func (a *queryAdapter) DidSave(ctx context.Context, file model.FileID, textBytes []byte) error {
@@ -529,7 +545,7 @@ func (a *queryAdapter) DidSave(ctx context.Context, file model.FileID, textBytes
 	if err != nil {
 		return err
 	}
-	return a.ws.DidSave(ctx, path, textBytes)
+	return a.workspace().DidSave(ctx, path, textBytes)
 }
 
 func (a *queryAdapter) DidClose(ctx context.Context, file model.FileID) error {
@@ -537,7 +553,7 @@ func (a *queryAdapter) DidClose(ctx context.Context, file model.FileID) error {
 	if err != nil {
 		return err
 	}
-	return a.ws.DidClose(ctx, path)
+	return a.workspace().DidClose(ctx, path)
 }
 
 func (a *queryAdapter) DidChangeWatchedFiles(ctx context.Context, events []lsp.FileEvent) error {
@@ -549,7 +565,7 @@ func (a *queryAdapter) DidChangeWatchedFiles(ctx context.Context, events []lsp.F
 		}
 		out = append(out, workspace.Event{Path: ev.Path, Kind: kind})
 	}
-	return a.ws.DidChangeWatchedFiles(ctx, out)
+	return a.workspace().DidChangeWatchedFiles(ctx, out)
 }
 
 func mapFileEventKind(k lsp.FileChangeKind) (workspace.EventKind, error) {
@@ -569,7 +585,7 @@ func (a *queryAdapter) Status(ctx context.Context) (lsp.Status, error) {
 	if err := ctx.Err(); err != nil {
 		return lsp.Status{}, err
 	}
-	st := a.ws.Status()
+	st := a.workspace().Status()
 	return lsp.Status{
 		Ready:        st.Ready,
 		Indexing:     st.Scanning || st.Pipeline.Queued > 0 || st.Pipeline.InFlight > 0,
@@ -579,18 +595,20 @@ func (a *queryAdapter) Status(ctx context.Context) (lsp.Status, error) {
 	}, nil
 }
 
-func (a *queryAdapter) FileID(path string) (model.FileID, bool)      { return a.ws.FileID(path) }
-func (a *queryAdapter) EnsureFile(path string) (model.FileID, error) { return a.ws.EnsureFile(path) }
-func (a *queryAdapter) Path(id model.FileID) (string, bool)          { return a.ws.Path(id) }
+func (a *queryAdapter) FileID(path string) (model.FileID, bool) { return a.workspace().FileID(path) }
+func (a *queryAdapter) EnsureFile(path string) (model.FileID, error) {
+	return a.workspace().EnsureFile(path)
+}
+func (a *queryAdapter) Path(id model.FileID) (string, bool) { return a.workspace().Path(id) }
 
 // DocumentText returns overlay bytes for an opened file, otherwise reads the
 // file from disk and decodes it to UTF-8 (best effort) for UTF-16 range
 // mapping of unopened files.
 func (a *queryAdapter) DocumentText(file model.FileID) ([]byte, bool) {
-	if content, ok := a.ws.OverlayContent(file); ok {
+	if content, ok := a.workspace().OverlayContent(file); ok {
 		return content, true
 	}
-	path, ok := a.ws.Path(file)
+	path, ok := a.workspace().Path(file)
 	if !ok {
 		return nil, false
 	}

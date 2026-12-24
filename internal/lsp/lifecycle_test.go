@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -351,5 +352,68 @@ func TestCancelTakesPrecedenceOverServiceError(t *testing.T) {
 	resp := h.nextFrame()
 	if resp.Error == nil || resp.Error.Code != -32800 {
 		t.Fatalf("cancel precedence: got %+v, want -32800", resp.Error)
+	}
+}
+
+func TestInitializeHandlerReceivesWorkspaceRoots(t *testing.T) {
+	var got protocol.InitializeParams
+	calls := 0
+	h := newHarness(t, lsp.WithInitializeHandler(func(ctx context.Context, params protocol.InitializeParams) error {
+		calls++
+		got = params
+		return nil
+	}))
+	resp := h.request(1, protocol.MethodInitialize, map[string]any{
+		"rootUri": "file:///root-uri",
+		"workspaceFolders": []map[string]any{
+			{"uri": "file:///folder-a", "name": "a"},
+			{"uri": "file:///folder-b", "name": "b"},
+		},
+		"capabilities": map[string]any{},
+	})
+	if resp.Error != nil {
+		t.Fatalf("initialize failed: %+v", resp.Error)
+	}
+	if calls != 1 {
+		t.Fatalf("initialize handler calls = %d, want 1", calls)
+	}
+	folders, ok := got.WorkspaceFolders.Get()
+	if !ok || len(folders) != 2 {
+		t.Fatalf("workspaceFolders = %v, %v", folders, ok)
+	}
+	if string(folders[0].URI) != "file:///folder-a" || string(folders[1].URI) != "file:///folder-b" {
+		t.Fatalf("workspaceFolders = %+v", folders)
+	}
+	var result protocol.InitializeResult
+	decodeResult(t, resp, &result)
+	if result.Capabilities.Workspace == nil || result.Capabilities.Workspace.WorkspaceFolders == nil ||
+		result.Capabilities.Workspace.WorkspaceFolders.Supported == nil ||
+		!*result.Capabilities.Workspace.WorkspaceFolders.Supported {
+		t.Fatalf("workspaceFolders capability = %+v", result.Capabilities.Workspace)
+	}
+}
+
+func TestInitializeHandlerFailureLeavesServerRetryable(t *testing.T) {
+	attempts := 0
+	h := newHarness(t, lsp.WithInitializeHandler(func(ctx context.Context, params protocol.InitializeParams) error {
+		attempts++
+		if attempts == 1 {
+			return errors.New("bad workspace root")
+		}
+		return nil
+	}))
+	first := h.request(1, protocol.MethodInitialize, map[string]any{"capabilities": map[string]any{}})
+	if first.Error == nil || first.Error.Code != -32603 {
+		t.Fatalf("first initialize error = %+v, want -32603", first.Error)
+	}
+	if !strings.Contains(first.Error.Message, "bad workspace root") {
+		t.Fatalf("initialize error message = %q", first.Error.Message)
+	}
+	second := h.request(2, protocol.MethodInitialize, map[string]any{"capabilities": map[string]any{}})
+	if second.Error != nil {
+		t.Fatalf("retry initialize failed: %+v", second.Error)
+	}
+	if attempts != 2 {
+		t.Fatalf("initialize handler calls = %d, want 2", attempts)
 	}
 }

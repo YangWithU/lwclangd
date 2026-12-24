@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.lsp.dev/protocol"
+	"go.lsp.dev/uri"
 
 	"lwclangd/internal/analysis"
 	"lwclangd/internal/config"
@@ -36,7 +37,7 @@ import (
 
 // Version is the CLI version reported by the version subcommand and by
 // initialize's serverInfo.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 // Subcommand identifies the requested CLI operation.
 type Subcommand string
@@ -44,6 +45,7 @@ type Subcommand string
 const (
 	SubcommandServe   Subcommand = "serve"
 	SubcommandIndex   Subcommand = "index"
+	SubcommandInit    Subcommand = "init"
 	SubcommandVersion Subcommand = "version"
 )
 
@@ -56,6 +58,10 @@ type Args struct {
 	ConfigPath string
 	// Stdio is true when serve runs over stdin/stdout (the --stdio flag).
 	Stdio bool
+	// InitForce permits init to overwrite an existing config file.
+	InitForce bool
+	// InitPrint makes init print the generated config instead of writing it.
+	InitPrint bool
 	// Stdin, Stdout and Stderr are the process streams. Nil values fall back
 	// to os.Stdin, os.Stdout and os.Stderr.
 	Stdin  io.Reader
@@ -64,6 +70,10 @@ type Args struct {
 	// CWD is the working directory used for config discovery and root
 	// resolution. An empty value uses os.Getwd.
 	CWD string
+	// AdditionalRoots are extra workspace folders, usually resolved from the
+	// LSP initialize workspaceFolders. They are appended to the configured
+	// workspace roots after automatic build-file imports.
+	AdditionalRoots []string
 	// Logger is an optional boundary logger. Logs always go to Stderr.
 	Logger *slog.Logger
 }
@@ -101,6 +111,8 @@ func Run(ctx context.Context, args Args) (int, error) {
 		return runServe(ctx, args, logger)
 	case SubcommandIndex:
 		return runIndex(ctx, args)
+	case SubcommandInit:
+		return runInit(ctx, args)
 	default:
 		err := fmt.Errorf("app: unknown subcommand %q", args.Subcommand)
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
@@ -142,6 +154,8 @@ func loadConfig(args Args) (*config.Config, error) {
 	cfgPath := args.ConfigPath
 	if cfgPath == "" {
 		cfgPath = filepath.Join(args.CWD, ".lwclangd.toml")
+	} else if !filepath.IsAbs(cfgPath) {
+		cfgPath = filepath.Join(args.CWD, cfgPath)
 	}
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -151,6 +165,7 @@ func loadConfig(args Args) (*config.Config, error) {
 			cfg.Roots[0].Path = args.CWD
 			cfg = importOptionalCDB(args, cfg)
 			cfg = importOptionalMakefile(args, cfg)
+			cfg = cfg.WithWorkspaceRoots(args.AdditionalRoots)
 			return cfg, nil
 		}
 		return nil, fmt.Errorf("app: read config %s: %w", cfgPath, err)
@@ -161,6 +176,7 @@ func loadConfig(args Args) (*config.Config, error) {
 	}
 	cfg = importOptionalCDB(args, cfg)
 	cfg = importOptionalMakefile(args, cfg)
+	cfg = cfg.WithWorkspaceRoots(args.AdditionalRoots)
 	return cfg, nil
 }
 
@@ -352,6 +368,10 @@ type indexEnv struct {
 }
 
 func newIndexEnv(args Args) (*indexEnv, error) {
+	return newIndexEnvWithAdapter(args, nil)
+}
+
+func newIndexEnvWithAdapter(args Args, provided *queryAdapter) (*indexEnv, error) {
 	cfg, err := loadConfig(args)
 	if err != nil {
 		return nil, err
@@ -392,7 +412,13 @@ func newIndexEnv(args Args) (*indexEnv, error) {
 	ws := workspace.New(cfg, store, ix, fw, systemClock{}, workspace.WithFactsProvider(ix))
 	resolver.set(ws)
 	env.ws = ws
-	env.adapter = newQueryAdapter(ws)
+	adapter := provided
+	if adapter == nil {
+		adapter = newQueryAdapter(ws)
+	} else {
+		adapter.setWorkspace(ws)
+	}
+	env.adapter = adapter
 	return env, nil
 }
 
@@ -420,36 +446,143 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 2, err
 	}
-	env, err := newIndexEnv(args)
-	if err != nil {
-		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
-		return 1, err
+
+	adapter := newQueryAdapter(nil)
+	var (
+		envMu     sync.Mutex
+		env       *indexEnv
+		envCancel context.CancelFunc
+		envDone   chan error
+	)
+	workspaceForProgress := func() *workspace.Workspace {
+		envMu.Lock()
+		defer envMu.Unlock()
+		if env == nil {
+			return nil
+		}
+		return env.ws
 	}
-	defer env.close()
+	initialize := func(_ context.Context, params protocol.InitializeParams) error {
+		roots := initializeRoots(params, args.CWD)
+		envArgs := args
+		if len(roots) > 0 {
+			envArgs.CWD = roots[0]
+			if len(roots) > 1 {
+				envArgs.AdditionalRoots = roots[1:]
+			} else {
+				envArgs.AdditionalRoots = nil
+			}
+		}
+		built, err := newIndexEnvWithAdapter(envArgs, adapter)
+		if err != nil {
+			return err
+		}
+		wsCtx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- built.ws.Run(wsCtx) }()
 
-	wsCtx, cancelWS := context.WithCancel(ctx)
-	wsErrCh := make(chan error, 1)
-	go func() { wsErrCh <- env.ws.Run(wsCtx) }()
+		envMu.Lock()
+		env = built
+		envCancel = cancel
+		envDone = done
+		envMu.Unlock()
 
-	status := env.ws.Status()
-	logger.Info("lwclangd starting", "configDir", env.cfg.ConfigDir, "ready", status.Ready)
+		logger.Info("workspace initialized",
+			"primaryRoot", envArgs.CWD,
+			"workspaceFolders", len(roots),
+			"configDir", built.cfg.ConfigDir,
+			"roots", len(built.cfg.Roots),
+		)
+		return nil
+	}
 
-	progressStarter := newProgressStarter(env.ws, 250*time.Millisecond)
-	server := lsp.NewServer(env.adapter, env.adapter,
+	progressStarter := newProgressStarter(workspaceForProgress, 250*time.Millisecond)
+	server := lsp.NewServer(adapter, adapter,
 		lsp.WithLogger(logger),
 		lsp.WithServerInfo("lwclangd", Version),
 		lsp.WithProgress(progressStarter),
-		lsp.WithDocumentText(env.adapter.DocumentText),
+		lsp.WithDocumentText(adapter.DocumentText),
+		lsp.WithInitializeHandler(initialize),
 	)
+	logger.Info("lwclangd starting")
 	code, serveErr := server.Run(ctx, args.Stdin, args.Stdout)
-	cancelWS()
-	if runErr := <-wsErrCh; runErr != nil && !errors.Is(runErr, context.Canceled) {
-		logger.Error("workspace run failed", "error", runErr)
+
+	envMu.Lock()
+	built := env
+	cancel := envCancel
+	done := envDone
+	env = nil
+	envCancel = nil
+	envDone = nil
+	envMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		if runErr := <-done; runErr != nil && !errors.Is(runErr, context.Canceled) {
+			logger.Error("workspace run failed", "error", runErr)
+		}
+	}
+	if built != nil {
+		built.close()
 	}
 	if serveErr != nil {
 		logger.Error("lsp session failed", "error", serveErr)
 	}
 	return int(code), serveErr
+}
+
+// initializeRoots resolves the workspace roots reported by the LSP client.
+// workspaceFolders wins over rootUri, which wins over the deprecated rootPath;
+// when none yields an existing directory the process cwd is used so existing
+// single-folder clients keep working.
+func initializeRoots(params protocol.InitializeParams, fallback string) []string {
+	roots := make([]string, 0, 4)
+	seen := make(map[string]bool)
+	addPath := func(path string) {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			return
+		}
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return
+		}
+		info, err := os.Stat(abs)
+		if err != nil || !info.IsDir() {
+			return
+		}
+		key := workspace.PathKey(abs)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		roots = append(roots, abs)
+	}
+	addURI := func(u uri.URI) {
+		path, err := lsp.URIToPath(u)
+		if err != nil {
+			return
+		}
+		addPath(path)
+	}
+	if folders, ok := params.WorkspaceFolders.Get(); ok {
+		for _, folder := range folders {
+			addURI(folder.URI)
+		}
+	}
+	if len(roots) == 0 && params.RootURI != nil {
+		addURI(*params.RootURI)
+	}
+	if len(roots) == 0 {
+		if rootPath, ok := params.RootPath.Get(); ok {
+			addPath(rootPath)
+		}
+	}
+	if len(roots) == 0 {
+		addPath(fallback)
+	}
+	return roots
 }
 
 func runIndex(ctx context.Context, args Args) (int, error) {
@@ -492,7 +625,7 @@ func runIndex(ctx context.Context, args Args) (int, error) {
 // progressStarter polls ws.Status and emits a bounded window/workDoneProgress
 // sequence while the initial workspace scan is running. Every begun token is
 // closed on completion, cancellation or connection shutdown.
-func newProgressStarter(ws *workspace.Workspace, interval time.Duration) lsp.ProgressStarter {
+func newProgressStarter(workspaceFor func() *workspace.Workspace, interval time.Duration) lsp.ProgressStarter {
 	if interval <= 0 {
 		interval = 250 * time.Millisecond
 	}
@@ -508,6 +641,10 @@ func newProgressStarter(ws *workspace.Workspace, interval time.Duration) lsp.Pro
 				}
 			}()
 			report := func() bool {
+				ws := workspaceFor()
+				if ws == nil {
+					return false
+				}
 				st := ws.Status()
 				switch {
 				case !started && st.Scanning:

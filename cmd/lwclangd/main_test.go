@@ -84,7 +84,7 @@ func TestCLIVersion(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("version exit = %d stderr=%q", code, errOut)
 	}
-	if out != "lwclangd 0.2.0\n" {
+	if out != "lwclangd 0.3.0\n" {
 		t.Fatalf("version stdout = %q", out)
 	}
 }

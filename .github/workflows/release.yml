@@ -26,7 +26,7 @@ jobs:
         run: go build -trimpath -o lwclangd-linux-amd64 ./cmd/lwclangd
       - name: Smoke test
         run: |
-          ./lwclangd-linux-amd64 version | grep -q 'lwclangd 0.2.0'
+          ./lwclangd-linux-amd64 version | grep -q 'lwclangd 0.3.0'
       - uses: actions/upload-artifact@v4
         with:
           name: lwclangd-linux-amd64
@@ -44,7 +44,7 @@ jobs:
           CGO_ENABLED: '0'
         run: go build -trimpath -o lwclangd-windows-amd64.exe ./cmd/lwclangd
       - name: Smoke test
-        run: ./lwclangd-windows-amd64.exe version | Select-String 'lwclangd 0.2.0'
+        run: ./lwclangd-windows-amd64.exe version | Select-String 'lwclangd 0.3.0'
       - uses: actions/upload-artifact@v4
         with:
           name: lwclangd-windows-amd64.exe
@@ -73,13 +73,14 @@ jobs:
       - name: Package VSIX
         working-directory: extension
         run: |
-          npm install --omit=dev
-          npx @vscode/vsce@3 package --no-dependencies -o ../lwclangd-0.2.0.vsix
+          npm ci --omit=dev
+          npx @vscode/vsce@3 package -o ../lwclangd-0.3.0.vsix
       - name: Verify VSIX contents
         run: |
-          unzip -l lwclangd-0.2.0.vsix
-          unzip -l lwclangd-0.2.0.vsix | grep -q 'extension/bin/lwclangd-linux-amd64'
-          unzip -l lwclangd-0.2.0.vsix | grep -q 'extension/bin/lwclangd-windows-amd64.exe'
+          unzip -l lwclangd-0.3.0.vsix
+          unzip -l lwclangd-0.3.0.vsix | grep -q 'extension/bin/lwclangd-linux-amd64'
+          unzip -l lwclangd-0.3.0.vsix | grep -q 'extension/bin/lwclangd-windows-amd64.exe'
+          unzip -l lwclangd-0.3.0.vsix | grep -q 'extension/node_modules/vscode-languageclient/package.json'
       - name: Compress bare binaries
         run: |
           tar czf lwclangd-linux-amd64.tar.gz -C extension/bin lwclangd-linux-amd64
@@ -88,7 +89,7 @@ jobs:
         with:
           name: release-assets
           path: |
-            lwclangd-0.2.0.vsix
+            lwclangd-0.3.0.vsix
             lwclangd-linux-amd64.tar.gz
             lwclangd-windows-amd64.zip
 
@@ -102,11 +103,11 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            lwclangd-0.2.0.vsix
+            lwclangd-0.3.0.vsix
             lwclangd-linux-amd64.tar.gz
             lwclangd-windows-amd64.zip
           body: |
-            ## lwclangd 0.2.0
+            ## lwclangd 0.3.0
 
             Lightweight, pure-Go (`CGO_ENABLED=0`) C/C++ language server for embedded projects.
             No `compile_commands.json` required; a workspace `.lwclangd.toml` is optional.
@@ -120,9 +121,16 @@ jobs:
             - Semantic tokens, completion, signature help
             - Makefile `CFLAGS`/`CCFLAGS`/`-D`/`-I`/`-std` import and built-in vendor macro table
             - Indexing progress notifications and status
+            - Workspace roots taken from LSP `workspaceFolders` / `rootUri`
+            - `lwclangd init` starter-config generator with project detection summary
+
+            ### VS Code client
+            - Config-file, `compile_commands.json`, and Makefile changes restart the server
+            - English status bar with ready/indexing/error states and action commands
+            - Output channel, Diagnose, Restart Server, and Create Config File commands
 
             ### Install (VS Code)
-            1. Download `lwclangd-0.2.0.vsix`.
+            1. Download `lwclangd-0.3.0.vsix`.
             2. In VS Code run **Extensions: Install from VSIX** and pick the file.
                The VSIX bundles both windows-amd64 and linux-amd64 binaries — one package works on both.
 
@@ -134,5 +142,8 @@ jobs:
             - `lwclangd.path`: path to a custom lwclangd binary (empty = bundled binary)
             - `lwclangd.configPath`: optional explicit `.lwclangd.toml` path (`--config`)
             - `lwclangd.trace.server`: `off` / `messages` / `verbose`
+
+            Changes to the effective `.lwclangd.toml`, `compile_commands.json`, or Makefile
+            restart the language server automatically.
 
             No CGO or C/C++ toolchain is needed on the target machine.

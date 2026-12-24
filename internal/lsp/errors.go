@@ -44,6 +44,10 @@ func errInternal() *jsonrpc2.Error {
 	return jsonrpc2.NewError(jsonrpc2.InternalError, "internal error")
 }
 
+func errInitializeFailed(err error) *jsonrpc2.Error {
+	return jsonrpc2.NewError(jsonrpc2.InternalError, "lwclangd: initialize failed: "+err.Error())
+}
+
 func errParse() *jsonrpc2.Error {
 	return jsonrpc2.NewError(jsonrpc2.ParseError, "parse error")
 }

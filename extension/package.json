@@ -2,7 +2,7 @@
   "name": "lwclangd",
   "displayName": "lwclangd",
   "description": "Lightweight pure-Go C/C++ language server: definitions, hover, symbols, references, rename, call hierarchy, semantic tokens, completion, signature help.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "publisher": "YangWithU",
   "repository": {
@@ -17,7 +17,14 @@
   ],
   "activationEvents": [
     "onLanguage:c",
-    "onLanguage:cpp"
+    "onLanguage:cpp",
+    "workspaceContains:**/*.c",
+    "workspaceContains:**/*.cc",
+    "workspaceContains:**/*.cpp",
+    "workspaceContains:**/*.cxx",
+    "workspaceContains:**/*.h",
+    "workspaceContains:**/*.hpp",
+    "workspaceContains:**/*.hxx"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -27,12 +34,12 @@
         "lwclangd.path": {
           "type": "string",
           "default": "",
-          "description": "Path to the lwclangd binary. Empty uses the bundled binary."
+          "description": "Path to the lwclangd binary. Empty uses the bundled binary. Relative paths are resolved against the first workspace folder."
         },
         "lwclangd.configPath": {
           "type": "string",
           "default": "",
-          "description": "Optional explicit path to a .lwclangd.toml config file passed to the server via --config."
+          "description": "Optional explicit path to a .lwclangd.toml config file. Empty auto-discovers .lwclangd.toml at the workspace root. Config changes restart the server automatically."
         },
         "lwclangd.trace.server": {
           "type": "string",
@@ -42,10 +49,47 @@
             "verbose"
           ],
           "default": "off",
-          "description": "Tracing of the communication between VS Code and the lwclangd server."
+          "description": "LSP trace level for communication between VS Code and the server. Output appears in the lwclangd output channel."
         }
       }
-    }
+    },
+    "commands": [
+      {
+        "command": "lwclangd.showOutput",
+        "title": "Show Output",
+        "category": "lwclangd"
+      },
+      {
+        "command": "lwclangd.restart",
+        "title": "Restart Server",
+        "category": "lwclangd"
+      },
+      {
+        "command": "lwclangd.diagnose",
+        "title": "Diagnose",
+        "category": "lwclangd"
+      },
+      {
+        "command": "lwclangd.openSettings",
+        "title": "Open Settings",
+        "category": "lwclangd"
+      },
+      {
+        "command": "lwclangd.openConfig",
+        "title": "Open Config File",
+        "category": "lwclangd"
+      },
+      {
+        "command": "lwclangd.createConfig",
+        "title": "Create Config File",
+        "category": "lwclangd"
+      },
+      {
+        "command": "lwclangd.showActions",
+        "title": "Show Actions",
+        "category": "lwclangd"
+      }
+    ]
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"

@@ -53,6 +53,11 @@
       "save": true
     },
     "typeDefinitionProvider": true,
+    "workspace": {
+      "workspaceFolders": {
+        "supported": true
+      }
+    },
     "workspaceSymbolProvider": true
   },
   "serverInfo": {

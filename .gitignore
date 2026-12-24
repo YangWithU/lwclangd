@@ -13,3 +13,9 @@
 .idea/
 .vscode/
 .DS_Store
+
+# VS Code extension dependencies and packaging
+/extension/node_modules/
+/extension/bin/
+/extension/*.vsix
+/lwclangd
