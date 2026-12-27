@@ -44,6 +44,17 @@ func TestParseArgsRejectsExtraPositional(t *testing.T) {
 	}
 }
 
+func TestParseArgsIndexObservabilityFlags(t *testing.T) {
+	args, err := parseArgs([]string{"index", "--json", "--cpuprofile", "cpu.pprof", "--memprofile", "mem.pprof"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parseArgs: %v", err)
+	}
+	if args.subcommand != app.SubcommandIndex || !args.jsonOutput ||
+		args.cpuProfile != "cpu.pprof" || args.memProfile != "mem.pprof" {
+		t.Fatalf("parsed args = %+v", args)
+	}
+}
+
 func TestParseArgsCacheList(t *testing.T) {
 	args, err := parseArgs([]string{"cache", "list", "--config", "lw.toml"}, io.Discard)
 	if err != nil {

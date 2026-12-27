@@ -39,7 +39,12 @@ func (w *Workspace) discover() ([]discoveredFile, []string) {
 	w.mu.RLock()
 	cfg := w.cfg
 	roots := w.roots
+	libLimit := w.libMaxFiles
 	w.mu.RUnlock()
+	if libLimit <= 0 {
+		libLimit = libraryMaxFiles
+	}
+	w.resetScanLimitHits()
 	exclude := newExcludeMatcher(cfg)
 	headerLang := config.HeaderLanguageAuto
 	if cfg != nil {
@@ -90,7 +95,7 @@ func (w *Workspace) discover() ([]discoveredFile, []string) {
 			continue
 		}
 		if ri.kind == model.RootLibrary {
-			w.discoverLibrary(i, ri, roots, exclude, addDir, addFile)
+			w.discoverLibrary(i, ri, roots, exclude, libLimit, addDir, addFile)
 			continue
 		}
 		w.discoverWorkspace(i, ri, roots, exclude, addDir, addFile)
@@ -154,7 +159,7 @@ func hasExtraExtension(ext string, extra []string) bool {
 	return false
 }
 
-func (w *Workspace) discoverLibrary(rootIdx int, ri rootInfo, roots []rootInfo, exclude excludeMatcher, addDir func(string), addFile func(string, int)) {
+func (w *Workspace) discoverLibrary(rootIdx int, ri rootInfo, roots []rootInfo, exclude excludeMatcher, limit int, addDir func(string), addFile func(string, int)) {
 	starts := []string{ri.path}
 	if ri.headersOnly {
 		starts = w.rootIncludeDirs(roots, rootIdx)
@@ -210,7 +215,8 @@ func (w *Workspace) discoverLibrary(rootIdx int, ri rootInfo, roots []rootInfo, 
 				return nil
 			}
 			count++
-			if count > libraryMaxFiles {
+			if count > limit {
+				w.recordScanLimitHit(ri.root.Name, start, limit)
 				return stop
 			}
 			addFile(p, rootIdx)

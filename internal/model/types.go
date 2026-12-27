@@ -663,6 +663,13 @@ type PipelineStatus struct {
 	InFlight  int
 	Completed int
 	Failed    int
+	// Timeout, Budget, TooLarge and OtherFailed partition Failed by failure
+	// cause: parse.StopTimeout, other parse stop reasons, parse.ErrTooLarge
+	// and everything else respectively.
+	Timeout     int
+	Budget      int
+	TooLarge    int
+	OtherFailed int
 }
 
 // UnresolvedCall records a call site whose target could not be resolved.

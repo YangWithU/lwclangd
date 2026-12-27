@@ -17,6 +17,10 @@ type Status struct {
 	IndexedFiles int
 	Symbols      int64
 	Generation   uint64
+	// IncludesTotal counts all include edges; IncludesUnresolved counts the
+	// subset whose resolved_file_id is NULL.
+	IncludesTotal      int64
+	IncludesUnresolved int64
 }
 
 // Store is the persistent file-facts index. Implementations must be safe for

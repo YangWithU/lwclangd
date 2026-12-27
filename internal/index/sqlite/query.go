@@ -42,7 +42,7 @@ const (
 		`FROM occurrences o WHERE o.ns = ?1 AND o.name_id = ?2 ` +
 		`AND (o.file_id > ?3 OR (o.file_id = ?3 AND o.file_order > ?4)) ` +
 		`ORDER BY o.file_id, o.file_order LIMIT ?5`
-	queryStatus          = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0')`
+	queryStatus          = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0'), (SELECT COUNT(*) FROM includes), (SELECT COUNT(*) FROM includes WHERE resolved_file_id IS NULL)`
 	queryGenerationValue = `SELECT value FROM meta WHERE key = 'generation'`
 )
 
@@ -635,9 +635,9 @@ func (s *Store) Status(ctx context.Context) (index.Status, error) {
 	}
 	var st index.Status
 	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
-		var files, symbols int64
+		var files, symbols, includesTotal, includesUnresolved int64
 		var genRaw string
-		if err := tx.QueryRowContext(ctx, queryStatus).Scan(&files, &symbols, &genRaw); err != nil {
+		if err := tx.QueryRowContext(ctx, queryStatus).Scan(&files, &symbols, &genRaw, &includesTotal, &includesUnresolved); err != nil {
 			return err
 		}
 		gen, err := strconv.ParseUint(genRaw, 10, 64)
@@ -645,11 +645,13 @@ func (s *Store) Status(ctx context.Context) (index.Status, error) {
 			return fmt.Errorf("index/sqlite: corrupt generation %q: %w", genRaw, err)
 		}
 		st = index.Status{
-			Ready:        true,
-			Loading:      false,
-			IndexedFiles: int(files),
-			Symbols:      symbols,
-			Generation:   gen,
+			Ready:              true,
+			Loading:            false,
+			IndexedFiles:       int(files),
+			Symbols:            symbols,
+			Generation:         gen,
+			IncludesTotal:      includesTotal,
+			IncludesUnresolved: includesUnresolved,
 		}
 		return nil
 	})

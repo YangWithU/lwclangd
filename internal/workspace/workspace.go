@@ -42,17 +42,30 @@ type UpdateCounts struct {
 	Extracted int
 }
 
+// ScanLimitHit records a library root scan that stopped at the file limit.
+type ScanLimitHit struct {
+	// Root is the configured root name.
+	Root string
+	// Path is the directory where the library scan started.
+	Path string
+	// Limit is the maximum number of files a library scan may add.
+	Limit int
+}
+
 // Status is a cheap, non-blocking readiness snapshot for tests and LSP
 // progress reporting.
 type Status struct {
-	Ready       bool
-	Scanning    bool
-	Files       int
-	WatchedDirs int
-	Pipeline    model.PipelineStatus
-	Generation  uint64
-	Updates     UpdateCounts
-	Errors      int
+	Ready         bool
+	Scanning      bool
+	Files         int
+	WatchedDirs   int
+	Pipeline      model.PipelineStatus
+	Generation    uint64
+	Updates       UpdateCounts
+	Errors        int
+	ScanLimitHits []ScanLimitHit
+	LastError     string
+	LastErrorAt   time.Time
 }
 
 type options struct {
@@ -206,6 +219,9 @@ type Workspace struct {
 	updates         UpdateCounts
 	errCount        int
 	lastErr         error
+	lastErrAt       time.Time
+	scanLimitHits   []ScanLimitHit
+	libMaxFiles     int
 
 	fsGen atomic.Uint64
 
@@ -283,6 +299,7 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		lazyRequested:   make(map[string]bool),
 		dirCache:        make(map[string][]string),
 		incCache:        make(map[string][]includeDirEntry),
+		libMaxFiles:     libraryMaxFiles,
 	}
 	base := workspaceBaseDir(cfg, roots)
 	for k, v := range o.headerConfig {
@@ -412,12 +429,19 @@ func (w *Workspace) OverlayContent(id model.FileID) ([]byte, bool) {
 func (w *Workspace) Status() Status {
 	w.mu.RLock()
 	initial := w.initialDone
+	var lastError string
+	if w.lastErr != nil {
+		lastError = w.lastErr.Error()
+	}
 	st := Status{
-		Scanning:    w.scanning,
-		Files:       len(w.files),
-		WatchedDirs: len(w.watchedDirs),
-		Updates:     w.updates,
-		Errors:      w.errCount,
+		Scanning:      w.scanning,
+		Files:         len(w.files),
+		WatchedDirs:   len(w.watchedDirs),
+		Updates:       w.updates,
+		Errors:        w.errCount,
+		ScanLimitHits: append([]ScanLimitHit(nil), w.scanLimitHits...),
+		LastError:     lastError,
+		LastErrorAt:   w.lastErrAt,
 	}
 	w.mu.RUnlock()
 	if w.pipeline != nil {
@@ -446,6 +470,20 @@ func (w *Workspace) recordError(err error) {
 	w.mu.Lock()
 	w.errCount++
 	w.lastErr = err
+	w.lastErrAt = w.clock.Now()
+	w.mu.Unlock()
+}
+
+// recordScanLimitHit appends one library scan truncation record.
+func (w *Workspace) recordScanLimitHit(root, path string, limit int) {
+	w.mu.Lock()
+	w.scanLimitHits = append(w.scanLimitHits, ScanLimitHit{Root: root, Path: path, Limit: limit})
+	w.mu.Unlock()
+}
+
+func (w *Workspace) resetScanLimitHits() {
+	w.mu.Lock()
+	w.scanLimitHits = nil
 	w.mu.Unlock()
 }
 
