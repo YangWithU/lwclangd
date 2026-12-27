@@ -445,3 +445,10 @@ func markParseStopped(facts *model.FileFacts) {
 	}
 	facts.Caveats = append(facts.Caveats, model.CaveatParseStopped)
 }
+
+// VersionHashes reports the extract/grammar/query version identifiers the
+// indexer writes into stored facts. ok is false when the extractor could not
+// report them, in which case callers must not use version-based fast skips.
+func (ix *Indexer) VersionHashes() (extractVersion, grammarHash, queryHash string, ok bool) {
+	return ix.versions.extractVersion, ix.versions.grammarHash, ix.versions.queryHash, ix.versions.known
+}
