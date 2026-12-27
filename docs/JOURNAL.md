@@ -20,6 +20,8 @@
 - 实测基线（4 核单次）：synth-1000 冷 199.6 s / 峰值 869 MB / DB 155 MB，暖 167.2 s（未跳过未变文件）；synth-200 冷 46.8 s / 713 MB / DB 94 MB，查询 p50 140 ms、6 次 `workspace/symbol` 超时。3 万文件完整基线待 M1 写入路径修复后补测。
 - M1 设计定稿：新增 ADR-0018 与 `docs/INDEX_WRITE_DESIGN.md`（批量事务、候选 name 清理、注入宏共享 `macro_sets`、启动元数据跳过、`jobs`、include 重解析批处理、扫描并行、库上限配置）。
 - `AGENTS.md` 新增“早期阶段原则”：根治优先、不考虑向前兼容、允许根本性重构。
+- M1 实现完成：存储层（schema 4、`ReplaceFiles`、候选 name 清理、`macro_sets`、`FileSummaries`/`FileIncludes`/`ReplaceIncludes`/`UpdateFileStat`）、索引器（单写者 + 64 文件/100 ms 批队列、批钩子、`PendingWrites`）、工作区（启动元数据预填与跳过、有界并行读、include 重解析最小路径、`jobs`/`library_max_files`）三块合并；修复符号 ID 缺少 `NameSpan` 导致的内核批量写库失败、lazy root 条目每次启动被删并重新索引、批次 5 s 超时过短导致的写入失败。
+- M1 实测（4 核单次）：synth-30000 冷 49.0 s / 峰值 2.39 GB / DB 482 MB，暖 1.3 s；Linux 内核子集冷 475.9 s / 峰值 5.83 GB / DB 4.89 GB（32833 文件、4.25M 符号、27.8M occurrences），暖 1.7 s。合成语料与暖启动达标；内核冷索引与峰值内存未达标，分别列为 M2 同期性能任务与 M2 内存目标。
 - 确认 3 万 C/H 文件规模、Linux/x86_64、4 核默认并发、内存红线 1.8 GB / 空闲 1 GB；缓存目录与测试隔离修复排入 M0-Pre。
 - 手工清理 `~/.cache/lwclangd`（约 4.6 GB）及根目录旧产物 `analysis.test`、`indexer.test`、`lwclangd.exe`。
 - 第三方参考/基准仓库统一迁入 `repos/`（`repos/reference/`、`repos/benchmark/`），整体 git 忽略。

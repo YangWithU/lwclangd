@@ -30,7 +30,7 @@
   - 失败：整批回滚后逐个文件用单文件 `ReplaceFile` 重试，成功者仍进批钩子，失败者经 `ErrorHandler` 报告并计入失败分类（不拖垮同批其他文件）。
 - 同步 `IndexContent`（overlay、打开文件、懒加载头）保留单文件事务语义，不进入批；写入后同步调用批钩子（单元素）。
 - `PipelineStatus` 新增 `PendingWrites int`；`workspace.Status` 的 `Ready` 判定要求 `Queued == 0 && InFlight == 0 && PendingWrites == 0`。
-- `Shutdown`/`Close`：先关闭入队（不再接收新任务），worker 退出后写 goroutine 冲刷剩余项再退出；`Shutdown` 必须等写完才算完成。取消的 ctx 不丢已解析完成的结果：冲刷使用独立的短超时 context（如 5 s）。
+- `Shutdown`/`Close`：先关闭入队（不再接收新任务），worker 退出后写 goroutine 冲刷剩余项再退出；`Shutdown` 必须等写完才算完成。取消的 ctx 不丢已解析完成的结果：批次写入使用独立 context（2 分钟），逐文件回退每次使用独立的 30 秒 context。
 - 批参数作为 indexer 常量（`batchMaxFiles`、`batchMaxWait`），不新增配置键；后续基准若需要再提升为配置。
 
 ### 3.2 事务内步骤
@@ -203,3 +203,27 @@ type versionHashesProvider interface {
 2. 生成 synth-30000（`cmd/synthcorpus --out repos/benchmark/synth-30000 --files 30000 --seed 1`）跑 cold/warm（验收目标 2～3 分钟 / ≤ 5～10 秒，实测后校准）；
 3. Linux 内核子集（`repos/benchmark/linux-6.12`，32014 C/H，commit `adc218676eef25575469234709c2d87185ca223a`）跑 cold/warm；
 4. `lwbench compare` 输出前后差值；报告留在 `bench-results/`（不入库）。
+
+## 11. 实现结果与偏差（2026-12-27）
+
+实现中的补充与偏差：
+
+- 批次/回退超时：`flushTimeout` 定为 2 分钟，逐文件回退每次使用独立 30 秒 context（原稿的 5 s 短超时在真实仓库的大文件批次上会把整批写成失败并丢失结果）。
+- 符号 ID：`model.ComputeSymbolID` 加入 `NameSpan`，避免错误恢复产生的多个同名声明符共享同一外围 span 时主键冲突（内核语料中有 231 个文件因此写库失败）。
+- lazy root（内置 sysroot）条目：启动预填只保留库中 lazy root 条目，扫描删除阶段跳过它们；`requestLazyIndex` 跳过已提交条目，避免每次启动重复索引 sysroot 头并级联重解析 include。
+- `workspace.Status.Ready` 纳入 `Pipeline.PendingWrites == 0`。
+- include 重解析在写 goroutine 的批钩子内同步完成，通过 `ReplaceIncludes` 最小更新；`NoteIndexedFiles` 跨批去重。
+- 未持久化“解析失败”标记：解析/提取失败的文件不写库，每次启动会重试；内核语料中只剩 34 个超出源码大小上限（`parse.ErrTooLarge`）的文件，耗时 1.6 s 内可接受；若后续失败文件增多再考虑失败占位记录。
+
+实测（4 核，单次，报告在本机 `bench-results/`）：
+
+| 语料 | 模式 | 耗时 | 峰值 RSS | index.db | 备注 |
+|---|---|---|---|---|---|
+| synth-1000 | 冷 | 6.8 s（原 199.6 s） | 1226 MB | 124 MB（原 155 MB） | |
+| synth-1000 | 暖 | 0.05 s（原 167.2 s） | 40 MB | 不变 | |
+| synth-30000 | 冷 | 49.0 s | 2392 MB | 482 MB | 30021 文件、336759 符号 |
+| synth-30000 | 暖 | 1.3 s | 183 MB | 不变 | |
+| kernel-6.12 | 冷 | 475.9 s | 5829 MB | 4895 MB | 32833 文件、4246634 符号、27767246 occurrences；失败 34（超上限） |
+| kernel-6.12 | 暖 | 1.7 s | 623 MB | 不变 | |
+
+结论：合成语料达到 M1 目标；内核子集暖启动达标，但冷索引 476 s、峰值内存 5.8 GB 未达目标。冷索引 CPU 分布：SQLite 写入约 353 s（`insertOccurrences` 208 s、`insertSymbols` 101 s）、批钩子 include 重解析约 128 s、解析/提取约 108 s。内存上限属于 M2；内核冷索引写入路径优化作为 M2 同期或独立性能任务跟进。
