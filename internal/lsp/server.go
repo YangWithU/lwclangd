@@ -42,6 +42,7 @@ type config struct {
 	serverName        string
 	serverVersion     string
 	progress          ProgressStarter
+	readyNotice       func(ctx context.Context, notify Notifier)
 	documentText      func(model.FileID) ([]byte, bool)
 	initializeHandler InitializeHandler
 }
@@ -110,6 +111,16 @@ func WithServerInfo(name, version string) Option {
 func WithProgress(starter ProgressStarter) Option {
 	return func(c *config) {
 		c.progress = starter
+	}
+}
+
+// WithReadyNotice installs a callback invoked once when a connection starts,
+// alongside WithProgress. ctx is canceled when the connection ends. The
+// callback may send server-to-client notifications through notify without
+// depending on client capabilities.
+func WithReadyNotice(fn func(ctx context.Context, notify Notifier)) Option {
+	return func(c *config) {
+		c.readyNotice = fn
 	}
 }
 
@@ -364,6 +375,9 @@ func (sess *session) serveStream() (ExitCode, error) {
 	defer sess.cancel()
 	if sess.srv.cfg.progress != nil {
 		sess.srv.cfg.progress(sess.ctx, sess.progress)
+	}
+	if sess.srv.cfg.readyNotice != nil {
+		sess.srv.cfg.readyNotice(sess.ctx, sess.notify)
 	}
 	readErrCh := make(chan error, 1)
 	go func() {

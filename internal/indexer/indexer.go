@@ -123,20 +123,24 @@ type Indexer struct {
 	errHandler ErrorHandler
 	versions   versionHashes
 
-	mu         sync.Mutex
-	cond       *sync.Cond
-	closed     bool
-	started    bool
-	nextSeq    int64
-	pending    map[model.FileID][]*task
-	queuedKeys map[dedupeKey]*task
-	busy       map[model.FileID]dedupeKey
-	ready      readyHeap
-	queued     atomic.Int64
-	inFlight   atomic.Int64
-	completed  atomic.Int64
-	failed     atomic.Int64
-	wg         sync.WaitGroup
+	mu          sync.Mutex
+	cond        *sync.Cond
+	closed      bool
+	started     bool
+	nextSeq     int64
+	pending     map[model.FileID][]*task
+	queuedKeys  map[dedupeKey]*task
+	busy        map[model.FileID]dedupeKey
+	ready       readyHeap
+	queued      atomic.Int64
+	inFlight    atomic.Int64
+	completed   atomic.Int64
+	failed      atomic.Int64
+	timeout     atomic.Int64
+	budget      atomic.Int64
+	tooLarge    atomic.Int64
+	otherFailed atomic.Int64
+	wg          sync.WaitGroup
 }
 
 // New constructs an Indexer.

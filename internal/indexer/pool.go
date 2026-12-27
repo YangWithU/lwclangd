@@ -4,10 +4,12 @@ import (
 	"container/heap"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"sync"
 
 	"lwclangd/internal/model"
+	"lwclangd/internal/parse"
 )
 
 // dedupeKey identifies one queued version of a file. The content hash is the
@@ -220,6 +222,7 @@ func (ix *Indexer) finishTask(t *task, err error) {
 		ix.completed.Add(1)
 	} else {
 		ix.failed.Add(1)
+		ix.recordFailure(err)
 	}
 	if pend := ix.pending[t.req.File]; len(pend) > 0 {
 		head := pend[0]
@@ -313,11 +316,33 @@ func (ix *Indexer) Shutdown() {
 
 func (ix *Indexer) statusSnapshot() model.PipelineStatus {
 	return model.PipelineStatus{
-		Queued:    int(ix.queued.Load()),
-		InFlight:  int(ix.inFlight.Load()),
-		Completed: int(ix.completed.Load()),
-		Failed:    int(ix.failed.Load()),
+		Queued:      int(ix.queued.Load()),
+		InFlight:    int(ix.inFlight.Load()),
+		Completed:   int(ix.completed.Load()),
+		Failed:      int(ix.failed.Load()),
+		Timeout:     int(ix.timeout.Load()),
+		Budget:      int(ix.budget.Load()),
+		TooLarge:    int(ix.tooLarge.Load()),
+		OtherFailed: int(ix.otherFailed.Load()),
 	}
+}
+
+// recordFailure increments the per-cause failure counter for err.
+func (ix *Indexer) recordFailure(err error) {
+	var stop *parse.StopError
+	if errors.As(err, &stop) {
+		if stop.Reason == parse.StopTimeout {
+			ix.timeout.Add(1)
+		} else {
+			ix.budget.Add(1)
+		}
+		return
+	}
+	if errors.Is(err, parse.ErrTooLarge) {
+		ix.tooLarge.Add(1)
+		return
+	}
+	ix.otherFailed.Add(1)
 }
 
 func (ix *Indexer) notify(st model.PipelineStatus) {

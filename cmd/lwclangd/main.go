@@ -19,7 +19,7 @@ const usage = `lwclangd - lightweight C/C++ language server
 
 Usage:
   lwclangd serve --stdio [--config PATH]
-  lwclangd index [--config PATH]
+  lwclangd index [--config PATH] [--json] [--cpuprofile FILE] [--memprofile FILE]
   lwclangd init [--config PATH] [--force] [--print]
   lwclangd cache list [--config PATH]
   lwclangd cache prune [--older-than DUR] [--max-size SIZE] [--all] [--dry-run] [--config PATH]
@@ -29,6 +29,9 @@ Usage:
 Flags:
   --config PATH   path to .lwclangd.toml (default: ./.lwclangd.toml if present)
   --stdio         use stdin/stdout for JSON-RPC (required by serve)
+  --json          index: print a single JSON summary object to stdout
+  --cpuprofile FILE  index: write a CPU profile to FILE
+  --memprofile FILE  index: write a heap profile to FILE
   --force         init: overwrite an existing config file
   --print         init: print the generated config instead of writing it
   --older-than DUR  cache prune: remove caches older than DUR (e.g. 30d, 12h, 0)
@@ -51,6 +54,9 @@ type cliArgs struct {
 	pruneMaxSizeSet   bool
 	pruneAll          bool
 	pruneDryRun       bool
+	jsonOutput        bool
+	cpuProfile        string
+	memProfile        string
 	help              bool
 }
 
@@ -68,6 +74,9 @@ func parseArgs(argv []string, stderr io.Writer) (cliArgs, error) {
 	fs.StringVar(&maxSizeRaw, "max-size", "", "cache prune: cap workspace cache size")
 	fs.BoolVar(&out.pruneAll, "all", false, "cache prune: remove all unused workspace caches")
 	fs.BoolVar(&out.pruneDryRun, "dry-run", false, "cache prune: print actions without deleting")
+	fs.BoolVar(&out.jsonOutput, "json", false, "index: print a single JSON summary object to stdout")
+	fs.StringVar(&out.cpuProfile, "cpuprofile", "", "index: write a CPU profile to FILE")
+	fs.StringVar(&out.memProfile, "memprofile", "", "index: write a heap profile to FILE")
 	fs.BoolVar(&out.help, "help", false, "print usage")
 	var positional []string
 	remaining := argv
@@ -187,6 +196,9 @@ func run(argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		PruneMaxSizeSet:   parsed.pruneMaxSizeSet,
 		PruneAll:          parsed.pruneAll,
 		PruneDryRun:       parsed.pruneDryRun,
+		JSONOutput:        parsed.jsonOutput,
+		CPUProfile:        parsed.cpuProfile,
+		MemProfile:        parsed.memProfile,
 		Stdin:             stdin,
 		Stdout:            stdout,
 		Stderr:            stderr,

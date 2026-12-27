@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -76,6 +77,12 @@ type Args struct {
 	PruneAll bool
 	// PruneDryRun makes cache prune report without deleting.
 	PruneDryRun bool
+	// JSONOutput makes index print a single JSON summary object to Stdout.
+	JSONOutput bool
+	// CPUProfile is an optional path for an index CPU profile.
+	CPUProfile string
+	// MemProfile is an optional path for an index heap profile.
+	MemProfile string
 	// Stdin, Stdout and Stderr are the process streams. Nil values fall back
 	// to os.Stdin, os.Stdout and os.Stderr.
 	Stdin  io.Reader
@@ -581,6 +588,11 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 2, err
 	}
+	pprofAddr, stopPprof := startPprofServer(os.Getenv("LWCLANGD_PPROF_ADDR"), args.Stderr)
+	if pprofAddr != "" {
+		logger.Info("pprof listening", "addr", pprofAddr)
+	}
+	defer stopPprof()
 
 	adapter := newQueryAdapter(nil)
 	var (
@@ -632,10 +644,16 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 	}
 
 	progressStarter := newProgressStarter(workspaceForProgress, 250*time.Millisecond)
+	readyNotice := newReadyNotice(func() *indexEnv {
+		envMu.Lock()
+		defer envMu.Unlock()
+		return env
+	}, logger)
 	server := lsp.NewServer(adapter, adapter,
 		lsp.WithLogger(logger),
 		lsp.WithServerInfo("lwclangd", Version),
 		lsp.WithProgress(progressStarter),
+		lsp.WithReadyNotice(readyNotice),
 		lsp.WithDocumentText(adapter.DocumentText),
 		lsp.WithInitializeHandler(initialize),
 	)
@@ -720,7 +738,29 @@ func initializeRoots(params protocol.InitializeParams, fallback string) []string
 	return roots
 }
 
-func runIndex(ctx context.Context, args Args) (int, error) {
+func runIndex(ctx context.Context, args Args) (code int, retErr error) {
+	stopCPU, err := startCPUProfile(args.CPUProfile)
+	if err != nil {
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 1, err
+	}
+	defer func() {
+		if err := stopCPU(); err != nil {
+			_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+			if retErr == nil {
+				retErr = err
+				code = 1
+			}
+		}
+		if err := writeHeapProfile(args.MemProfile); err != nil {
+			_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+			if retErr == nil {
+				retErr = err
+				code = 1
+			}
+		}
+	}()
+
 	env, err := newIndexEnv(ctx, args)
 	if err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
@@ -728,6 +768,7 @@ func runIndex(ctx context.Context, args Args) (int, error) {
 	}
 	defer env.close()
 
+	scanStart := time.Now()
 	if err := env.ws.Scan(ctx); err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 1, err
@@ -747,10 +788,23 @@ func runIndex(ctx context.Context, args Args) (int, error) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	wsStatus := env.ws.Status()
 	st, err := env.store.Status(ctx)
 	if err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 1, err
+	}
+	if args.JSONOutput {
+		summary := indexSummary{
+			summaryCommon: buildSummary(env.cfg, wsStatus, st),
+			ElapsedMS:     time.Since(scanStart).Milliseconds(),
+			PeakRSSKB:     peakRSSKB(),
+		}
+		if err := json.NewEncoder(args.Stdout).Encode(summary); err != nil {
+			_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+			return 1, err
+		}
+		return 0, nil
 	}
 	_, _ = fmt.Fprintf(args.Stdout, "files=%d symbols=%d generation=%d\n",
 		st.IndexedFiles, st.Symbols, st.Generation)
@@ -830,3 +884,33 @@ func newProgressStarter(workspaceFor func() *workspace.Workspace, interval time.
 type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
+
+// newReadyNotice polls the workspace until its initial scan is ready and then
+// logs and notifies the indexing summary exactly once per connection.
+func newReadyNotice(envFor func() *indexEnv, logger *slog.Logger) func(ctx context.Context, notify lsp.Notifier) {
+	return func(ctx context.Context, notify lsp.Notifier) {
+		go func() {
+			ticker := time.NewTicker(100 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				if env := envFor(); env != nil && env.ws != nil && env.ws.Status().Ready {
+					summary, err := buildServeSummary(ctx, env)
+					if err != nil {
+						logger.Warn("indexing summary unavailable", "error", err)
+						return
+					}
+					logger.Info("indexing summary", summaryLogArgs(summary)...)
+					if err := notify("lwclangd/indexSummary", summary); err != nil {
+						logger.Debug("index summary notification failed", "error", err)
+					}
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
+}
