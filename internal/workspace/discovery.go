@@ -487,6 +487,11 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 		if prev.Pinned || overlayIDs[prev.ID] {
 			continue
 		}
+		// Lazy roots are indexed on demand and never discovered, so a stored
+		// entry belonging to one is not a stale file.
+		if prev.RootIndex >= 0 && prev.RootIndex < len(roots) && roots[prev.RootIndex].lazy {
+			continue
+		}
 		removeList = append(removeList, prev)
 	}
 	sortEntries(removeList)

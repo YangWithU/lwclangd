@@ -366,3 +366,93 @@ func TestLibraryMaxFilesZeroDisablesLimit(t *testing.T) {
 		}
 	}
 }
+
+// lazyRootEnv builds a workspace with a lazy library root holding one stored
+// header, mirroring the bundled sysroot layout from a warm start.
+func lazyRootEnv(t *testing.T) (*testEnv, *config.Config, model.FileID, string) {
+	t.Helper()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "src", "a.c"), "int a;\n")
+	sysDir := t.TempDir()
+	hdr := writeFile(t, filepath.Join(sysDir, "include", "stdio.h"), "#define STDIO_H 1\n")
+
+	cfg := testConfig(root)
+	cfg.Roots = append(cfg.Roots, model.Root{
+		Name:        "sysroot",
+		Path:        sysDir,
+		Kind:        model.RootLibrary,
+		HeadersOnly: true,
+		Priority:    config.DefaultLibraryPriority,
+		Includes:    []string{"include"},
+	})
+	cfg.LazyRoots = []string{sysDir}
+	vers := testVersions{extract: "ext-v1", grammar: "gram-v1", query: "query-v1", ok: true}
+	env := newTestEnv(t, cfg, false)
+	vers.configure(env)
+
+	rootIdx, _ := rootForPath(env.ws.roots, hdr)
+	flags := env.ws.effectiveFlagsFor(cfg, env.ws.roots, hdr, model.LangC, rootIdx)
+	info, err := os.Stat(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := model.ComputeFileID(PathKey(hdr))
+	env.store.putFacts(t, model.FileFacts{
+		File:           id,
+		Path:           hdr,
+		Lang:           model.LangC,
+		Size:           info.Size(),
+		MtimeNS:        info.ModTime().UnixNano(),
+		ContentHash:    hashContent([]byte("#define STDIO_H 1\n")),
+		FlagsHash:      flags.FlagsHash,
+		ExtractVersion: vers.extract,
+		GrammarHash:    vers.grammar,
+		QueryHash:      vers.query,
+	})
+	env.store.resetCalls()
+	return env, cfg, id, hdr
+}
+
+func TestScanKeepsStoredLazyRootEntries(t *testing.T) {
+	env, _, id, hdr := lazyRootEnv(t)
+
+	mustScan(t, env.ws)
+	mustScan(t, env.ws)
+
+	if counts := env.store.callCounts(); counts.DeleteFile != 0 {
+		t.Fatalf("DeleteFile calls = %d, want 0 for lazy root entries", counts.DeleteFile)
+	}
+	env.ws.mu.RLock()
+	_, ok := env.ws.files[PathKey(hdr)]
+	env.ws.mu.RUnlock()
+	if !ok {
+		t.Fatal("stored lazy root entry removed from workspace")
+	}
+	for _, req := range env.pipeline.submits {
+		if req.File == id {
+			t.Fatal("stored lazy root entry was re-submitted")
+		}
+	}
+}
+
+func TestResolveIncludesSkipsStoredLazyTarget(t *testing.T) {
+	env, cfg, id, hdr := lazyRootEnv(t)
+	mustScan(t, env.ws)
+	submits := env.pipeline.submitCount()
+
+	aPath := filepath.Join(cfg.ConfigDir, "src", "a.c")
+	facts := &model.FileFacts{
+		File: model.ComputeFileID(PathKey(aPath)),
+		Path: aPath,
+		Includes: []model.IncludeEdge{{
+			Raw: "\"" + hdr + "\"",
+		}},
+	}
+	mustResolve(t, env.ws, facts)
+	if got := env.pipeline.submitCount(); got != submits {
+		t.Fatalf("ResolveIncludes submitted %d requests, want 0", got-submits)
+	}
+	if facts.Includes[0].Resolved != id || facts.Includes[0].Resolution != model.ResolutionExact {
+		t.Fatalf("include resolved = %d/%v, want %d/exact", facts.Includes[0].Resolved, facts.Includes[0].Resolution, id)
+	}
+}

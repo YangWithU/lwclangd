@@ -176,6 +176,13 @@ func (w *Workspace) requestLazyIndex(ctx context.Context, targets []string) {
 			w.mu.Unlock()
 			continue
 		}
+		// A stored or already submitted entry needs no new parse request; this
+		// keeps warm starts from re-indexing lazy headers on every include.
+		if e, ok := w.files[key]; ok && e.HasSubmitted {
+			w.lazyRequested[key] = true
+			w.mu.Unlock()
+			continue
+		}
 		w.lazyRequested[key] = true
 		w.mu.Unlock()
 		if err := w.Submit(ctx, target); err != nil {
