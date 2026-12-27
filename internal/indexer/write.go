@@ -20,8 +20,12 @@ const (
 	batchMaxWait = 100 * time.Millisecond
 	// flushTimeout bounds one batch write and its hooks. It is independent of
 	// the request context so an already parsed result is not dropped when the
-	// caller cancels.
-	flushTimeout = 5 * time.Second
+	// caller cancels. Large batches of real-world files can take far longer
+	// than a few seconds to write, so the budget stays generous.
+	flushTimeout = 2 * time.Minute
+	// fallbackTimeout bounds one per-file retry after a failed batch, again on
+	// an independent context: a batch timeout must not fail every file in it.
+	fallbackTimeout = 30 * time.Second
 )
 
 // writeItem is one parsed file waiting to be committed by the writer
@@ -174,7 +178,10 @@ func (ix *Indexer) commitBatch(items []writeItem) {
 	errs := make([]error, len(items))
 	stored := make([]StoredFile, 0, len(items))
 	for i, it := range items {
-		if err := ix.store.ReplaceFile(ctx, it.facts); err != nil {
+		fileCtx, cancel := context.WithTimeout(context.Background(), fallbackTimeout)
+		err := ix.store.ReplaceFile(fileCtx, it.facts)
+		cancel()
+		if err != nil {
 			errs[i] = fmt.Errorf("indexer: store file %d: %w", it.facts.File, err)
 			continue
 		}
