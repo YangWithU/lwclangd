@@ -88,17 +88,18 @@ type ScanLimitHit struct {
 // Status is a cheap, non-blocking readiness snapshot for tests and LSP
 // progress reporting.
 type Status struct {
-	Ready         bool
-	Scanning      bool
-	Files         int
-	WatchedDirs   int
-	Pipeline      model.PipelineStatus
-	Generation    uint64
-	Updates       UpdateCounts
-	Errors        int
-	ScanLimitHits []ScanLimitHit
-	LastError     string
-	LastErrorAt   time.Time
+	Ready                     bool
+	Scanning                  bool
+	PendingIncludeConvergence bool
+	Files                     int
+	WatchedDirs               int
+	Pipeline                  model.PipelineStatus
+	Generation                uint64
+	Updates                   UpdateCounts
+	Errors                    int
+	ScanLimitHits             []ScanLimitHit
+	LastError                 string
+	LastErrorAt               time.Time
 }
 
 type options struct {
@@ -268,13 +269,19 @@ type Workspace struct {
 	closed          bool
 	scanning        bool
 	initialDone     bool
-	updates         UpdateCounts
-	errCount        int
-	lastErr         error
-	lastErrAt       time.Time
-	scanLimitHits   []ScanLimitHit
+	// deferIncludeConvergence postpones include re-resolution until an
+	// explicit ConvergeIncludes pass; pendingIncludeConvergence records that
+	// such a pass is still required before the workspace is Ready.
+	deferIncludeConvergence   bool
+	pendingIncludeConvergence bool
+	updates                   UpdateCounts
+	errCount                  int
+	lastErr                   error
+	lastErrAt                 time.Time
+	scanLimitHits             []ScanLimitHit
 
-	fsGen atomic.Uint64
+	fsGen           atomic.Uint64
+	lazySubmitCount atomic.Uint64
 
 	cacheMu     sync.Mutex
 	dirCacheGen uint64
@@ -481,19 +488,21 @@ func (w *Workspace) OverlayContent(id model.FileID) ([]byte, bool) {
 func (w *Workspace) Status() Status {
 	w.mu.RLock()
 	initial := w.initialDone
+	pendingIncludes := w.pendingIncludeConvergence
 	var lastError string
 	if w.lastErr != nil {
 		lastError = w.lastErr.Error()
 	}
 	st := Status{
-		Scanning:      w.scanning,
-		Files:         len(w.files),
-		WatchedDirs:   len(w.watchedDirs),
-		Updates:       w.updates,
-		Errors:        w.errCount,
-		ScanLimitHits: append([]ScanLimitHit(nil), w.scanLimitHits...),
-		LastError:     lastError,
-		LastErrorAt:   w.lastErrAt,
+		Scanning:                  w.scanning,
+		PendingIncludeConvergence: pendingIncludes,
+		Files:                     len(w.files),
+		WatchedDirs:               len(w.watchedDirs),
+		Updates:                   w.updates,
+		Errors:                    w.errCount,
+		ScanLimitHits:             append([]ScanLimitHit(nil), w.scanLimitHits...),
+		LastError:                 lastError,
+		LastErrorAt:               w.lastErrAt,
 	}
 	w.mu.RUnlock()
 	if w.pipeline != nil {
@@ -504,9 +513,43 @@ func (w *Workspace) Status() Status {
 			st.Generation = gen
 		}
 	}
-	st.Ready = initial && !st.Scanning && st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 &&
+	st.Ready = initial && !st.Scanning && !st.PendingIncludeConvergence &&
+		st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 &&
 		st.Pipeline.PendingWrites == 0
 	return st
+}
+
+// SetDeferIncludeConvergence enables or disables deferred include convergence.
+// While enabled, NoteIndexedFiles and reResolveForNewFile record pending work
+// without touching the store. Callers run ConvergeIncludes until stable and
+// then disable the mode so incremental paths resume immediate convergence.
+func (w *Workspace) SetDeferIncludeConvergence(enabled bool) {
+	w.mu.Lock()
+	w.deferIncludeConvergence = enabled
+	if enabled {
+		w.pendingIncludeConvergence = true
+	}
+	w.mu.Unlock()
+}
+
+func (w *Workspace) includeConvergenceDeferred() bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.deferIncludeConvergence
+}
+
+// deferIncludeReResolve records pending include convergence and reports
+// whether the caller must skip immediate re-resolution.
+func (w *Workspace) deferIncludeReResolve() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.deferIncludeConvergence {
+		return false
+	}
+	if !w.closed {
+		w.pendingIncludeConvergence = true
+	}
+	return true
 }
 
 // LastError returns the most recent recorded I/O or watcher error.
@@ -816,6 +859,21 @@ func (w *Workspace) Run(ctx context.Context) error {
 		}
 		return err
 	}
+	if w.includeConvergenceDeferred() {
+		if err := w.convergeInitialIncludes(runCtx); err != nil {
+			if errors.Is(err, ErrClosed) {
+				return nil
+			}
+			w.lifeMu.Lock()
+			closedByUser := w.closedLife
+			w.lifeMu.Unlock()
+			if closedByUser && runCtx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		w.SetDeferIncludeConvergence(false)
+	}
 
 	var events <-chan Event
 	var errs <-chan error
@@ -995,3 +1053,65 @@ func (w *Workspace) Tick(ctx context.Context) error { return w.process(ctx, fals
 
 // Flush processes all pending debounce work immediately.
 func (w *Workspace) Flush(ctx context.Context) error { return w.process(ctx, true) }
+
+func (w *Workspace) pipelineIdle() bool {
+	if w.pipeline == nil {
+		return true
+	}
+	st := w.pipeline.Status()
+	return st.Queued == 0 && st.InFlight == 0 && st.PendingWrites == 0
+}
+
+func (w *Workspace) waitPipelineIdle(ctx context.Context) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if w.pipelineIdle() {
+			return nil
+		}
+		timer := time.NewTimer(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+// convergeInitialIncludes drains the indexing pipeline and converges include
+// edges until a round reports no changes and the pipeline is idle. It runs in
+// the workspace Run goroutine after the initial scan so LSP requests can queue
+// while convergence progresses.
+func (w *Workspace) convergeInitialIncludes(ctx context.Context) error {
+	changedIdleRounds := 0
+	for {
+		if err := w.waitPipelineIdle(ctx); err != nil {
+			return err
+		}
+		changed, err := w.ConvergeIncludes(ctx)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if !w.pipelineIdle() {
+				changedIdleRounds = 0
+				continue
+			}
+			// Resolved targets missing from the store are downgraded back to
+			// unresolved by ReplaceIncludesMany. Without new pipeline work a
+			// repeated changed round cannot make progress; stop after a small
+			// confirmation window instead of looping forever.
+			changedIdleRounds++
+			if changedIdleRounds >= 3 {
+				return nil
+			}
+			continue
+		}
+		if w.pipelineIdle() {
+			return nil
+		}
+		changedIdleRounds = 0
+	}
+}

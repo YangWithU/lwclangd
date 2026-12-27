@@ -668,6 +668,10 @@ func runServe(ctx context.Context, args Args, logger *slog.Logger) (int, error) 
 		if err != nil {
 			return err
 		}
+		// The initial scan defers include convergence; workspace.Run drains
+		// the pipeline and converges before it reports Ready, so the ready
+		// notice below fires only after include edges are settled.
+		built.ws.SetDeferIncludeConvergence(true)
 		wsCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error, 1)
 		go func() { done <- built.ws.Run(wsCtx) }()
@@ -813,25 +817,23 @@ func runIndex(ctx context.Context, args Args) (code int, retErr error) {
 	defer env.close()
 
 	scanStart := time.Now()
+	env.ws.SetDeferIncludeConvergence(true)
+	defer env.ws.SetDeferIncludeConvergence(false)
 	if err := env.ws.Scan(ctx); err != nil {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 1, err
 	}
-	// Wait for queued indexing work to finish so the printed status reflects
-	// the completed batch. There is no built-in wall-clock limit; callers
-	// abort by cancelling ctx.
-	for {
-		st := env.ws.Status()
-		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 && st.Pipeline.PendingWrites == 0 {
-			break
-		}
-		if err := ctx.Err(); err != nil {
+	// Wait for queued indexing work and converge deferred include edges until
+	// a round makes no changes and the pipeline is idle. There is no built-in
+	// wall-clock limit; callers abort by cancelling ctx.
+	if err := convergeWorkspaceIncludes(ctx, env.ws); err != nil {
+		if ctx.Err() != nil {
 			err = fmt.Errorf("app: index did not finish: %w", err)
-			_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
-			return 1, err
 		}
-		time.Sleep(10 * time.Millisecond)
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 1, err
 	}
+	env.ws.SetDeferIncludeConvergence(false)
 	wsStatus := env.ws.Status()
 	st, err := env.store.Status(ctx)
 	if err != nil {
@@ -853,6 +855,58 @@ func runIndex(ctx context.Context, args Args) (code int, retErr error) {
 	_, _ = fmt.Fprintf(args.Stdout, "files=%d symbols=%d generation=%d\n",
 		st.IndexedFiles, st.Symbols, st.Generation)
 	return 0, nil
+}
+
+func waitWorkspacePipelineIdle(ctx context.Context, ws *workspace.Workspace) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		st := ws.Status()
+		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 && st.Pipeline.PendingWrites == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// convergeWorkspaceIncludes runs the drain -> converge loop until a
+// convergence round changes nothing and no new pipeline work appeared (for
+// example lazy sysroot submissions triggered by ResolveIncludes).
+func convergeWorkspaceIncludes(ctx context.Context, ws *workspace.Workspace) error {
+	changedIdleRounds := 0
+	for {
+		if err := waitWorkspacePipelineIdle(ctx, ws); err != nil {
+			return err
+		}
+		changed, err := ws.ConvergeIncludes(ctx)
+		if err != nil {
+			return err
+		}
+		if changed {
+			st := ws.Status()
+			if st.Pipeline.Queued != 0 || st.Pipeline.InFlight != 0 || st.Pipeline.PendingWrites != 0 {
+				changedIdleRounds = 0
+				continue
+			}
+			// Store-downgraded targets (not in the index) repeat the same
+			// update each round; stop after a small confirmation window.
+			changedIdleRounds++
+			if changedIdleRounds >= 3 {
+				return nil
+			}
+			continue
+		}
+		st := ws.Status()
+		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 && st.Pipeline.PendingWrites == 0 {
+			return nil
+		}
+		changedIdleRounds = 0
+	}
 }
 
 // progressStarter polls ws.Status and emits a bounded window/workDoneProgress
