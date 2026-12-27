@@ -6,7 +6,7 @@
 - 实现语言：Go
 - 产品定位：面向嵌入式 C/C++ 的轻量代码导航服务器，通过标准 LSP 为编辑器提供定义、实现、声明、悬停、符号和局部变量类型信息
 
-> 本文件是当前所有已确认决策、调研结论、功能边界和实现约束的唯一基线。后续实现以本文件为准；任何范围或技术选型变更，先更新本文件的决策表，再改代码。
+> 本文件保留为技术地图与第一/二期历史决策基线（D01～D76+）。2026-12-27 起，新的架构/范围/技术取舍统一记录在 `docs/adr/`，阶段范围与验收见 `docs/PHASE*_PLAN.md`；决策冲突时以最新已接受 ADR 为准。修改旧 D 决策时，新建 ADR 并在旧条目中标注替代关系。
 >
 > **实现交接入口（给实现子代理）**：先读 `2.5 上游调研新增决策`、`4 架构与模块边界`、`5 语义层设计`、`7.1 一期范围`、`11 实施路线与验收`。上游调研证据在 `research/notes/`，汇总结论在 `research/SYNTHESIS.md`，测试策略与具体测试内容见 `docs/TEST_STRATEGY.md`。当前不做 clangd 子进程精度后端（见 7.4）。
 
@@ -1057,7 +1057,7 @@ priority = 10
 
 ## 13. 参考来源
 
-- 上游代码调研：`research/PLAN.md`、`research/SYNTHESIS.md`、`research/notes/A..F2-*.md`、`research/repos/<name>`（浅克隆，commit 见 PLAN/各笔记）
+- 上游代码调研：`research/PLAN.md`、`research/SYNTHESIS.md`、`research/notes/A..F2-*.md`、`repos/reference/<name>`（浅克隆，commit 见 PLAN/各笔记）
 - tree-sitter / grammars：<https://tree-sitter.github.io/>、<https://github.com/tree-sitter/tree-sitter-c>、<https://github.com/tree-sitter/tree-sitter-cpp>
 - 纯 Go 运行时：<https://github.com/odvcencio/gotreesitter>（v1.0.0-rc.4，MIT）
 - 官方 Go 绑定：<https://github.com/tree-sitter/go-tree-sitter>（MIT，cgo 回退）
@@ -1091,7 +1091,7 @@ priority = 10
 
 ## 14. 上游调研落地摘要（2026-12-23）
 
-已克隆 21 个上游仓库到 `research/repos/`，形成 8 份调研笔记（`research/notes/`）：
+已克隆 21 个上游仓库到 `repos/reference/`，形成 8 份调研笔记（`research/notes/`）：
 
 | 笔记 | 主题 | 关键采纳 |
 |---|---|---|

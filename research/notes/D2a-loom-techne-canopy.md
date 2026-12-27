@@ -3,9 +3,9 @@
 > 修正（2026-12-23，T5 调研发现）：本文“`static` 只在定义文件可见”的表述过窄。C 的 `#include` 是文本包含，`static` 内部链接符号在定义文件及其传递 include 闭包内可见（尤其头文件 `static inline`）。正式规则以 `docs/IMPLEMENTATION_MAP.md` §5.4/§5.5 为准。
 
 - 仓库：
-  - Loom：`research/repos/Loom`，commit `163d935`，Apache-2.0；Go 1.26，**cgo** `go-tree-sitter` + clang 子进程 + cgo simplecpp + clangd。
-  - techne：`research/repos/techne`，commit `c1d734d`，MIT；Go 1.27，**cgo** `go-tree-sitter`，C 的绑定/重命名依赖 clangd。
-  - odvcencio-canopy：`research/repos/odvcencio-canopy`，commit `666be2a`，MIT；**纯 Go** `gotreesitter`（RC 伪版本）。
+  - Loom：`repos/reference/Loom`，commit `163d935`，Apache-2.0；Go 1.26，**cgo** `go-tree-sitter` + clang 子进程 + cgo simplecpp + clangd。
+  - techne：`repos/reference/techne`，commit `c1d734d`，MIT；Go 1.27，**cgo** `go-tree-sitter`，C 的绑定/重命名依赖 clangd。
+  - odvcencio-canopy：`repos/reference/odvcencio-canopy`，commit `666be2a`，MIT；**纯 Go** `gotreesitter`（RC 伪版本）。
 - 基线（`docs/IMPLEMENTATION_MAP.md`）：Go、默认 `CGO_ENABLED=0`、Windows+Linux、低内存（磁盘索引 + 有界缓存）、默认不要求 `compile_commands.json`、一期不做全局引用/重命名。
 - 方法：只提取设计与数据结构，不复制上游代码；引用用 `路径:符号`，不写行号（会漂移）。
 

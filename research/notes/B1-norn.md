@@ -1,6 +1,6 @@
 # B1：Norn 设计提取报告（commit `d10faa9`）
 
-- 仓库：`/home/yang/lw_clangd/research/repos/norn`（Rust，Apache-2.0，tree-sitter C/C++）
+- 仓库：`/home/yang/lw_clangd/repos/reference/norn`（Rust，Apache-2.0，tree-sitter C/C++）
 - 定位：只取设计与算法，不复制代码；全部映射到 `internal/{config,workspace,parse,extract,analysis,index,index/sqlite}`。
 - 基线约束：Go、`CGO_ENABLED=0`、Windows+Linux、低内存（磁盘索引、有界缓存）、默认不要求 `compile_commands.json`。
 - 关键前提：Norn 把**全部 FileFacts 和整张 Graph 常驻内存**（`session::Session` 持有 `facts: Vec<FileFacts>` 与 `graph: Graph`），这与我们的 D37 相反。可借的是**判定逻辑与摘要算法**，不是它的内存架构。

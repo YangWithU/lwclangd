@@ -13,7 +13,7 @@
 
 ## 1. 已克隆仓库
 
-位置：`research/repos/<name>`（浅克隆，保留当前 HEAD；不做上游修改）。
+位置：`repos/reference/<name>`（浅克隆，保留当前 HEAD；不做上游修改）。
 
 | 仓库 | 短 commit | 用途/为什么值得研究 |
 |---|---|---|
@@ -43,7 +43,7 @@
 
 所有子代理把结果写入 `research/notes/<工作流>.md`，不要改生产代码、`docs/IMPLEMENTATION_MAP.md` 或上游仓库。每条结论必须带：
 
-- 上游文件路径/符号/commit（可读的绝对路径或相对 `research/repos/...` 的路径）；
+- 上游文件路径/符号/commit（可读的绝对路径或相对 `repos/reference/...` 的路径）；
 - 可落地的设计/伪代码/数据结构（不是泛泛评价）；
 - 与 lwclangd 模块的对应关系（`internal/parse`、`extract`、`analysis`、`index`、`workspace`、`lsp`、`config` 等）；
 - 成本、风险、许可证/平台限制；

@@ -4,7 +4,7 @@
 >
 > 上位文档：`docs/IMPLEMENTATION_MAP.md`（重点看 D39–D43、D60、§4.4、§4.8、§4.10、§5、§7.1、§11）。
 >
-> 证据来源：`research/SYNTHESIS.md`、`research/notes/`、`research/repos/`。
+> 证据来源：`research/SYNTHESIS.md`、`research/notes/`、`repos/reference/`。
 >
 > 维护规则：实现变更涉及 `FileFacts`、索引 schema、LSP 能力或配置结构时，必须同步更新本文件、golden 文件、契约测试和 `docs/IMPLEMENTATION_MAP.md`。
 
@@ -950,13 +950,13 @@ B 类默认（已按建议定，不逐项再问）：
 
 | 项目 | 本地路径 | commit |
 |---|---|---|
-| Norn | `research/repos/norn` | `d10faa920fcd` |
-| cpp_ls | `research/repos/cpp_ls` | `7b95635ae8c0` |
-| gotreesitter | `research/repos/gotreesitter` | `84b26994dfb2` |
-| grepnavi | `research/repos/grepnavi` | `dd72be6f27c9` |
-| poly-lsp-mcp | `research/repos/poly-lsp-mcp` | `ebc933fd48d6` |
-| gortex | `research/repos/gortex` | `6f772161534d` |
-| clangd | `research/repos/clangd-clangd` | `d50e969811b0` |
+| Norn | `repos/reference/norn` | `d10faa920fcd` |
+| cpp_ls | `repos/reference/cpp_ls` | `7b95635ae8c0` |
+| gotreesitter | `repos/reference/gotreesitter` | `84b26994dfb2` |
+| grepnavi | `repos/reference/grepnavi` | `dd72be6f27c9` |
+| poly-lsp-mcp | `repos/reference/poly-lsp-mcp` | `ebc933fd48d6` |
+| gortex | `repos/reference/gortex` | `6f772161534d` |
+| clangd | `repos/reference/clangd-clangd` | `d50e969811b0` |
 
 相关笔记：`research/notes/B1-norn.md`、`B2-cppls.md`、`C1-go-lsp.md`、`D1-index-typeinfer.md`、`D2a-loom-techne-canopy.md`、`E-gotreesitter.md`、`A-clangd-libclang.md`、`F2-clangd-arch.md`。
 

@@ -1,6 +1,6 @@
 # F2：clangd 架构概念提取（commit `785696b`）
 
-- 仓库：`/home/yang/lw_clangd/research/repos/llvm-project-clangd`（sparse：`clang-tools-extra/clangd` + `clang-tools-extra/docs/clangd`）
+- 仓库：`/home/yang/lw_clangd/repos/reference/llvm-project-clangd`（sparse：`clang-tools-extra/clangd` + `clang-tools-extra/docs/clangd`）
 - 定位：只提取架构/协议/数据流概念，不运行、不嵌入、不链接 Clang；Go 实现全部自写，不复制代码。
 - 基线：`docs/IMPLEMENTATION_MAP.md`（D01–D46）、`research/PLAN.md`。
 - 许可证：llvm-project 整体 **Apache-2.0 WITH LLVM-exception**（`LICENSE.TXT`，源文件头 SPDX 一致）。概念与接口形状不受版权保护；若未来要摘抄代码片段，必须保留原许可头并附 NOTICE。本报告不摘抄代码。

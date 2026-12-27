@@ -1,8 +1,8 @@
 # Workstream E：gotreesitter 运行时与 C/C++ grammar/query 实操指南
 
-> 基线：`research/repos/gotreesitter` @ `84b2699`（2026-12-22，**在 v1.0.0-rc.4 之后、v1.0.0 之前**）；`research/repos/odvcencio-canopy` @ `666be2a`；`research/repos/lspbridge` @ `248dd0a`。
+> 基线：`repos/reference/gotreesitter` @ `84b2699`（2026-12-22，**在 v1.0.0-rc.4 之后、v1.0.0 之前**）；`repos/reference/odvcencio-canopy` @ `666be2a`；`repos/reference/lspbridge` @ `248dd0a`。
 > 本报告所有 API 结论来自上述源码；标“实测”的数字来自本机在本地 replace 下写的探针（Go 1.27.4 / Linux amd64 / 未设置 `GOMAXPROCS=1`），只用于比较相对开销，不能替代 `docs/IMPLEMENTATION_MAP.md` 的正式 benchmark。
-> 文中的路径均相对仓库根（`research/repos/gotreesitter/...` 等），不写行号以免漂移。
+> 文中的路径均相对仓库根（`repos/reference/gotreesitter/...` 等），不写行号以免漂移。
 
 ---
 
@@ -1007,8 +1007,8 @@ func (a *Adapter) state(lang parse.Lang) (*langState, error) {
 
 ## 8. 参考文件索引（便于实现时跳转）
 
-- gotreesitter API/行为：`research/repos/gotreesitter/parser_api.go`、`tree.go`、`query.go`、`language.go`、`highlight.go`、`load_language.go`、`docs/api-guide.md`、`docs/build-tags.md`、`docs/versioning.md`、`docs/v1-migration.md`、`CHANGELOG.md`。
-- C/C++ grammar：`research/repos/gotreesitter/grammars/c/c.go`、`grammars/cpp/cpp.go`、`grammars/tags_query_infer.go`、`grammars/runtime/blob_source.go`、`grammars/runtime/support_cpp.go`。
+- gotreesitter API/行为：`repos/reference/gotreesitter/parser_api.go`、`tree.go`、`query.go`、`language.go`、`highlight.go`、`load_language.go`、`docs/api-guide.md`、`docs/build-tags.md`、`docs/versioning.md`、`docs/v1-migration.md`、`CHANGELOG.md`。
+- C/C++ grammar：`repos/reference/gotreesitter/grammars/c/c.go`、`grammars/cpp/cpp.go`、`grammars/tags_query_infer.go`、`grammars/runtime/blob_source.go`、`grammars/runtime/support_cpp.go`。
 - 高层算法参考：`docs/IMPLEMENTATION_MAP.md` §3.1/§5.1/§5.2（D16–D18、D29–D31、D39–D45）。
 - canopy 可借模式：`pkg/lang/treesitter/{parser.go,tags.go}`、`pkg/scope/build.go`、`pkg/index/watch_incremental.go`。
 - lspbridge 可借模式：`gtslsp/gts/{lang.go,server.go,queries.go}`、`gtslsp/gts/queries/{c,cpp}/tags.scm`、`pkg/lspserver/{docstore.go,position.go}`。

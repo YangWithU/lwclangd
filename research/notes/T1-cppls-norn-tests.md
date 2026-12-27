@@ -1,8 +1,8 @@
 # T1：cpp_ls 与 Norn 测试组织与测试思路调研
 
 > 调研对象：
-> - `research/repos/cpp_ls`，commit `7b95635ae8c07dec6eae73b1e7baf476242ddc1a`，Rust，MIT。
-> - `research/repos/norn`，commit `d10faa920fcdbaf5ae71035bf9979b039b0e40d8`，Rust，Apache-2.0。
+> - `repos/reference/cpp_ls`，commit `7b95635ae8c07dec6eae73b1e7baf476242ddc1a`，Rust，MIT。
+> - `repos/reference/norn`，commit `d10faa920fcdbaf5ae71035bf9979b039b0e40d8`，Rust，Apache-2.0。
 >
 > 范围：只读查看测试代码、测试夹具与测试辅助，不修改上游仓库；只提取测试思路、组织方式与用例设计，不复制上游代码。
 > 证据约定：`仓库@commit:路径::符号/测试名`；路径均为仓库内相对路径。

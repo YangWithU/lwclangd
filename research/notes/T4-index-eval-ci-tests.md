@@ -2,9 +2,9 @@
 
 > 调研对象（本地浅克隆，只读）：
 >
-> - `research/repos/gortex`，commit `6f772161534d648b26dbe254b7f5574fc1d2e3b4`，Go，Apache-2.0；
-> - `research/repos/cpp_ls`，commit `7b95635ae8c07dec6eae73b1e7baf476242ddc1a`，Rust，MIT；
-> - `research/repos/norn`，commit `d10faa920fcdbaf5ae71035bf9979b039b0e40d8`，Rust，Apache-2.0。
+> - `repos/reference/gortex`，commit `6f772161534d648b26dbe254b7f5574fc1d2e3b4`，Go，Apache-2.0；
+> - `repos/reference/cpp_ls`，commit `7b95635ae8c07dec6eae73b1e7baf476242ddc1a`，Rust，MIT；
+> - `repos/reference/norn`，commit `d10faa920fcdbaf5ae71035bf9979b039b0e40d8`，Rust，Apache-2.0。
 >
 > 本文只提取测试思路、用例设计与评估方法，不复制上游代码；所有结论附仓库、commit、文件路径与符号名。上位约束以 `docs/TEST_STRATEGY.md` 与 `docs/IMPLEMENTATION_MAP.md`（D28–D38、D48–D60）为准。
 

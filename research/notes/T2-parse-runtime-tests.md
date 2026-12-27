@@ -1,6 +1,6 @@
 # T2 调研：gotreesitter 测试组织与 lwclangd 解析运行时测试方案
 
-> 基线：`research/repos/gotreesitter` @ `84b26994dfb2`（HEAD `84b26994dfb2449403bcd30921a76285545eaa43`，Go，MIT）。
+> 基线：`repos/reference/gotreesitter` @ `84b26994dfb2`（HEAD `84b26994dfb2449403bcd30921a76285545eaa43`，Go，MIT）。
 > 证据约定：下文用 `路径#符号` 指代上游文件/函数（路径相对上游仓库根），不写行号；`*_test.go` 均为只读核对结果，未运行上游测试、未修改上游仓库。
 > 目标：为 lwclangd `internal/parse` + `internal/parse/gotree` 提炼可借鉴的测试方法、分层方式与具体用例矩阵；不复制上游代码或夹具。
 

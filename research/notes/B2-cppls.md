@@ -1,6 +1,6 @@
 # B2：cpp_ls 设计提取报告（commit `7b95635`）
 
-- 对象：`research/repos/cpp_ls`（Rust，MIT，`CppCxy`，commit `7b95635ae8c07dec6eae73b1e7baf476242ddc1a`，2026-12-22）。
+- 对象：`repos/reference/cpp_ls`（Rust，MIT，`CppCxy`，commit `7b95635ae8c07dec6eae73b1e7baf476242ddc1a`，2026-12-22）。
 - 基线：`docs/IMPLEMENTATION_MAP.md`（Go、Windows+Linux、`CGO_ENABLED=0`、默认无 `compile_commands`、C + 基础 C++、低内存）。
 - 说明：cpp_ls 是约 37 万行 Rust 的完整 C++ 前端；本报告只提取能落到 lwclangd 一期/二期的小块设计，不评估其完整语义能力。
 - 图例：**Adopt**＝一期直接落地；**Borrow**＝改造后落地或放二期；**Reference**＝只作设计参考；**Reject**＝不做或与硬约束冲突。
@@ -650,4 +650,4 @@ type, hover, define, members, macro, facts, summary, inactive, tree, grep, stats
 
 ---
 
-*本笔记只提取 cpp_ls 的设计；未修改 `research/repos/cpp_ls` 或 `docs/IMPLEMENTATION_MAP.md`。*
+*本笔记只提取 cpp_ls 的设计；未修改 `repos/reference/cpp_ls` 或 `docs/IMPLEMENTATION_MAP.md`。*

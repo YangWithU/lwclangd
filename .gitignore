@@ -1,6 +1,19 @@
-# Upstream research clones (shallow clones of third-party repositories)
-/research/repos/
+# Local third-party repositories (reference clones and benchmark corpora)
+/repos/*
+!/repos/README.md
 /research/logs/
+
+# Local caches / profiling / benchmark outputs
+.lwcache/
+**/.lwcache/
+*.prof
+*.pprof
+*.db-wal
+*.db-shm
+index.db
+index.db-*
+bench-out/
+bench-results/
 
 # Build outputs
 /bin/

@@ -3,8 +3,8 @@
 > 修正（2026-12-23，T5 调研发现）：本文中“`static` 仅定义文件可见”的表述过窄。C 的 `#include` 是文本包含，`static` 内部链接符号在**定义文件及其传递 include 闭包**内可见（尤其头文件 `static inline` 必须对包含者可见）。正式规则以 `docs/IMPLEMENTATION_MAP.md` §5.4/§5.5 为准；本文相关条目已同步改写。
 
 - 仓库与 commit：
-  - `research/repos/cinsight` @ `72c40c9`（TypeScript，MIT；VS Code 扩展；**自写单遍状态机解析器，不是 tree-sitter**；无类型推导）
-  - `research/repos/si-lite` @ `9d38d59`（TypeScript，MIT；tree-sitter WASM + sql.js SQLite；VS Code 扩展、无 LSP）
+  - `repos/reference/cinsight` @ `72c40c9`（TypeScript，MIT；VS Code 扩展；**自写单遍状态机解析器，不是 tree-sitter**；无类型推导）
+  - `repos/reference/si-lite` @ `9d38d59`（TypeScript，MIT；tree-sitter WASM + sql.js SQLite；VS Code 扩展、无 LSP）
 - 基线：`docs/IMPLEMENTATION_MAP.md` 的 D1–D46（尤其 D12/D13/D19/D28/D32/D34/D37/D38）与 `research/PLAN.md` 工作流 D。
 - 约束：Go、默认 `CGO_ENABLED=0`、Windows+Linux、低内存（磁盘索引 + 有界缓存，**不把全量符号表常驻内存**）、默认不要求 `compile_commands.json`。
 - 方法：只提取数据结构、算法与失效规则；两家均 MIT，但语言/运行时不同，全部用 Go 重写，不复制代码。
@@ -37,9 +37,9 @@
 
 关键文件/符号：
 
-- `research/repos/cinsight/src/shared/types.ts`：`SymbolEntry`、`FileRecord`、`SymbolTable`、`NameIndexData`、`SNAPSHOT_VERSION`
-- `research/repos/cinsight/src/core/symbol-table.ts`：`SymbolTableColumns`、`SymbolTableImpl`、`createSymbolTable`、`symbolTableFromColumns`
-- `research/repos/cinsight/src/core/store.ts`：`encodeSnapshot`、`decodeSnapshot`、`loadSnapshot`、`saveSnapshot`
+- `repos/reference/cinsight/src/shared/types.ts`：`SymbolEntry`、`FileRecord`、`SymbolTable`、`NameIndexData`、`SNAPSHOT_VERSION`
+- `repos/reference/cinsight/src/core/symbol-table.ts`：`SymbolTableColumns`、`SymbolTableImpl`、`createSymbolTable`、`symbolTableFromColumns`
+- `repos/reference/cinsight/src/core/store.ts`：`encodeSnapshot`、`decodeSnapshot`、`loadSnapshot`、`saveSnapshot`
 
 `SymbolTable` 不是 `[]SymbolEntry`，而是**不可变列式表**：
 

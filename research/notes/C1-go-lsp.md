@@ -2,9 +2,9 @@
 
 - 日期：2026-12-23
 - 输入（浅克隆，未修改）：
-  - `research/repos/grepnavi` @ `dd72be6`（MIT；Go 1.25；外部索引器 GNU Global/ctags/ripgrep；Windows 发布）
-  - `research/repos/poly-lsp-mcp` @ `ebc933f`（MIT；Go 1.27.5；gotreesitter/smacker + 子 LSP；Linux/macOS 发布）
-  - `research/repos/clangd-mcp` @ `360b8fb`（MIT；Go 1.26.8；clangd 子进程 + MCP；Unix daemon）
+  - `repos/reference/grepnavi` @ `dd72be6`（MIT；Go 1.25；外部索引器 GNU Global/ctags/ripgrep；Windows 发布）
+  - `repos/reference/poly-lsp-mcp` @ `ebc933f`（MIT；Go 1.27.5；gotreesitter/smacker + 子 LSP；Linux/macOS 发布）
+  - `repos/reference/clangd-mcp` @ `360b8fb`（MIT；Go 1.26.8；clangd 子进程 + MCP；Unix daemon）
 - 基线：`docs/IMPLEMENTATION_MAP.md` D01–D46、`research/PLAN.md` 工作流 C。
 - 方法：只提取设计与工程语义，不复制代码；引用用 `路径:符号`，不写行号。
 - 图例：**Adopt**＝一期直接落地；**Borrow**＝改造后落地或放二期；**Reference**＝只作设计参考；**Reject**＝不采用。

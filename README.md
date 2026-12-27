@@ -25,7 +25,11 @@ lwclangd version
 
 ## 文档
 
-- [实现地图与决策基线](docs/IMPLEMENTATION_MAP.md)
+- [架构决策记录（ADR）索引](docs/adr/README.md)
+- [第三期实施计划](docs/PHASE3_PLAN.md)
+- [第四期实施计划](docs/PHASE4_PLAN.md)
+- [决策时间线](docs/JOURNAL.md)
+- [实现地图与技术基线](docs/IMPLEMENTATION_MAP.md)
 - [测试策略与测试用例方案](docs/TEST_STRATEGY.md)
 - [上游调研计划](research/PLAN.md)
 - [上游调研汇总](research/SYNTHESIS.md)

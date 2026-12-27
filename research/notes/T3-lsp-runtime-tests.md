@@ -3,10 +3,10 @@
 - 日期：2026-12-23
 - 任务范围：`internal/lsp` 的协议/生命周期/并发/取消/URI/UTF-16/capabilities/转录测试，以及未来进程边界（可选精度后端）的测试隔离原则。
 - 输入（本地浅克隆，只读检查，未修改上游仓库）：
-  - `research/repos/grepnavi` @ `dd72be6f27c9`（MIT，Go）
-  - `research/repos/poly-lsp-mcp` @ `ebc933fd48d6`（MIT，Go）
-  - `research/repos/clangd-clangd` @ `d50e969811b0`（Apache-2.0 WITH LLVM-exception，仅发布文档/脚本）
-  - `research/repos/llvm-project-clangd` @ `785696b68b05`（sources of `clang-tools-extra/clangd`，用于对照 clangd 自身测试思路）
+  - `repos/reference/grepnavi` @ `dd72be6f27c9`（MIT，Go）
+  - `repos/reference/poly-lsp-mcp` @ `ebc933fd48d6`（MIT，Go）
+  - `repos/reference/clangd-clangd` @ `d50e969811b0`（Apache-2.0 WITH LLVM-exception，仅发布文档/脚本）
+  - `repos/reference/llvm-project-clangd` @ `785696b68b05`（sources of `clang-tools-extra/clangd`，用于对照 clangd 自身测试思路）
 - 上位约束：`docs/IMPLEMENTATION_MAP.md` 的 D21/D26/D39–D43/D56/D59/D60、§4.3/§4.4/§4.8/§4.10、§7.1/§7.4，`docs/TEST_STRATEGY.md` §1.2/§2.5/§3.10/§5.4/§6.4–§6.7，以及 `research/notes/C1-go-lsp.md`、`research/notes/A-clangd-libclang.md`。
 - 方法：只提取测试组织与用例设计，不复制上游测试代码；引用使用“仓库@commit: 路径/符号名”，不写行号。
 - 标记：【采纳】可直接落地；【借鉴】改造后落地或留给未来；【拒绝】不采用。
@@ -105,8 +105,8 @@
 
 ### 1.3 clangd / LLVM（仅作未来隔离原则参考，当前不做）
 
-- `research/repos/clangd-clangd` @ `d50e969811b0` 只有 `README.md`、`releases.md`、`scripts/`、`logo/`；`releases.md` 说明发布物是 `clangd` 二进制的 zip 包（加内建头文件），**没有库**。与 `research/notes/A-clangd-libclang.md` 的结论一致。
-- `research/repos/llvm-project-clangd` @ `785696b68b05`：
+- `repos/reference/clangd-clangd` @ `d50e969811b0` 只有 `README.md`、`releases.md`、`scripts/`、`logo/`；`releases.md` 说明发布物是 `clangd` 二进制的 zip 包（加内建头文件），**没有库**。与 `research/notes/A-clangd-libclang.md` 的结论一致。
+- `repos/reference/llvm-project-clangd` @ `785696b68b05`：
   - `clang-tools-extra/clangd/unittests/LSPClient.h`/`LSPClient.cpp`：进程内测试客户端，负责 ID 配对、请求/响应/通知队列、`expectServerCall`、`takeNotifications`，`CallResult::take` 用 60s 等待作为防挂死保护并记录测试失败；`ClangdLSPServerTests.cpp` 的 `LSPTest` fixture 用 `MockFS` + 进程内 `ClangdLSPServer::run` + `start()`/`stop()`。
   - `ClangdLSPServerTests.cpp:ShutdownDuringRename`：在 rename 在飞时直接 `shutdown`+`exit`+停止 server，只断言有响应且不崩（回归 issue）；`CompletionOutOfRangePosition`：越界行号请求必须返回响应而不是崩。
   - `JSONTransportTests.cpp:StandardDense`、`DelimitedPretty`、`EndOfFile`：以预置输入/输出缓冲区驱动 transport，覆盖标准 `Content-Length` 流、pretty 分隔风格、EOF 结束；测试夹具用 `fmemopen`，Windows/旧 macOS 直接不编译该分支。

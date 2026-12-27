@@ -370,7 +370,7 @@ non_utf8 = false                # 2.1 先只支持 UTF-8
 
 ### 5.1 clangd-mcp（MIT）
 
-位置：`research/repos/clangd-mcp/internal/{lsp,tools,daemon}`。
+位置：`repos/reference/clangd-mcp/internal/{lsp,tools,daemon}`。
 
 | 技巧 | 实现 | 可复用点 |
 |---|---|---|
@@ -387,7 +387,7 @@ non_utf8 = false                # 2.1 先只支持 UTF-8
 
 ### 5.2 poly-lsp-mcp（MIT）
 
-位置：`research/repos/poly-lsp-mcp/{config,multiplex,server}`。
+位置：`repos/reference/poly-lsp-mcp/{config,multiplex,server}`。
 
 | 技巧 | 实现 | 可复用点 |
 |---|---|---|
@@ -398,7 +398,7 @@ non_utf8 = false                # 2.1 先只支持 UTF-8
 
 ### 5.3 omni_lsp（MIT）
 
-位置：`research/repos/omni_lsp/internal/{languages,runtime,identity,index}`。
+位置：`repos/reference/omni_lsp/internal/{languages,runtime,identity,index}`。
 
 | 技巧 | 实现 | 可复用点 |
 |---|---|---|
@@ -414,7 +414,7 @@ non_utf8 = false                # 2.1 先只支持 UTF-8
 
 ### 5.4 ccq（MIT）
 
-位置：`research/repos/ccq/internal/{lsp,compdb,daemon,fnptr,cmd,indexdb}`。
+位置：`repos/reference/ccq/internal/{lsp,compdb,daemon,fnptr,cmd,indexdb}`。
 
 | 技巧 | 实现 | 可复用点 |
 |---|---|---|
