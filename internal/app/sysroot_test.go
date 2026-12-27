@@ -60,10 +60,11 @@ func writeAppFile(t *testing.T, path, content string) {
 
 func TestApplyBundledSysrootAddsImplicitRootAndDefines(t *testing.T) {
 	cache := t.TempDir()
+	shared := filepath.Join(cache, "shared")
 	cfg := config.Default()
 	cfg.Roots[0].Path = t.TempDir()
 	var stderr bytes.Buffer
-	got := applyBundledSysroot(context.Background(), cfg, cache, &stderr)
+	got, keepName := applyBundledSysroot(context.Background(), cfg, shared, &stderr)
 
 	if stderr.Len() != 0 {
 		t.Fatalf("unexpected warning: %s", stderr.String())
@@ -81,8 +82,11 @@ func TestApplyBundledSysrootAddsImplicitRootAndDefines(t *testing.T) {
 	if root.Kind != model.RootLibrary || !root.HeadersOnly || root.Priority != config.DefaultLibraryPriority {
 		t.Fatalf("sysroot root = %+v", root)
 	}
-	if !strings.HasPrefix(root.Path, filepath.Join(cache, "sysroot")) {
-		t.Fatalf("sysroot root path = %q, want under %s", root.Path, filepath.Join(cache, "sysroot"))
+	if !strings.HasPrefix(root.Path, filepath.Join(shared, "sysroot")) {
+		t.Fatalf("sysroot root path = %q, want under %s", root.Path, filepath.Join(shared, "sysroot"))
+	}
+	if keepName != filepath.Base(root.Path) {
+		t.Fatalf("keep sysroot name = %q, want %q", keepName, filepath.Base(root.Path))
 	}
 	gccDir := filepath.Join(root.Path, "gcc-include")
 	incDir := filepath.Join(root.Path, "include")
@@ -111,15 +115,19 @@ func TestApplyBundledSysrootAddsImplicitRootAndDefines(t *testing.T) {
 
 func TestApplyBundledSysrootFailureIsWarningOnly(t *testing.T) {
 	cache := t.TempDir()
-	// Occupy <cache>/sysroot with a regular file so Materialize fails.
-	writeAppFile(t, filepath.Join(cache, "sysroot"), "not a directory")
+	shared := filepath.Join(cache, "shared")
+	// Occupy <shared>/sysroot with a regular file so Materialize fails.
+	writeAppFile(t, filepath.Join(shared, "sysroot"), "not a directory")
 	cfg := config.Default()
 	cfg.Roots[0].Path = t.TempDir()
 	var stderr bytes.Buffer
-	got := applyBundledSysroot(context.Background(), cfg, cache, &stderr)
+	got, keepName := applyBundledSysroot(context.Background(), cfg, shared, &stderr)
 
 	if got != cfg {
 		t.Fatal("failed sysroot materialization must return the config unchanged")
+	}
+	if keepName != "" {
+		t.Fatalf("keep sysroot name = %q on failure, want empty", keepName)
 	}
 	if len(got.Roots) != 1 || len(got.PlatformDefines) != 0 || len(got.ImplicitIncludes) != 0 {
 		t.Fatalf("failed sysroot materialization attached state: roots=%v defs=%v inc=%v",
@@ -317,7 +325,7 @@ func TestWorkspaceWorksWhenSysrootUnavailable(t *testing.T) {
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeAppFile(t, filepath.Join(cache, "sysroot"), "blocked")
+	writeAppFile(t, filepath.Join(cache, "shared", "sysroot"), "blocked")
 	srcPath := filepath.Join(dir, "main.c")
 	writeAppFile(t, srcPath, "int plain_symbol = 1;\n")
 	configText := fmt.Sprintf("[index]\ncache_dir = %q\n", filepath.ToSlash(cache))

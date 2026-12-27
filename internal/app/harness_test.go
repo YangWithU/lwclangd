@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"lwclangd/internal/app"
+	"lwclangd/internal/testkit"
 )
 
 type testClient struct {
@@ -34,6 +35,7 @@ type testClient struct {
 
 func startServe(t *testing.T, cwd string, configPath string) *testClient {
 	t.Helper()
+	testkit.IsolateCache(t)
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	var stderr bytes.Buffer

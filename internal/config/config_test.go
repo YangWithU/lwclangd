@@ -59,6 +59,9 @@ func TestDefault(t *testing.T) {
 	if cfg.Hover.Debug {
 		t.Error("Hover.Debug = true, want false")
 	}
+	if cfg.Cache != (CacheConfig{AutoPrune: DefaultCacheAutoPrune, MaxAgeDays: DefaultCacheMaxAgeDays, MaxSizeMB: DefaultCacheMaxSizeMB}) {
+		t.Errorf("Cache = %+v, want defaults", cfg.Cache)
+	}
 }
 
 func TestDefaultExcludeFreshSlice(t *testing.T) {
@@ -84,6 +87,11 @@ func TestParseDefaults(t *testing.T) {
 	}
 	if cfg.Hover.Debug {
 		t.Error("Hover.Debug = true, want false by default")
+	}
+	if cfg.Cache.AutoPrune != DefaultCacheAutoPrune ||
+		cfg.Cache.MaxAgeDays != DefaultCacheMaxAgeDays ||
+		cfg.Cache.MaxSizeMB != DefaultCacheMaxSizeMB {
+		t.Errorf("unexpected cache defaults: %+v", cfg.Cache)
 	}
 	if got, want := cfg.Index.Exclude, DefaultExclude(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Index.Exclude = %v, want %v", got, want)
@@ -135,6 +143,38 @@ func TestParseHoverConfig(t *testing.T) {
 		if cfg.Hover.Debug {
 			t.Error("Hover.Debug default = true, want false")
 		}
+	}
+}
+
+func TestParseCacheConfig(t *testing.T) {
+	base := host("/work/proj")
+	cfg, err := Parse([]byte("[cache]\nauto_prune = false\nmax_age_days = 7\nmax_size_mb = 512\n"), base)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if cfg.Cache.AutoPrune {
+		t.Error("Cache.AutoPrune = true, want false")
+	}
+	if cfg.Cache.MaxAgeDays != 7 || cfg.Cache.MaxSizeMB != 512 {
+		t.Errorf("Cache = %+v, want 7/512", cfg.Cache)
+	}
+
+	// Explicit zero disables a dimension; an unset field keeps the default.
+	cfg, err = Parse([]byte("[cache]\nmax_age_days = 0\nmax_size_mb = 0\n"), base)
+	if err != nil {
+		t.Fatalf("Parse zero: %v", err)
+	}
+	if !cfg.Cache.AutoPrune || cfg.Cache.MaxAgeDays != 0 || cfg.Cache.MaxSizeMB != 0 {
+		t.Errorf("Cache = %+v, want auto_prune=true, max_age_days=0, max_size_mb=0", cfg.Cache)
+	}
+
+	// Partial [cache] keeps defaults for omitted fields.
+	cfg, err = Parse([]byte("[cache]\nauto_prune = false\n"), base)
+	if err != nil {
+		t.Fatalf("Parse partial: %v", err)
+	}
+	if cfg.Cache.AutoPrune || cfg.Cache.MaxAgeDays != DefaultCacheMaxAgeDays || cfg.Cache.MaxSizeMB != DefaultCacheMaxSizeMB {
+		t.Errorf("Cache = %+v, want only auto_prune overridden", cfg.Cache)
 	}
 }
 
@@ -497,6 +537,9 @@ func TestParseErrors(t *testing.T) {
 		{name: "invalid root encoding", toml: "[[root]]\nname = \"lib\"\npath = \"lib\"\nencoding = \"latin1\"\n", want: `root[0] "lib": encoding`},
 		{name: "memory limit zero", toml: "[workspace]\nmemory_limit_mb = 0\n", want: "memory_limit_mb: must be > 0"},
 		{name: "memory limit negative", toml: "[workspace]\nmemory_limit_mb = -1\n", want: "memory_limit_mb: must be > 0"},
+		{name: "unknown cache key", toml: "[cache]\nfoo = 1\n", want: "unknown key(s): cache.foo"},
+		{name: "cache max age negative", toml: "[cache]\nmax_age_days = -1\n", want: "cache.max_age_days"},
+		{name: "cache max size negative", toml: "[cache]\nmax_size_mb = -2\n", want: "cache.max_size_mb"},
 		{name: "invalid exclude glob", toml: "[index]\nexclude = [\"ok\", \"[abc\"]\n", want: "index.exclude[1]: invalid glob"},
 		{name: "empty exclude glob", toml: "[index]\nexclude = [\"\"]\n", want: "index.exclude[0]: empty glob"},
 		{name: "invalid include glob", toml: "[[root]]\nname = \"lib\"\npath = \"lib\"\nincludes = [\"a[\"]\n", want: "includes[0]: invalid glob"},

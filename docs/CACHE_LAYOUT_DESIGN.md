@@ -1,6 +1,6 @@
 # 缓存目录布局与生命周期设计
 
-状态：设计稿（未实现）。
+状态：已实现（M0-Pre，2026-12-27）。
 决策依据：ADR-0015、ADR-0016；阶段计划：`docs/PHASE4_PLAN.md`（M0-Pre）。
 
 ## 1. 范围与术语
@@ -113,14 +113,14 @@ lwclangd cache prune [--older-than DUR] [--max-size SIZE] [--all] [--dry-run]
 - `--older-than DUR`：覆盖 `max_age_days`；`0` 表示不按时间删；
 - `--max-size SIZE`：覆盖 `max_size_mb`；`0` 表示不按体积删；
 - `--all`：删除所有未在使用的工作区缓存，忽略时间与体积阈值（仍跳过 `in use`）；
-- `--dry-run`：只打印将要删除/跳过的条目，不实际删除；
+- `--dry-run`：只打印将要删除/跳过的条目，不实际删除；末行汇总显示 `would free <大小>`；
 - `DUR` 接受 `90m`、`12h`、`30d`（`d` 为 24 小时）；`SIZE` 接受 `B`、`KB`、`MB`、`GB` 后缀，大小写不敏感，按 1024 进制；
-- 退出码：`0` 正常完成（含跳过的 `in use`）；`1` 参数错误或目录读写失败；
+- 退出码：`0` 正常完成（含跳过的 `in use`）；`1` 执行失败（配置错误、目录读写失败）；`2` 命令行参数错误（与其他子命令的参数解析错误一致）；
 - 输出每个处理过的条目和原因，末行汇总：
 
 ```
 removed  /home/yang/.cache/lwclangd/workspaces/5b02... (legacy, 180 MB)
-skipped  /home/yang/.cache/lwclangd/workspaces/9f3a... (in use)
+skipped  /home/yang/.cache/lwclangd/workspaces/9f3a... (in use, 203 MB)
 removed  /home/yang/.cache/lwclangd/workspaces/1c77... (older than 30d, 41 MB)
 freed 221 MB
 ```

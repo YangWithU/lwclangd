@@ -13,7 +13,10 @@ import (
 	"go.lsp.dev/uri"
 
 	"lwclangd/internal/app"
+	"lwclangd/internal/cache"
 	"lwclangd/internal/lsp"
+	"lwclangd/internal/testkit"
+	"lwclangd/internal/workspace"
 )
 
 // sameURI reports whether two file-URI spellings denote the same file. The
@@ -369,8 +372,8 @@ func TestConfigLoading(t *testing.T) {
 	if err != nil || code != 0 {
 		t.Fatalf("index with explicit config: code=%d err=%v stderr=%s", code, err, stderr.String())
 	}
-	if _, err := os.Stat(filepath.Join(cache, "index.db")); err != nil {
-		t.Fatalf("expected index.db in %s: %v", cache, err)
+	if _, err := os.Stat(filepath.Join(workspaceCacheDir(t, cache, dir), "index.db")); err != nil {
+		t.Fatalf("expected index.db in workspace cache under %s: %v", cache, err)
 	}
 	if !strings.Contains(out.String(), "files=") || !strings.Contains(out.String(), "generation=") {
 		t.Fatalf("index output = %q", out.String())
@@ -379,8 +382,7 @@ func TestConfigLoading(t *testing.T) {
 	// Default config in a clean directory uses user cache dir + workspace hash.
 	clean := t.TempDir()
 	writeWorkspaceFiles(t, clean)
-	xdg := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", xdg)
+	xdg := testkit.IsolateCache(t)
 	var out2 bytes.Buffer
 	code, err = app.Run(context.Background(), app.Args{
 		Subcommand: app.SubcommandIndex, Stdout: &out2, Stderr: &stderr, CWD: clean,
@@ -391,13 +393,26 @@ func TestConfigLoading(t *testing.T) {
 	if !strings.Contains(out2.String(), "files=2") {
 		t.Fatalf("default index output = %q", out2.String())
 	}
-	entries, err := os.ReadDir(filepath.Join(xdg, "lwclangd"))
+	root := filepath.Join(xdg, "lwclangd")
+	entries, err := os.ReadDir(filepath.Join(root, "workspaces"))
 	if err != nil || len(entries) != 1 {
-		t.Fatalf("expected one hashed cache dir under %s: %v %v", xdg, entries, err)
+		t.Fatalf("expected one workspace cache dir under %s: %v %v", root, entries, err)
 	}
-	if _, err := os.Stat(filepath.Join(xdg, "lwclangd", entries[0].Name(), "index.db")); err != nil {
-		t.Fatalf("index.db missing in hashed cache dir: %v", err)
+	if _, err := os.Stat(filepath.Join(workspaceCacheDir(t, root, clean), "index.db")); err != nil {
+		t.Fatalf("index.db missing in workspace cache dir: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(root, "shared", "sysroot")); err != nil {
+		t.Fatalf("shared sysroot missing under cache root: %v", err)
+	}
+}
+
+func workspaceCacheDir(t *testing.T, root, workspaceDir string) string {
+	t.Helper()
+	abs, err := filepath.Abs(workspaceDir)
+	if err != nil {
+		t.Fatalf("abs %s: %v", workspaceDir, err)
+	}
+	return filepath.Join(root, "workspaces", cache.WorkspaceKey(workspace.PathKey(abs)))
 }
 
 func writeWorkspaceFiles(t *testing.T, dir string) {
@@ -417,6 +432,7 @@ func writeWorkspaceFiles(t *testing.T, dir string) {
 
 func TestOptionalCompileCommands(t *testing.T) {
 	dir := makeWorkspace(t)
+	testkit.IsolateCache(t)
 	cdb := `[{"directory": ".", "file": "src/main.c", "arguments": ["cc", "-Iinclude", "-DFEATURE=1", "-std=c11", "-c", "src/main.c"]}]`
 	if err := os.WriteFile(filepath.Join(dir, "compile_commands.json"), []byte(cdb), 0o644); err != nil {
 		t.Fatal(err)

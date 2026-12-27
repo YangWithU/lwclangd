@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"lwclangd/internal/index"
 	"lwclangd/internal/model"
@@ -553,6 +554,12 @@ func (s *Store) Close() error {
 	s.closeOnce.Do(func() {
 		s.closed.Store(true)
 		var errs []error
+		if s.writer != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			// Best effort: a failed checkpoint must not prevent closing.
+			_, _ = s.writer.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+			cancel()
+		}
 		if s.reader != nil {
 			if err := s.reader.Close(); err != nil {
 				errs = append(errs, err)

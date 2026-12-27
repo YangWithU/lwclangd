@@ -8,10 +8,11 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
+	"time"
 
 	"lwclangd/internal/app"
+	"lwclangd/internal/cache"
 )
 
 const usage = `lwclangd - lightweight C/C++ language server
@@ -20,6 +21,8 @@ Usage:
   lwclangd serve --stdio [--config PATH]
   lwclangd index [--config PATH]
   lwclangd init [--config PATH] [--force] [--print]
+  lwclangd cache list [--config PATH]
+  lwclangd cache prune [--older-than DUR] [--max-size SIZE] [--all] [--dry-run] [--config PATH]
   lwclangd version
   lwclangd --help
 
@@ -28,16 +31,27 @@ Flags:
   --stdio         use stdin/stdout for JSON-RPC (required by serve)
   --force         init: overwrite an existing config file
   --print         init: print the generated config instead of writing it
+  --older-than DUR  cache prune: remove caches older than DUR (e.g. 30d, 12h, 0)
+  --max-size SIZE   cache prune: cap workspace cache size (e.g. 2GB, 512MB, 0)
+  --all             cache prune: remove all unused workspace caches
+  --dry-run         cache prune: print actions without deleting
   --help          print this help to stderr
 `
 
 type cliArgs struct {
-	subcommand app.Subcommand
-	configPath string
-	stdio      bool
-	initForce  bool
-	initPrint  bool
-	help       bool
+	subcommand        app.Subcommand
+	configPath        string
+	stdio             bool
+	initForce         bool
+	initPrint         bool
+	cacheAction       string
+	pruneOlderThan    time.Duration
+	pruneOlderThanSet bool
+	pruneMaxSize      int64
+	pruneMaxSizeSet   bool
+	pruneAll          bool
+	pruneDryRun       bool
+	help              bool
 }
 
 func parseArgs(argv []string, stderr io.Writer) (cliArgs, error) {
@@ -49,44 +63,98 @@ func parseArgs(argv []string, stderr io.Writer) (cliArgs, error) {
 	fs.BoolVar(&out.stdio, "stdio", false, "use stdin/stdout for JSON-RPC")
 	fs.BoolVar(&out.initForce, "force", false, "init: overwrite an existing config file")
 	fs.BoolVar(&out.initPrint, "print", false, "init: print the generated config instead of writing it")
+	var olderThanRaw, maxSizeRaw string
+	fs.StringVar(&olderThanRaw, "older-than", "", "cache prune: remove caches older than DUR")
+	fs.StringVar(&maxSizeRaw, "max-size", "", "cache prune: cap workspace cache size")
+	fs.BoolVar(&out.pruneAll, "all", false, "cache prune: remove all unused workspace caches")
+	fs.BoolVar(&out.pruneDryRun, "dry-run", false, "cache prune: print actions without deleting")
 	fs.BoolVar(&out.help, "help", false, "print usage")
-	subcommand := ""
-	parseArgv := argv
-	if len(argv) > 0 && !strings.HasPrefix(argv[0], "-") {
-		subcommand = argv[0]
-		parseArgv = argv[1:]
-	}
-	if err := fs.Parse(parseArgv); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return cliArgs{help: true}, nil
-		}
-		return cliArgs{}, err
-	}
-	rest := fs.Args()
-	if subcommand == "" {
-		if len(rest) == 0 {
-			if out.help {
+	var positional []string
+	remaining := argv
+	for len(remaining) > 0 {
+		if err := fs.Parse(remaining); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
 				return cliArgs{help: true}, nil
 			}
-			return cliArgs{}, errors.New("missing subcommand (serve, index, init, version)")
+			return cliArgs{}, err
 		}
-		subcommand = rest[0]
-		rest = rest[1:]
+		rest := fs.Args()
+		if len(rest) == 0 {
+			break
+		}
+		positional = append(positional, rest[0])
+		remaining = rest[1:]
 	}
-	if len(rest) > 0 {
-		return cliArgs{}, fmt.Errorf("unexpected argument %q", rest[0])
+	if out.help {
+		return cliArgs{help: true}, nil
 	}
+	if len(positional) == 0 {
+		return cliArgs{}, errors.New("missing subcommand (serve, index, init, version, cache)")
+	}
+	subcommand := positional[0]
+	rest := positional[1:]
 	out.subcommand = app.Subcommand(subcommand)
 	switch out.subcommand {
 	case app.SubcommandServe:
+		if len(rest) > 0 {
+			return cliArgs{}, fmt.Errorf("unexpected argument %q", rest[0])
+		}
 		if !out.stdio {
 			return cliArgs{}, errors.New("serve requires --stdio")
 		}
 	case app.SubcommandIndex, app.SubcommandInit, app.SubcommandVersion:
+		if len(rest) > 0 {
+			return cliArgs{}, fmt.Errorf("unexpected argument %q", rest[0])
+		}
+	case app.SubcommandCache:
+		if len(rest) == 0 {
+			return cliArgs{}, errors.New("cache requires an action (list, prune)")
+		}
+		if len(rest) > 1 {
+			return cliArgs{}, fmt.Errorf("unexpected argument %q", rest[1])
+		}
+		action := rest[0]
+		switch action {
+		case "list":
+			if flagWasSet(fs, "older-than") || flagWasSet(fs, "max-size") ||
+				flagWasSet(fs, "all") || flagWasSet(fs, "dry-run") {
+				return cliArgs{}, errors.New("cache list does not accept prune flags")
+			}
+		case "prune":
+			if flagWasSet(fs, "older-than") {
+				d, err := cache.ParseDuration(olderThanRaw)
+				if err != nil {
+					return cliArgs{}, fmt.Errorf("--older-than: %w", err)
+				}
+				out.pruneOlderThan = d
+				out.pruneOlderThanSet = true
+			}
+			if flagWasSet(fs, "max-size") {
+				n, err := cache.ParseSize(maxSizeRaw)
+				if err != nil {
+					return cliArgs{}, fmt.Errorf("--max-size: %w", err)
+				}
+				out.pruneMaxSize = n
+				out.pruneMaxSizeSet = true
+			}
+		default:
+			return cliArgs{}, fmt.Errorf("unknown cache action %q (want list or prune)", action)
+		}
+		out.cacheAction = action
 	default:
 		return cliArgs{}, fmt.Errorf("unknown subcommand %q", out.subcommand)
 	}
 	return out, nil
+}
+
+func flagWasSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			set = true
+		}
+	})
+	return set
 }
 
 func main() {
@@ -107,14 +175,21 @@ func run(argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	code, err := app.Run(ctx, app.Args{
-		Subcommand: parsed.subcommand,
-		ConfigPath: parsed.configPath,
-		Stdio:      parsed.stdio,
-		InitForce:  parsed.initForce,
-		InitPrint:  parsed.initPrint,
-		Stdin:      stdin,
-		Stdout:     stdout,
-		Stderr:     stderr,
+		Subcommand:        parsed.subcommand,
+		ConfigPath:        parsed.configPath,
+		Stdio:             parsed.stdio,
+		InitForce:         parsed.initForce,
+		InitPrint:         parsed.initPrint,
+		CacheAction:       parsed.cacheAction,
+		PruneOlderThan:    parsed.pruneOlderThan,
+		PruneOlderThanSet: parsed.pruneOlderThanSet,
+		PruneMaxSize:      parsed.pruneMaxSize,
+		PruneMaxSizeSet:   parsed.pruneMaxSizeSet,
+		PruneAll:          parsed.pruneAll,
+		PruneDryRun:       parsed.pruneDryRun,
+		Stdin:             stdin,
+		Stdout:            stdout,
+		Stderr:            stderr,
 	})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "lwclangd:", err)

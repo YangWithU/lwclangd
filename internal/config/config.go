@@ -28,6 +28,12 @@ const (
 	DefaultSysrootRootName = "sysroot"
 	// DefaultMemoryLimitMB is the default workspace memory limit in MiB.
 	DefaultMemoryLimitMB = 200
+	// DefaultCacheAutoPrune enables background cache pruning at startup.
+	DefaultCacheAutoPrune = true
+	// DefaultCacheMaxAgeDays is the default age threshold for cache pruning.
+	DefaultCacheMaxAgeDays = 30
+	// DefaultCacheMaxSizeMB is the default workspace cache size limit in MiB.
+	DefaultCacheMaxSizeMB = 2048
 )
 
 // HeaderLanguage selects how header files are parsed.
@@ -94,6 +100,18 @@ type HoverConfig struct {
 	Debug bool
 }
 
+// CacheConfig holds [cache] settings controlling on-disk cache pruning.
+type CacheConfig struct {
+	// AutoPrune runs background cache pruning when serve or index starts.
+	AutoPrune bool
+	// MaxAgeDays removes workspace caches unused for this many days; 0 disables
+	// time-based pruning.
+	MaxAgeDays int
+	// MaxSizeMB caps total workspace cache size in MiB; 0 disables size-based
+	// pruning.
+	MaxSizeMB int
+}
+
 // Config is the validated, immutable result of parsing .lwclangd.toml.
 type Config struct {
 	// AssumeUndefined makes undefined identifiers in #if evaluate to 0. The
@@ -109,6 +127,8 @@ type Config struct {
 	MacroTable MacroTableConfig
 	// Hover controls hover verbosity.
 	Hover HoverConfig
+	// Cache controls on-disk cache pruning.
+	Cache CacheConfig
 	// ConfigDir is the normalized directory of the configuration file. An
 	// empty base directory passed to Parse is normalized to ".".
 	ConfigDir string
@@ -148,6 +168,11 @@ func Default() *Config {
 			Encoding:       EncodingAuto,
 			MemoryLimitMB:  DefaultMemoryLimitMB,
 		},
+		Cache: CacheConfig{
+			AutoPrune:  DefaultCacheAutoPrune,
+			MaxAgeDays: DefaultCacheMaxAgeDays,
+			MaxSizeMB:  DefaultCacheMaxSizeMB,
+		},
 		ConfigDir:  ".",
 		MacroTable: MacroTableConfig{}, // default: all namespaces enabled
 	}
@@ -170,10 +195,17 @@ type rawConfig struct {
 	Workspace       rawWorkspace  `toml:"workspace"`
 	MacroTable      rawMacroTable `toml:"macro_table"`
 	Hover           rawHover      `toml:"hover"`
+	Cache           rawCache      `toml:"cache"`
 }
 
 type rawHover struct {
 	Debug bool `toml:"debug"`
+}
+
+type rawCache struct {
+	AutoPrune  *bool `toml:"auto_prune"`
+	MaxAgeDays *int  `toml:"max_age_days"`
+	MaxSizeMB  *int  `toml:"max_size_mb"`
 }
 
 type rawMacroTable struct {
@@ -239,6 +271,11 @@ func Parse(data []byte, baseDir string) (*Config, error) {
 			MemoryLimitMB:  DefaultMemoryLimitMB,
 		},
 		Hover: HoverConfig{Debug: raw.Hover.Debug},
+		Cache: CacheConfig{
+			AutoPrune:  DefaultCacheAutoPrune,
+			MaxAgeDays: DefaultCacheMaxAgeDays,
+			MaxSizeMB:  DefaultCacheMaxSizeMB,
+		},
 	}
 	if err := parseIndex(&raw, md, base, &cfg.Index); err != nil {
 		return nil, err
@@ -247,6 +284,9 @@ func Parse(data []byte, baseDir string) (*Config, error) {
 		return nil, err
 	}
 	if err := parseMacroTable(&raw, &cfg.MacroTable); err != nil {
+		return nil, err
+	}
+	if err := parseCache(&raw, &cfg.Cache); err != nil {
 		return nil, err
 	}
 	roots, err := parseRoots(raw.Root, base)
@@ -335,6 +375,27 @@ func parseWorkspace(raw *rawConfig, out *WorkspaceConfig) error {
 			return fmt.Errorf("config: workspace.memory_limit_mb: must be > 0, got %d", v)
 		}
 		out.MemoryLimitMB = v
+	}
+	return nil
+}
+
+func parseCache(raw *rawConfig, out *CacheConfig) error {
+	if raw.Cache.AutoPrune != nil {
+		out.AutoPrune = *raw.Cache.AutoPrune
+	}
+	if raw.Cache.MaxAgeDays != nil {
+		v := *raw.Cache.MaxAgeDays
+		if v < 0 {
+			return fmt.Errorf("config: cache.max_age_days: must be >= 0, got %d", v)
+		}
+		out.MaxAgeDays = v
+	}
+	if raw.Cache.MaxSizeMB != nil {
+		v := *raw.Cache.MaxSizeMB
+		if v < 0 {
+			return fmt.Errorf("config: cache.max_size_mb: must be >= 0, got %d", v)
+		}
+		out.MaxSizeMB = v
 	}
 	return nil
 }

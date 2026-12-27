@@ -4,15 +4,12 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +18,7 @@ import (
 	"go.lsp.dev/uri"
 
 	"lwclangd/internal/analysis"
+	"lwclangd/internal/cache"
 	"lwclangd/internal/config"
 	"lwclangd/internal/config/makefile"
 	"lwclangd/internal/extract"
@@ -48,6 +46,7 @@ const (
 	SubcommandIndex   Subcommand = "index"
 	SubcommandInit    Subcommand = "init"
 	SubcommandVersion Subcommand = "version"
+	SubcommandCache   Subcommand = "cache"
 )
 
 // Args holds everything Run needs from the CLI. Streams and CWD are explicit
@@ -63,6 +62,20 @@ type Args struct {
 	InitForce bool
 	// InitPrint makes init print the generated config instead of writing it.
 	InitPrint bool
+	// CacheAction is the cache subcommand action: "list" or "prune".
+	CacheAction string
+	// PruneOlderThan is the --older-than override for cache prune.
+	PruneOlderThan time.Duration
+	// PruneOlderThanSet reports whether PruneOlderThan was explicitly given.
+	PruneOlderThanSet bool
+	// PruneMaxSize is the --max-size override in bytes for cache prune.
+	PruneMaxSize int64
+	// PruneMaxSizeSet reports whether PruneMaxSize was explicitly given.
+	PruneMaxSizeSet bool
+	// PruneAll makes cache prune remove all unused workspace caches.
+	PruneAll bool
+	// PruneDryRun makes cache prune report without deleting.
+	PruneDryRun bool
 	// Stdin, Stdout and Stderr are the process streams. Nil values fall back
 	// to os.Stdin, os.Stdout and os.Stderr.
 	Stdin  io.Reader
@@ -114,6 +127,8 @@ func Run(ctx context.Context, args Args) (int, error) {
 		return runIndex(ctx, args)
 	case SubcommandInit:
 		return runInit(ctx, args)
+	case SubcommandCache:
+		return runCache(ctx, args)
 	default:
 		err := fmt.Errorf("app: unknown subcommand %q", args.Subcommand)
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
@@ -277,8 +292,6 @@ func importOptionalCDB(args Args, cfg *config.Config) *config.Config {
 	return cfg.WithCompileCommands(cc)
 }
 
-// cacheDir returns the configured cache directory or the platform user cache
-// directory plus a sha256 hash of the absolute workspace path.
 // macroTableNamespaces resolves [macro_table] enable/disable into the active
 // namespace list. Empty enable means all known namespaces; disable removes
 // entries afterwards (disable wins).
@@ -305,36 +318,39 @@ func macroTableNamespaces(mt config.MacroTableConfig) []string {
 	return out
 }
 
-func cacheDir(cfg *config.Config, cwd string) (string, error) {
-	if cfg != nil && cfg.Index.CacheDir != "" {
-		return cfg.Index.CacheDir, nil
+func warnf(w io.Writer, format string, args ...any) {
+	if w == nil {
+		return
 	}
-	base := os.Getenv("XDG_CACHE_HOME")
-	if base == "" {
-		if runtime.GOOS == "windows" {
-			base = os.Getenv("LOCALAPPDATA")
-			if base == "" {
-				home, err := os.UserHomeDir()
-				if err != nil {
-					return "", fmt.Errorf("app: user cache dir: %w", err)
-				}
-				base = filepath.Join(home, "AppData", "Local")
-			}
-		} else {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return "", fmt.Errorf("app: user cache dir: %w", err)
-			}
-			base = filepath.Join(home, ".cache")
-		}
-	}
-	abs, err := filepath.Abs(cwd)
+	_, _ = fmt.Fprintf(w, "lwclangd: warning: "+format+"\n", args...)
+}
+
+// openWorkspaceCache resolves the cache root, prepares the workspace cache
+// directory (meta.json + owner file) and returns the release function for the
+// owner file. Touch failures and owner failures only warn: the cache is not a
+// correctness prerequisite.
+func openWorkspaceCache(cfg *config.Config, cwd string, stderr io.Writer) (cache.Root, string, func(), error) {
+	root, err := cache.ResolveRoot(cfg.Index.CacheDir)
 	if err != nil {
-		return "", fmt.Errorf("app: resolve workspace path: %w", err)
+		return cache.Root{}, "", nil, fmt.Errorf("app: %w", err)
 	}
-	key := workspace.PathKey(abs)
-	sum := sha256.Sum256([]byte(key))
-	return filepath.Join(base, "lwclangd", hex.EncodeToString(sum[:])), nil
+	absCWD, err := filepath.Abs(cwd)
+	if err != nil {
+		return cache.Root{}, "", nil, fmt.Errorf("app: resolve workspace path: %w", err)
+	}
+	key := cache.WorkspaceKey(workspace.PathKey(absCWD))
+	wsDir := root.WorkspaceDir(key)
+	// Touch clears the directory when the layout is stale, removing any owner
+	// file, so it must run before AcquireOwner.
+	if _, err := cache.Touch(wsDir, absCWD, Version, time.Now()); err != nil {
+		warnf(stderr, "workspace cache %s: %v", wsDir, err)
+	}
+	release, err := cache.AcquireOwner(wsDir)
+	if err != nil {
+		warnf(stderr, "workspace cache owner %s: %v", wsDir, err)
+		release = nil
+	}
+	return root, wsDir, release, nil
 }
 
 // resolverAdapter breaks the circular dependency between workspace and
@@ -396,30 +412,34 @@ func versionHashOptions() []sqlite.Option {
 }
 
 type indexEnv struct {
-	store   *sqlite.Store
-	rt      *gotree.Adapter
-	ws      *workspace.Workspace
-	adapter *queryAdapter
-	ix      *indexer.Indexer
-	watcher *workspace.FSWatcher
-	cfg     *config.Config
+	store        *sqlite.Store
+	rt           *gotree.Adapter
+	ws           *workspace.Workspace
+	adapter      *queryAdapter
+	ix           *indexer.Indexer
+	watcher      *workspace.FSWatcher
+	cfg          *config.Config
+	ownerRelease func()
+	pruneDone    chan struct{}
 }
 
 // applyBundledSysroot materializes the embedded Linux/glibc/x86_64 sysroot
 // under cacheRoot and attaches it to cfg as an implicit headers-only library
 // root plus its include dirs and platform defines. A materialization failure
 // is a warning, not a startup error: the workspace still works with project
-// headers and whatever the host provides.
-func applyBundledSysroot(ctx context.Context, cfg *config.Config, cacheRoot string, stderr io.Writer) *config.Config {
+// headers and whatever the host provides. The returned string is the
+// materialized sysroot directory name (empty on failure), used as the prune
+// keep name.
+func applyBundledSysroot(ctx context.Context, cfg *config.Config, cacheRoot string, stderr io.Writer) (*config.Config, string) {
 	if cfg == nil {
-		return nil
+		return nil, ""
 	}
 	inst, err := sysroot.Materialize(ctx, cacheRoot)
 	if err != nil {
 		if stderr != nil {
 			_, _ = fmt.Fprintf(stderr, "lwclangd: warning: bundled sysroot unavailable: %v\n", err)
 		}
-		return cfg
+		return cfg, ""
 	}
 	name := config.DefaultSysrootRootName
 	for _, r := range cfg.Roots {
@@ -436,7 +456,35 @@ func applyBundledSysroot(ctx context.Context, cfg *config.Config, cacheRoot stri
 		HeadersOnly: true,
 		Includes:    append([]string(nil), inst.IncludeDirs()...),
 	}
-	return cfg.WithSysroot(root, inst.IncludeDirs(), sysroot.PredefinedDefines())
+	return cfg.WithSysroot(root, inst.IncludeDirs(), sysroot.PredefinedDefines()), filepath.Base(inst.Root)
+}
+
+var autoPruneOnce sync.Once
+
+// startAutoPrune launches the once-per-process background prune. The caller's
+// close waits on pruneDone so stderr writes cannot race with test assertions.
+func (e *indexEnv) startAutoPrune(root cache.Root, cfg *config.Config, keepSysroot string, stderr io.Writer) {
+	done := make(chan struct{})
+	e.pruneDone = done
+	started := false
+	autoPruneOnce.Do(func() {
+		started = true
+		opts := cache.PruneOptions{
+			OlderThan:   time.Duration(cfg.Cache.MaxAgeDays) * 24 * time.Hour,
+			MaxSize:     int64(cfg.Cache.MaxSizeMB) * 1024 * 1024,
+			KeepSysroot: keepSysroot,
+			Now:         time.Now(),
+		}
+		go func() {
+			defer close(done)
+			if _, err := cache.Prune(root, opts); err != nil {
+				warnf(stderr, "cache prune: %v", err)
+			}
+		}()
+	})
+	if !started {
+		close(done)
+	}
 }
 
 func newIndexEnv(ctx context.Context, args Args) (*indexEnv, error) {
@@ -448,17 +496,17 @@ func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapt
 	if err != nil {
 		return nil, err
 	}
-	dir, err := cacheDir(cfg, args.CWD)
+	root, wsDir, release, err := openWorkspaceCache(cfg, args.CWD, args.Stderr)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("app: create cache dir %s: %w", dir, err)
-	}
-	cfg = applyBundledSysroot(ctx, cfg, dir, args.Stderr)
-	dbPath := filepath.Join(dir, "index.db")
+	cfg, keepSysroot := applyBundledSysroot(ctx, cfg, root.SharedDir(), args.Stderr)
+	dbPath := filepath.Join(wsDir, "index.db")
 	store, err := sqlite.Open(dbPath, versionHashOptions()...)
 	if err != nil {
+		if release != nil {
+			release()
+		}
 		return nil, fmt.Errorf("app: open index %s: %w", dbPath, err)
 	}
 
@@ -474,12 +522,15 @@ func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapt
 		indexer.WithFileStoredHook(resolver.FileStored),
 	)
 
-	env := &indexEnv{store: store, rt: rt, ix: ix, cfg: cfg}
+	env := &indexEnv{store: store, rt: rt, ix: ix, cfg: cfg, ownerRelease: release}
 
 	fw, err := workspace.NewFSWatcher()
 	if err != nil {
 		_ = store.Close()
 		_ = rt.Close()
+		if release != nil {
+			release()
+		}
 		return nil, fmt.Errorf("app: create file watcher: %w", err)
 	}
 	env.watcher = fw
@@ -493,6 +544,9 @@ func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapt
 		adapter.setWorkspace(ws)
 	}
 	env.adapter = adapter
+	if cfg.Cache.AutoPrune {
+		env.startAutoPrune(root, cfg, keepSysroot, args.Stderr)
+	}
 	return env, nil
 }
 
@@ -511,6 +565,13 @@ func (e *indexEnv) close() {
 	}
 	if e.rt != nil {
 		_ = e.rt.Close()
+	}
+	if e.pruneDone != nil {
+		<-e.pruneDone
+	}
+	if e.ownerRelease != nil {
+		e.ownerRelease()
+		e.ownerRelease = nil
 	}
 }
 
