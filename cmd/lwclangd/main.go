@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -18,8 +19,8 @@ import (
 const usage = `lwclangd - lightweight C/C++ language server
 
 Usage:
-  lwclangd serve --stdio [--config PATH]
-  lwclangd index [--config PATH] [--json] [--cpuprofile FILE] [--memprofile FILE]
+  lwclangd serve --stdio [--config PATH] [--jobs N]
+  lwclangd index [--config PATH] [--json] [--jobs N] [--cpuprofile FILE] [--memprofile FILE]
   lwclangd init [--config PATH] [--force] [--print]
   lwclangd cache list [--config PATH]
   lwclangd cache prune [--older-than DUR] [--max-size SIZE] [--all] [--dry-run] [--config PATH]
@@ -30,6 +31,7 @@ Flags:
   --config PATH   path to .lwclangd.toml (default: ./.lwclangd.toml if present)
   --stdio         use stdin/stdout for JSON-RPC (required by serve)
   --json          index: print a single JSON summary object to stdout
+  --jobs N        index/serve: parse/extract workers; overrides [index] jobs (0 = auto)
   --cpuprofile FILE  index: write a CPU profile to FILE
   --memprofile FILE  index: write a heap profile to FILE
   --force         init: overwrite an existing config file
@@ -55,6 +57,8 @@ type cliArgs struct {
 	pruneAll          bool
 	pruneDryRun       bool
 	jsonOutput        bool
+	jobs              int
+	jobsSet           bool
 	cpuProfile        string
 	memProfile        string
 	help              bool
@@ -75,6 +79,7 @@ func parseArgs(argv []string, stderr io.Writer) (cliArgs, error) {
 	fs.BoolVar(&out.pruneAll, "all", false, "cache prune: remove all unused workspace caches")
 	fs.BoolVar(&out.pruneDryRun, "dry-run", false, "cache prune: print actions without deleting")
 	fs.BoolVar(&out.jsonOutput, "json", false, "index: print a single JSON summary object to stdout")
+	fs.IntVar(&out.jobs, "jobs", 0, "index/serve: parse/extract workers; overrides [index] jobs")
 	fs.StringVar(&out.cpuProfile, "cpuprofile", "", "index: write a CPU profile to FILE")
 	fs.StringVar(&out.memProfile, "memprofile", "", "index: write a heap profile to FILE")
 	fs.BoolVar(&out.help, "help", false, "print usage")
@@ -153,6 +158,15 @@ func parseArgs(argv []string, stderr io.Writer) (cliArgs, error) {
 	default:
 		return cliArgs{}, fmt.Errorf("unknown subcommand %q", out.subcommand)
 	}
+	if flagWasSet(fs, "jobs") {
+		if out.subcommand != app.SubcommandServe && out.subcommand != app.SubcommandIndex {
+			return cliArgs{}, errors.New("--jobs is only supported by index and serve")
+		}
+		if out.jobs < 0 || out.jobs > runtime.NumCPU() {
+			return cliArgs{}, fmt.Errorf("--jobs: must be in 0..%d, got %d", runtime.NumCPU(), out.jobs)
+		}
+		out.jobsSet = true
+	}
 	return out, nil
 }
 
@@ -197,6 +211,8 @@ func run(argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		PruneAll:          parsed.pruneAll,
 		PruneDryRun:       parsed.pruneDryRun,
 		JSONOutput:        parsed.jsonOutput,
+		Jobs:              parsed.jobs,
+		JobsSet:           parsed.jobsSet,
 		CPUProfile:        parsed.cpuProfile,
 		MemProfile:        parsed.memProfile,
 		Stdin:             stdin,

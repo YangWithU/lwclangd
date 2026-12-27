@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,6 +31,12 @@ func TestDefault(t *testing.T) {
 	}
 	if cfg.Index.CacheDir != "" {
 		t.Errorf("Index.CacheDir = %q, want empty", cfg.Index.CacheDir)
+	}
+	if cfg.Index.Jobs != 0 {
+		t.Errorf("Index.Jobs = %d, want 0", cfg.Index.Jobs)
+	}
+	if cfg.Index.LibraryMaxFiles != 50_000 {
+		t.Errorf("Index.LibraryMaxFiles = %d, want 50000", cfg.Index.LibraryMaxFiles)
 	}
 	if cfg.Workspace.HeaderLanguage != HeaderLanguageAuto {
 		t.Errorf("HeaderLanguage = %q, want auto", cfg.Workspace.HeaderLanguage)
@@ -98,6 +105,12 @@ func TestParseDefaults(t *testing.T) {
 	}
 	if cfg.Index.CacheDir != "" {
 		t.Errorf("Index.CacheDir = %q, want empty", cfg.Index.CacheDir)
+	}
+	if cfg.Index.Jobs != DefaultJobs {
+		t.Errorf("Index.Jobs = %d, want %d", cfg.Index.Jobs, DefaultJobs)
+	}
+	if cfg.Index.LibraryMaxFiles != DefaultLibraryMaxFiles {
+		t.Errorf("Index.LibraryMaxFiles = %d, want %d", cfg.Index.LibraryMaxFiles, DefaultLibraryMaxFiles)
 	}
 	if cfg.Workspace.HeaderLanguage != HeaderLanguageAuto ||
 		cfg.Workspace.Encoding != EncodingAuto ||
@@ -506,6 +519,86 @@ includes = ["Include"]
 			t.Errorf("path = %q, want %q", got, want)
 		}
 	})
+}
+
+func TestParseIndexJobsAndLibraryMaxFiles(t *testing.T) {
+	cpu := runtime.NumCPU()
+	cases := []struct {
+		name        string
+		toml        string
+		wantJobs    int
+		wantMaxFile int
+	}{
+		{name: "defaults", toml: "", wantJobs: DefaultJobs, wantMaxFile: DefaultLibraryMaxFiles},
+		{name: "zero", toml: "[index]\njobs = 0\nlibrary_max_files = 0\n", wantJobs: 0, wantMaxFile: 0},
+		{
+			name:        "upper bounds",
+			toml:        "[index]\njobs = " + strconv.Itoa(cpu) + "\nlibrary_max_files = 12345\n",
+			wantJobs:    cpu,
+			wantMaxFile: 12345,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Parse([]byte(tc.toml), ".")
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if cfg.Index.Jobs != tc.wantJobs {
+				t.Errorf("Jobs = %d, want %d", cfg.Index.Jobs, tc.wantJobs)
+			}
+			if cfg.Index.LibraryMaxFiles != tc.wantMaxFile {
+				t.Errorf("LibraryMaxFiles = %d, want %d", cfg.Index.LibraryMaxFiles, tc.wantMaxFile)
+			}
+		})
+	}
+
+	errorCases := []struct {
+		name string
+		toml string
+		want string
+	}{
+		{name: "negative jobs", toml: "[index]\njobs = -1\n", want: "index.jobs"},
+		{name: "jobs above numcpu", toml: "[index]\njobs = " + strconv.Itoa(cpu+1) + "\n", want: "index.jobs"},
+		{name: "negative library max", toml: "[index]\nlibrary_max_files = -1\n", want: "index.library_max_files"},
+	}
+	for _, tc := range errorCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Parse([]byte(tc.toml), ".")
+			if err == nil {
+				t.Fatalf("Parse succeeded, want error containing %q", tc.want)
+			}
+			if cfg != nil {
+				t.Fatalf("Parse returned config with error")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %q, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestEffectiveJobs(t *testing.T) {
+	cases := []struct {
+		jobs, cpu, want int
+	}{
+		{jobs: 0, cpu: 4, want: 3},
+		{jobs: 0, cpu: 2, want: 1},
+		{jobs: 0, cpu: 1, want: 1},
+		{jobs: 0, cpu: 0, want: 1},
+		{jobs: 1, cpu: 4, want: 1},
+		{jobs: 4, cpu: 4, want: 4},
+	}
+	for _, tc := range cases {
+		if got := EffectiveJobs(tc.jobs, tc.cpu); got != tc.want {
+			t.Errorf("EffectiveJobs(%d, %d) = %d, want %d", tc.jobs, tc.cpu, got, tc.want)
+		}
+	}
+	cfg := Default()
+	cfg.Index.Jobs = 0
+	if got, want := cfg.Index.EffectiveJobs(), EffectiveJobs(0, runtime.NumCPU()); got != want {
+		t.Errorf("Index.EffectiveJobs() = %d, want %d", got, want)
+	}
 }
 
 func TestParseErrors(t *testing.T) {

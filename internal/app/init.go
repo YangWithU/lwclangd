@@ -222,6 +222,8 @@ func renderInitConfig(root, target string, summary initSummary) string {
 	b.WriteString("# [index]\n")
 	b.WriteString("# cache_dir = \"\"             # empty = user cache root (see docs/CACHE_LAYOUT_DESIGN.md)\n")
 	b.WriteString("# exclude = [\"build\", \"**/generated/**\", \"**/.git/**\"]\n")
+	b.WriteString("# jobs = 0                    # parse/extract workers; 0 = auto max(1, NumCPU-1); valid 0..NumCPU\n")
+	b.WriteString("# library_max_files = 50000   # per-library-root scan cap; 0 = unlimited\n")
 	b.WriteString("#\n")
 	b.WriteString("# Optional cache cleanup settings (defaults shown):\n")
 	b.WriteString("# [cache]\n")

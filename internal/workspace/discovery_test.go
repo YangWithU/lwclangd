@@ -347,6 +347,11 @@ func TestUpdateConfigRootChangeReResolvesIncludesOnly(t *testing.T) {
 	submitBefore := env.pipeline.submitCount()
 
 	target := writeFile(t, filepath.Join(inc, "target.h"), "int target;\n")
+	env.store.putFacts(t, model.FileFacts{
+		File: model.ComputeFileID(PathKey(target)),
+		Path: target,
+		Lang: model.LangC,
+	})
 	cfg2 := testConfig(root)
 	cfg2.Roots[0].Includes = []string{inc}
 	if err := env.ws.UpdateConfig(ctx, cfg2); err != nil {

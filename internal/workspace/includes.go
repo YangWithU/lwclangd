@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"lwclangd/internal/config"
@@ -542,6 +543,9 @@ func sameIncludeResolution(a, b []model.IncludeEdge) bool {
 		if a[i].Resolved != b[i].Resolved || a[i].Resolution != b[i].Resolution {
 			return false
 		}
+		if a[i].Form != b[i].Form {
+			return false
+		}
 		if a[i].RawNorm != b[i].RawNorm || a[i].TailKey != b[i].TailKey {
 			return false
 		}
@@ -549,21 +553,41 @@ func sameIncludeResolution(a, b []model.IncludeEdge) bool {
 	return true
 }
 
-// NoteIndexedFile re-resolves stored include edges whose target matches path
-// after the indexer has stored path's facts. The store only keeps a resolved
-// edge when its target row exists, so without this pass an includer indexed
-// before its header would stay unresolved until something else re-resolved it.
+// NoteIndexedFile is the single-path convenience wrapper for NoteIndexedFiles.
 // It is safe to call from the indexing worker and is idempotent.
 func (w *Workspace) NoteIndexedFile(ctx context.Context, path string) {
+	w.NoteIndexedFiles(ctx, []string{path})
+}
+
+// NoteIndexedFiles re-resolves stored include edges whose targets match any of
+// paths after the indexer stored a batch of files. The store only keeps a
+// resolved edge when its target row exists, so without this pass an includer
+// stored before its header would stay unresolved until something else
+// re-resolved it.
+//
+// The hook runs on the indexer's writer goroutine before the batch tasks
+// complete, so include convergence is part of the batch completion state.
+// Sources are collected across the whole batch and each source is resolved at
+// most once; the single mutex serializes the read-resolve-replace window with
+// scan-time include re-resolution.
+func (w *Workspace) NoteIndexedFiles(ctx context.Context, paths []string) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	// Hooks can run concurrently on indexer workers; serialize the
-	// read-resolve-replace cycle so two headers of the same source file do not
-	// overwrite each other's resolution.
+	if w.store == nil || len(paths) == 0 {
+		return
+	}
 	w.lazyReResolveMu.Lock()
 	defer w.lazyReResolveMu.Unlock()
-	w.reResolveForNewFile(ctx, path)
+	seen := make(map[model.FileID]bool)
+	var sources []model.FileID
+	for _, path := range paths {
+		if err := ctx.Err(); err != nil {
+			return
+		}
+		w.collectAffectedSources(ctx, path, seen, &sources)
+	}
+	w.reResolveSourcesLocked(ctx, sources)
 }
 
 // reResolveForNewFile finds stored include edges whose tail matches the newly
@@ -572,29 +596,49 @@ func (w *Workspace) reResolveForNewFile(ctx context.Context, path string) {
 	if w.store == nil {
 		return
 	}
+	w.lazyReResolveMu.Lock()
+	defer w.lazyReResolveMu.Unlock()
+	seen := make(map[model.FileID]bool)
+	var sources []model.FileID
+	w.collectAffectedSources(ctx, path, seen, &sources)
+	w.reResolveSourcesLocked(ctx, sources)
+}
+
+// collectAffectedSources appends the ids of stored files whose include edges
+// could resolve to path. seen deduplicates ids across a batch.
+func (w *Workspace) collectAffectedSources(ctx context.Context, path string, seen map[model.FileID]bool, sources *[]model.FileID) {
+	if w.store == nil {
+		return
+	}
 	tail := strings.ToLower(filepath.Base(path))
 	if tail == "" {
 		return
 	}
-	seen := make(map[model.FileID]bool)
-	var sources []model.FileID
 	addEdges := func(edges []model.IncludeEdge) {
 		for _, e := range edges {
 			if seen[e.File] {
 				continue
 			}
 			seen[e.File] = true
-			sources = append(sources, e.File)
+			*sources = append(*sources, e.File)
 		}
 	}
 	if edges, err := w.store.IncludesByTail(ctx, tail); err == nil {
 		addEdges(edges)
 	}
 	for _, rawNorm := range w.rawNormsForNewFile(path) {
+		if ctx.Err() != nil {
+			return
+		}
 		if edges, err := w.store.IncludesByRawNorm(ctx, rawNorm); err == nil {
 			addEdges(edges)
 		}
 	}
+}
+
+// reResolveSourcesLocked resolves sources in id order. The caller must hold
+// lazyReResolveMu.
+func (w *Workspace) reResolveSourcesLocked(ctx context.Context, sources []model.FileID) {
 	if len(sources) == 0 {
 		return
 	}
@@ -603,7 +647,7 @@ func (w *Workspace) reResolveForNewFile(ctx context.Context, path string) {
 		if err := ctx.Err(); err != nil {
 			return
 		}
-		w.reResolveFileIncludes(ctx, id)
+		w.reResolveFileIncludesLocked(ctx, id)
 	}
 }
 
@@ -639,32 +683,45 @@ func (w *Workspace) rawNormsForNewFile(path string) []string {
 }
 
 func sortFileIDs(ids []model.FileID) {
-	for i := 1; i < len(ids); i++ {
-		for j := i; j > 0 && ids[j] < ids[j-1]; j-- {
-			ids[j], ids[j-1] = ids[j-1], ids[j]
-		}
-	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 }
 
 func (w *Workspace) reResolveFileIncludes(ctx context.Context, id model.FileID) {
+	w.lazyReResolveMu.Lock()
+	defer w.lazyReResolveMu.Unlock()
+	w.reResolveFileIncludesLocked(ctx, id)
+}
+
+// reResolveFileIncludesLocked re-resolves one stored file's include edges
+// through the minimal include-only path: summary for path, include rows,
+// resolve, and ReplaceIncludes only when something changed. It never loads
+// full facts or replaces the whole file. The caller must hold
+// lazyReResolveMu.
+func (w *Workspace) reResolveFileIncludesLocked(ctx context.Context, id model.FileID) {
 	if w.store == nil {
 		return
 	}
-	facts, err := w.store.FileFacts(ctx, id)
+	summary, err := w.store.FileSummary(ctx, id)
 	if err != nil {
 		return
 	}
-	if len(facts.Includes) == 0 {
+	includes, err := w.store.FileIncludes(ctx, id)
+	if err != nil || len(includes) == 0 {
 		return
 	}
-	before := cloneIncludeEdges(facts.Includes)
+	before := cloneIncludeEdges(includes)
+	facts := model.FileFacts{
+		File:     id,
+		Path:     summary.Path,
+		Includes: includes,
+	}
 	if err := w.ResolveIncludes(ctx, &facts); err != nil {
 		return
 	}
 	if sameIncludeResolution(before, facts.Includes) {
 		return
 	}
-	if err := w.store.ReplaceFile(ctx, facts); err != nil {
+	if err := w.store.ReplaceIncludes(ctx, id, facts.Includes); err != nil {
 		w.recordError(err)
 	}
 }

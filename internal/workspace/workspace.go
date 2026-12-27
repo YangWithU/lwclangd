@@ -27,6 +27,39 @@ type OverlayFactsProvider interface {
 	FactsFor(ctx context.Context, req model.IndexRequest) (model.FileFacts, error)
 }
 
+// versionHashesProvider is optionally implemented by a Pipeline that can
+// report the extract/grammar/query versions its stored facts carry. When the
+// pipeline does not implement it, or reports ok=false, the workspace falls
+// back to content/flag based checks without version-based fast skips.
+type versionHashesProvider interface {
+	VersionHashes() (extractVersion, grammarHash, queryHash string, ok bool)
+}
+
+type versionInfo struct {
+	extractVersion string
+	grammarHash    string
+	queryHash      string
+	ok             bool
+}
+
+func (v versionInfo) matches(e fileEntry) bool {
+	if !v.ok {
+		return true
+	}
+	return e.LastExtractVersion == v.extractVersion &&
+		e.GrammarHash == v.grammarHash &&
+		e.QueryHash == v.queryHash
+}
+
+func (v versionInfo) apply(e *fileEntry) {
+	if !v.ok {
+		return
+	}
+	e.LastExtractVersion = v.extractVersion
+	e.GrammarHash = v.grammarHash
+	e.QueryHash = v.queryHash
+}
+
 // UpdateCounts records how files entered or left the index. Counts are exact
 // per processing operation and never include unchanged files.
 type UpdateCounts struct {
@@ -76,6 +109,7 @@ type options struct {
 	headerConfig    map[string]string
 	rescanInterval  time.Duration
 	fuzzy           bool
+	libraryMaxFiles int
 }
 
 // Option configures a Workspace.
@@ -133,19 +167,36 @@ func WithFuzzyIncludes(v bool) Option {
 	return func(o *options) { o.fuzzy = v }
 }
 
+// WithLibraryMaxFiles sets the per-library-root file scan cap. Zero means
+// unlimited; negative values keep the default (50000).
+func WithLibraryMaxFiles(n int) Option {
+	return func(o *options) {
+		if n < 0 {
+			n = libraryMaxFiles
+		}
+		o.libraryMaxFiles = n
+	}
+}
+
 type fileEntry struct {
-	ID              model.FileID
-	Path            string
-	PathKey         string
-	RootIndex       int
-	Ext             string
-	IsHeader        bool
-	Lang            model.Lang
-	LastContentHash [32]byte
-	LastFlagsHash   [32]byte
-	LastExtractHash [32]byte
-	HasSubmitted    bool
-	Pinned          bool
+	ID                 model.FileID
+	Path               string
+	PathKey            string
+	RootIndex          int
+	Ext                string
+	IsHeader           bool
+	Lang               model.Lang
+	LastContentHash    [32]byte
+	LastFlagsHash      [32]byte
+	LastExtractHash    [32]byte
+	ExtractHashKnown   bool
+	LastExtractVersion string
+	GrammarHash        string
+	QueryHash          string
+	Size               int64
+	MtimeNS            int64
+	HasSubmitted       bool
+	Pinned             bool
 }
 
 type overlayEntry struct {
@@ -213,6 +264,7 @@ type Workspace struct {
 	headerOverrides map[string]string
 	headerConfig    map[string]string
 	lazyRequested   map[string]bool
+	includeWaiting  map[string]bool
 	closed          bool
 	scanning        bool
 	initialDone     bool
@@ -221,7 +273,6 @@ type Workspace struct {
 	lastErr         error
 	lastErrAt       time.Time
 	scanLimitHits   []ScanLimitHit
-	libMaxFiles     int
 
 	fsGen atomic.Uint64
 
@@ -262,6 +313,7 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		maxDebounce:     200 * time.Millisecond,
 		caseInsensitive: runtime.GOOS == "windows",
 		fuzzy:           true,
+		libraryMaxFiles: libraryMaxFiles,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -297,9 +349,9 @@ func New(cfg *config.Config, store index.Store, pipeline Pipeline, watcher Watch
 		headerOverrides: make(map[string]string),
 		headerConfig:    make(map[string]string),
 		lazyRequested:   make(map[string]bool),
+		includeWaiting:  make(map[string]bool),
 		dirCache:        make(map[string][]string),
 		incCache:        make(map[string][]includeDirEntry),
-		libMaxFiles:     libraryMaxFiles,
 	}
 	base := workspaceBaseDir(cfg, roots)
 	for k, v := range o.headerConfig {
@@ -407,8 +459,8 @@ func (w *Workspace) Path(id model.FileID) (string, bool) {
 		return e.Path, true
 	}
 	if w.store != nil {
-		if facts, err := w.store.FileFacts(context.Background(), id); err == nil && facts.Path != "" {
-			return facts.Path, true
+		if summary, err := w.store.FileSummary(context.Background(), id); err == nil && summary.Path != "" {
+			return summary.Path, true
 		}
 	}
 	return "", false
@@ -452,7 +504,8 @@ func (w *Workspace) Status() Status {
 			st.Generation = gen
 		}
 	}
-	st.Ready = initial && !st.Scanning && st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0
+	st.Ready = initial && !st.Scanning && st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 &&
+		st.Pipeline.PendingWrites == 0
 	return st
 }
 
@@ -504,7 +557,7 @@ func (w *Workspace) Submit(ctx context.Context, path string) error {
 	if !ok {
 		return fmt.Errorf("workspace: submit %s: unknown file", path)
 	}
-	content, flags, err := w.readDiskFile(entry)
+	content, flags, size, mtimeNS, err := w.readDiskFile(entry)
 	if err != nil {
 		w.recordError(err)
 		return err
@@ -513,13 +566,22 @@ func (w *Workspace) Submit(ctx context.Context, path string) error {
 		return errors.New("workspace: submit: no pipeline")
 	}
 	req := buildIndexRequestWithFlags(entry.ID, entry.Path, content, entry.Lang, flags, true)
+	hash := hashContent(content)
+	req.Size = size
+	req.MtimeNS = mtimeNS
+	req.ContentHash = hash
 	if err := w.pipeline.Submit(ctx, req); err != nil {
 		w.recordError(err)
 		return err
 	}
-	entry.LastContentHash = hashContent(content)
+	w.markIncludeWaiting(entry.Path)
+	entry.LastContentHash = hash
 	entry.LastFlagsHash = flags.FlagsHash
 	entry.LastExtractHash = flags.ExtractHash
+	entry.ExtractHashKnown = true
+	entry.Size = size
+	entry.MtimeNS = mtimeNS
+	w.pipelineVersionHashes().apply(&entry)
 	wasSubmitted := entry.HasSubmitted
 	entry.HasSubmitted = true
 	w.mu.Lock()
@@ -527,6 +589,12 @@ func (w *Workspace) Submit(ctx context.Context, path string) error {
 		cur.LastContentHash = entry.LastContentHash
 		cur.LastFlagsHash = entry.LastFlagsHash
 		cur.LastExtractHash = entry.LastExtractHash
+		cur.ExtractHashKnown = true
+		cur.LastExtractVersion = entry.LastExtractVersion
+		cur.GrammarHash = entry.GrammarHash
+		cur.QueryHash = entry.QueryHash
+		cur.Size = entry.Size
+		cur.MtimeNS = entry.MtimeNS
 		cur.HasSubmitted = true
 		w.files[key] = cur
 		w.byID[cur.ID] = cur
@@ -551,10 +619,14 @@ func (w *Workspace) lookupEntry(key string) (fileEntry, bool) {
 }
 
 // readDiskFile reads, decodes and computes flags for a disk file.
-func (w *Workspace) readDiskFile(entry fileEntry) ([]byte, effectiveFlags, error) {
+func (w *Workspace) readDiskFile(entry fileEntry) ([]byte, effectiveFlags, int64, int64, error) {
 	raw, err := os.ReadFile(entry.Path)
 	if err != nil {
-		return nil, effectiveFlags{}, fmt.Errorf("workspace: read %s: %w", entry.Path, err)
+		return nil, effectiveFlags{}, 0, 0, fmt.Errorf("workspace: read %s: %w", entry.Path, err)
+	}
+	info, err := os.Stat(entry.Path)
+	if err != nil {
+		return nil, effectiveFlags{}, 0, 0, fmt.Errorf("workspace: stat %s: %w", entry.Path, err)
 	}
 	w.mu.RLock()
 	cfg := w.cfg
@@ -563,9 +635,55 @@ func (w *Workspace) readDiskFile(entry fileEntry) ([]byte, effectiveFlags, error
 	flags := w.effectiveFlagsFor(cfg, roots, entry.Path, entry.Lang, entry.RootIndex)
 	content, err := decodeSource(raw, flags.Encoding)
 	if err != nil {
-		return nil, effectiveFlags{}, fmt.Errorf("workspace: %s: %w", entry.Path, err)
+		return nil, effectiveFlags{}, 0, 0, fmt.Errorf("workspace: %s: %w", entry.Path, err)
 	}
-	return content, flags, nil
+	return content, flags, info.Size(), info.ModTime().UnixNano(), nil
+}
+
+func (w *Workspace) pipelineVersionHashes() versionInfo {
+	if w.pipeline == nil {
+		return versionInfo{}
+	}
+	p, ok := w.pipeline.(versionHashesProvider)
+	if !ok {
+		return versionInfo{}
+	}
+	extractVersion, grammarHash, queryHash, ok := p.VersionHashes()
+	if !ok {
+		return versionInfo{}
+	}
+	return versionInfo{
+		extractVersion: extractVersion,
+		grammarHash:    grammarHash,
+		queryHash:      queryHash,
+		ok:             true,
+	}
+}
+
+// markIncludeWaiting records that path was submitted for a first store and
+// needs include edges targeting it re-resolved when its batch hook fires, even
+// if the indexer reports Created=false (for example a stale existing row).
+func (w *Workspace) markIncludeWaiting(path string) {
+	key := PathKey(canonicalPath(path))
+	w.mu.Lock()
+	if !w.closed {
+		w.includeWaiting[key] = true
+	}
+	w.mu.Unlock()
+}
+
+// TakeIncludeWaiting reports whether path was waiting for include
+// re-resolution and clears the mark. The indexer batch hook uses it to decide
+// which non-created stored files still need re-resolution.
+func (w *Workspace) TakeIncludeWaiting(path string) bool {
+	key := PathKey(canonicalPath(path))
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.includeWaiting[key] {
+		return false
+	}
+	delete(w.includeWaiting, key)
+	return true
 }
 
 // DidChangeWatchedFiles enqueues externally reported file events. Events are

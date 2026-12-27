@@ -6,16 +6,22 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"lwclangd/internal/config"
+	"lwclangd/internal/index"
 	"lwclangd/internal/model"
 )
 
 const (
 	libraryMaxDepth = 12
-	libraryMaxFiles = 20_000
+	libraryMaxFiles = 50_000
 	stormThreshold  = 100
+	// scanReadWorkers bounds concurrent file reads during a scan.
+	scanReadWorkers = 4
 )
 
 // Scan reconciles discovery with the file table and submits only new or
@@ -39,11 +45,8 @@ func (w *Workspace) discover() ([]discoveredFile, []string) {
 	w.mu.RLock()
 	cfg := w.cfg
 	roots := w.roots
-	libLimit := w.libMaxFiles
+	libLimit := w.opts.libraryMaxFiles
 	w.mu.RUnlock()
-	if libLimit <= 0 {
-		libLimit = libraryMaxFiles
-	}
 	w.resetScanLimitHits()
 	exclude := newExcludeMatcher(cfg)
 	headerLang := config.HeaderLanguageAuto
@@ -111,11 +114,7 @@ func (w *Workspace) discover() ([]discoveredFile, []string) {
 }
 
 func sortDiscovered(xs []discoveredFile) {
-	for i := 1; i < len(xs); i++ {
-		for j := i; j > 0 && xs[j].PathKey < xs[j-1].PathKey; j-- {
-			xs[j], xs[j-1] = xs[j-1], xs[j]
-		}
-	}
+	sort.Slice(xs, func(i, j int) bool { return xs[i].PathKey < xs[j].PathKey })
 }
 
 func (w *Workspace) discoverWorkspace(rootIdx int, ri rootInfo, roots []rootInfo, exclude excludeMatcher, addDir func(string), addFile func(string, int)) {
@@ -214,10 +213,12 @@ func (w *Workspace) discoverLibrary(rootIdx int, ri rootInfo, roots []rootInfo, 
 			if excludedForPath(roots, exclude, p) {
 				return nil
 			}
-			count++
-			if count > limit {
-				w.recordScanLimitHit(ri.root.Name, start, limit)
-				return stop
+			if limit > 0 {
+				count++
+				if count > limit {
+					w.recordScanLimitHit(ri.root.Name, start, limit)
+					return stop
+				}
 			}
 			addFile(p, rootIdx)
 			return nil
@@ -235,6 +236,81 @@ type submitAction struct {
 	changed bool
 }
 
+type scanReadJob struct {
+	d       discoveredFile
+	entry   fileEntry
+	flags   effectiveFlags
+	size    int64
+	mtimeNS int64
+	existed bool
+	prev    fileEntry
+}
+
+type scanReadResult struct {
+	content []byte
+	hash    [32]byte
+	err     error
+	ctxErr  error
+}
+
+// loadStoredFileMetadata pre-fills the workspace file table from the store's
+// file summaries on the first scan so unchanged files can be skipped without
+// reading their contents.
+func (w *Workspace) loadStoredFileMetadata(ctx context.Context) {
+	if w.store == nil {
+		return
+	}
+	summaries, err := w.store.FileSummaries(ctx)
+	if err != nil {
+		if !errors.Is(err, index.ErrClosed) && !errors.Is(err, context.Canceled) {
+			w.recordError(err)
+		}
+		return
+	}
+	w.mu.Lock()
+	if w.closed {
+		w.mu.Unlock()
+		return
+	}
+	for _, s := range summaries {
+		if s.File == 0 || s.Path == "" {
+			continue
+		}
+		path := canonicalPath(s.Path)
+		key := PathKey(path)
+		rootIdx, _ := rootForPath(w.roots, path)
+		var extra []string
+		if rootIdx >= 0 && rootIdx < len(w.roots) {
+			extra = w.roots[rootIdx].root.Extensions
+		}
+		ext, isHeader, _ := extensionClass(filepath.Base(path), extra)
+		e := fileEntry{
+			ID:                 s.File,
+			Path:               path,
+			PathKey:            key,
+			RootIndex:          rootIdx,
+			Ext:                ext,
+			IsHeader:           isHeader,
+			Lang:               s.Lang,
+			LastContentHash:    s.ContentHash,
+			LastFlagsHash:      s.FlagsHash,
+			LastExtractVersion: s.ExtractVersion,
+			GrammarHash:        s.GrammarHash,
+			QueryHash:          s.QueryHash,
+			Size:               s.Size,
+			MtimeNS:            s.MtimeNS,
+			HasSubmitted:       true,
+		}
+		if cur, ok := w.files[key]; ok {
+			e.Pinned = cur.Pinned
+		}
+		w.files[key] = e
+		w.byID[e.ID] = e
+	}
+	w.publishLocked()
+	w.mu.Unlock()
+}
+
 // scanAll reconciles the discovered file set with the file table and submits
 // only new or changed files.
 func (w *Workspace) scanAll(ctx context.Context) error {
@@ -244,6 +320,7 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 		return ErrClosed
 	}
 	w.scanning = true
+	needPrefill := !w.initialDone && w.store != nil
 	w.mu.Unlock()
 	defer func() {
 		w.mu.Lock()
@@ -251,7 +328,11 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 		w.mu.Unlock()
 	}()
 
+	if needPrefill {
+		w.loadStoredFileMetadata(ctx)
+	}
 	discovered, dirs := w.discover()
+	w.syncWatchedDirs(dirs)
 
 	w.mu.RLock()
 	view := w.view
@@ -271,6 +352,8 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 	updated := make(map[string]fileEntry, len(discovered))
 	var submits []submitAction
 	var removeList []fileEntry
+	versions := w.pipelineVersionHashes()
+	var jobs []scanReadJob
 
 	for _, d := range discovered {
 		if err := ctx.Err(); err != nil {
@@ -290,10 +373,16 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 			entry.LastContentHash = prev.LastContentHash
 			entry.LastFlagsHash = prev.LastFlagsHash
 			entry.LastExtractHash = prev.LastExtractHash
+			entry.ExtractHashKnown = prev.ExtractHashKnown
+			entry.LastExtractVersion = prev.LastExtractVersion
+			entry.GrammarHash = prev.GrammarHash
+			entry.QueryHash = prev.QueryHash
+			entry.Size = prev.Size
+			entry.MtimeNS = prev.MtimeNS
 			entry.HasSubmitted = prev.HasSubmitted
 			entry.Pinned = prev.Pinned
 		}
-		raw, err := os.ReadFile(d.Path)
+		info, err := os.Stat(d.Path)
 		if err != nil {
 			if !os.IsNotExist(err) {
 				w.recordError(err)
@@ -301,36 +390,94 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 			delete(desired, d.PathKey)
 			continue
 		}
+		size := info.Size()
+		mtimeNS := info.ModTime().UnixNano()
 		flags := w.effectiveFlagsFor(cfg, roots, d.Path, d.Lang, d.RootIndex)
-		content, err := decodeSource(raw, flags.Encoding)
-		if err != nil {
-			w.recordError(err)
-			delete(desired, d.PathKey)
+		if existed && prev.HasSubmitted && versions.ok &&
+			size == prev.Size && mtimeNS == prev.MtimeNS &&
+			prev.LastContentHash != ([32]byte{}) &&
+			flags.FlagsHash == prev.LastFlagsHash &&
+			(d.Lang == model.LangUnknown || d.Lang == prev.Lang) &&
+			versions.matches(prev) {
+			entry.LastExtractHash = flags.ExtractHash
+			entry.ExtractHashKnown = true
+			updated[d.PathKey] = entry
 			continue
 		}
-		hash := hashContent(content)
-		entry.LastContentHash = hash
-		entry.LastFlagsHash = flags.FlagsHash
-		entry.LastExtractHash = flags.ExtractHash
+		jobs = append(jobs, scanReadJob{
+			d:       d,
+			entry:   entry,
+			flags:   flags,
+			size:    size,
+			mtimeNS: mtimeNS,
+			existed: existed,
+			prev:    prev,
+		})
+	}
 
-		contentChanged := !existed || hash != prev.LastContentHash
-		extractChanged := !existed || flags.ExtractHash != prev.LastExtractHash || d.Lang != prev.Lang || !prev.HasSubmitted
-		flagsChanged := !existed || flags.FlagsHash != prev.LastFlagsHash
-		if contentChanged || extractChanged {
-			entry.HasSubmitted = true
-			act := submitAction{entry: entry, content: content, flags: flags, force: flagsChanged || extractChanged && !contentChanged}
-			if !existed || !prev.HasSubmitted {
-				if firstScan {
-					act.loaded = true
-				} else {
-					act.added = true
-				}
-			} else {
-				act.changed = true
-			}
-			submits = append(submits, act)
+	results := readScanJobs(ctx, jobs)
+	for i := range jobs {
+		job := jobs[i]
+		res := results[i]
+		if res.ctxErr != nil {
+			return res.ctxErr
 		}
-		updated[d.PathKey] = entry
+		if res.err != nil {
+			if !os.IsNotExist(res.err) {
+				w.recordError(res.err)
+			}
+			delete(desired, job.d.PathKey)
+			continue
+		}
+		entry := job.entry
+		entry.LastContentHash = res.hash
+		entry.LastFlagsHash = job.flags.FlagsHash
+		entry.LastExtractHash = job.flags.ExtractHash
+		entry.Size = job.size
+		entry.MtimeNS = job.mtimeNS
+
+		prev := job.prev
+		existed := job.existed
+		langSame := !existed || job.d.Lang == model.LangUnknown || job.d.Lang == prev.Lang
+		contentChanged := !existed || res.hash != prev.LastContentHash
+		extractHashChanged := job.flags.ExtractHash != prev.LastExtractHash
+		if existed && !prev.ExtractHashKnown {
+			extractHashChanged = job.flags.FlagsHash != prev.LastFlagsHash
+		}
+		extractChanged := !existed || extractHashChanged ||
+			!langSame || !prev.HasSubmitted || !versions.matches(prev)
+		flagsChanged := !existed || job.flags.FlagsHash != prev.LastFlagsHash
+		entry.ExtractHashKnown = true
+		if !contentChanged && !extractChanged {
+			if existed && prev.HasSubmitted && versions.ok && !flagsChanged &&
+				langSame && versions.matches(prev) &&
+				(job.size != prev.Size || job.mtimeNS != prev.MtimeNS) {
+				if err := w.store.UpdateFileStat(ctx, entry.ID, job.size, job.mtimeNS); err != nil {
+					w.recordError(err)
+				}
+			}
+			updated[job.d.PathKey] = entry
+			continue
+		}
+		entry.HasSubmitted = true
+		versions.apply(&entry)
+		act := submitAction{
+			entry:   entry,
+			content: res.content,
+			flags:   job.flags,
+			force:   flagsChanged || extractChanged && !contentChanged,
+		}
+		if !existed || !prev.HasSubmitted {
+			if firstScan {
+				act.loaded = true
+			} else {
+				act.added = true
+			}
+		} else {
+			act.changed = true
+		}
+		submits = append(submits, act)
+		updated[job.d.PathKey] = entry
 	}
 
 	for key, prev := range view.byKey {
@@ -409,8 +556,15 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 			break
 		}
 		req := buildIndexRequestWithFlags(act.entry.ID, act.entry.Path, act.content, act.entry.Lang, act.flags, act.force)
+		req.Size = act.entry.Size
+		req.MtimeNS = act.entry.MtimeNS
+		req.ContentHash = act.entry.LastContentHash
 		if err := w.pipeline.Submit(ctx, req); err != nil {
 			w.recordError(err)
+			continue
+		}
+		if act.added || act.loaded {
+			w.markIncludeWaiting(act.entry.Path)
 		}
 	}
 
@@ -423,16 +577,57 @@ func (w *Workspace) scanAll(ctx context.Context) error {
 	w.fsGen.Add(1)
 	w.reResolveIncluders(ctx, includerSet)
 	w.reResolveOverlayIncludes(ctx)
-	w.syncWatchedDirs(dirs)
 	return ctx.Err()
 }
 
-func sortEntries(xs []fileEntry) {
-	for i := 1; i < len(xs); i++ {
-		for j := i; j > 0 && xs[j].PathKey < xs[j-1].PathKey; j-- {
-			xs[j], xs[j-1] = xs[j-1], xs[j]
-		}
+// readScanJobs reads, decodes and hashes jobs with a bounded worker pool. The
+// results slice is indexed by discovery order so the caller can apply state
+// updates single-threaded in discovery order.
+func readScanJobs(ctx context.Context, jobs []scanReadJob) []scanReadResult {
+	results := make([]scanReadResult, len(jobs))
+	if len(jobs) == 0 {
+		return results
 	}
+	workers := scanReadWorkers
+	if workers > len(jobs) {
+		workers = len(jobs)
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(jobs) {
+					return
+				}
+				job := jobs[idx]
+				if err := ctx.Err(); err != nil {
+					results[idx] = scanReadResult{ctxErr: err}
+					continue
+				}
+				raw, err := os.ReadFile(job.d.Path)
+				if err != nil {
+					results[idx] = scanReadResult{err: err}
+					continue
+				}
+				content, err := decodeSource(raw, job.flags.Encoding)
+				if err != nil {
+					results[idx] = scanReadResult{err: err}
+					continue
+				}
+				results[idx] = scanReadResult{content: content, hash: hashContent(content)}
+			}
+		}()
+	}
+	wg.Wait()
+	return results
+}
+
+func sortEntries(xs []fileEntry) {
+	sort.Slice(xs, func(i, j int) bool { return xs[i].PathKey < xs[j].PathKey })
 }
 
 func (w *Workspace) syncWatchedDirs(dirs []string) {
@@ -572,6 +767,12 @@ func (w *Workspace) processPathEvent(ctx context.Context, path string, kind Even
 		newEntry.LastContentHash = entry.LastContentHash
 		newEntry.LastFlagsHash = entry.LastFlagsHash
 		newEntry.LastExtractHash = entry.LastExtractHash
+		newEntry.ExtractHashKnown = entry.ExtractHashKnown
+		newEntry.LastExtractVersion = entry.LastExtractVersion
+		newEntry.GrammarHash = entry.GrammarHash
+		newEntry.QueryHash = entry.QueryHash
+		newEntry.Size = entry.Size
+		newEntry.MtimeNS = entry.MtimeNS
 		newEntry.HasSubmitted = entry.HasSubmitted
 		newEntry.Pinned = entry.Pinned
 	}
@@ -589,6 +790,8 @@ func (w *Workspace) processPathEvent(ctx context.Context, path string, kind Even
 		return
 	}
 	hash := hashContent(content)
+	newEntry.Size = info.Size()
+	newEntry.MtimeNS = info.ModTime().UnixNano()
 	contentChanged := !existed || hash != newEntry.LastContentHash
 	extractChanged := !existed || flags.ExtractHash != newEntry.LastExtractHash || lang != prev.Lang || !newEntry.HasSubmitted
 	flagsChanged := !existed || flags.FlagsHash != newEntry.LastFlagsHash
@@ -612,6 +815,8 @@ func (w *Workspace) processPathEvent(ctx context.Context, path string, kind Even
 	newEntry.LastContentHash = hash
 	newEntry.LastFlagsHash = flags.FlagsHash
 	newEntry.LastExtractHash = flags.ExtractHash
+	newEntry.ExtractHashKnown = true
+	w.pipelineVersionHashes().apply(&newEntry)
 	newEntry.HasSubmitted = true
 	w.mu.Lock()
 	if w.closed {
@@ -631,8 +836,13 @@ func (w *Workspace) processPathEvent(ctx context.Context, path string, kind Even
 	w.mu.Unlock()
 	if w.pipeline != nil {
 		req := buildIndexRequestWithFlags(newEntry.ID, newEntry.Path, content, newEntry.Lang, flags, flagsChanged || extractChanged && !contentChanged)
+		req.Size = newEntry.Size
+		req.MtimeNS = newEntry.MtimeNS
+		req.ContentHash = hash
 		if err := w.pipeline.Submit(ctx, req); err != nil {
 			w.recordError(err)
+		} else if !existed {
+			w.markIncludeWaiting(path)
 		}
 	}
 	w.fsGen.Add(1)

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -34,6 +35,11 @@ const (
 	DefaultCacheMaxAgeDays = 30
 	// DefaultCacheMaxSizeMB is the default workspace cache size limit in MiB.
 	DefaultCacheMaxSizeMB = 2048
+	// DefaultJobs is the default [index] jobs value; 0 means automatic.
+	DefaultJobs = 0
+	// DefaultLibraryMaxFiles is the default per-library-root scan file cap.
+	// 0 disables the cap.
+	DefaultLibraryMaxFiles = 50_000
 )
 
 // HeaderLanguage selects how header files are parsed.
@@ -71,6 +77,29 @@ type IndexConfig struct {
 	// Exclude holds forward-slash doublestar globs matched against workspace
 	// relative paths.
 	Exclude []string
+	// Jobs is the number of parse/extract workers. Zero selects the automatic
+	// value max(1, NumCPU-1); the valid range is 0..NumCPU.
+	Jobs int
+	// LibraryMaxFiles is the per-library-root file scan cap. Zero means
+	// unlimited.
+	LibraryMaxFiles int
+}
+
+// EffectiveJobs resolves jobs into a concrete positive worker count. A
+// non-positive jobs value selects the automatic value max(1, numCPU-1).
+func EffectiveJobs(jobs, numCPU int) int {
+	if jobs > 0 {
+		return jobs
+	}
+	if numCPU <= 1 {
+		return 1
+	}
+	return numCPU - 1
+}
+
+// EffectiveJobs returns the concrete worker count for this config.
+func (c IndexConfig) EffectiveJobs() int {
+	return EffectiveJobs(c.Jobs, runtime.NumCPU())
 }
 
 // MacroTableConfig holds [macro_table] settings controlling which built-in
@@ -161,7 +190,11 @@ type Config struct {
 // present. It contains a single workspace root at "." and default excludes.
 func Default() *Config {
 	return &Config{
-		Index: IndexConfig{Exclude: DefaultExclude()},
+		Index: IndexConfig{
+			Exclude:         DefaultExclude(),
+			Jobs:            DefaultJobs,
+			LibraryMaxFiles: DefaultLibraryMaxFiles,
+		},
 		Roots: []model.Root{defaultWorkspaceRoot(".")},
 		Workspace: WorkspaceConfig{
 			HeaderLanguage: HeaderLanguageAuto,
@@ -214,8 +247,10 @@ type rawMacroTable struct {
 }
 
 type rawIndex struct {
-	CacheDir string   `toml:"cache_dir"`
-	Exclude  []string `toml:"exclude"`
+	CacheDir        string   `toml:"cache_dir"`
+	Exclude         []string `toml:"exclude"`
+	Jobs            *int     `toml:"jobs"`
+	LibraryMaxFiles *int     `toml:"library_max_files"`
 }
 
 type rawRoot struct {
@@ -264,7 +299,11 @@ func Parse(data []byte, baseDir string) (*Config, error) {
 	cfg := &Config{
 		AssumeUndefined: raw.AssumeUndefined,
 		ConfigDir:       filepath.FromSlash(base),
-		Index:           IndexConfig{Exclude: DefaultExclude()},
+		Index: IndexConfig{
+			Exclude:         DefaultExclude(),
+			Jobs:            DefaultJobs,
+			LibraryMaxFiles: DefaultLibraryMaxFiles,
+		},
 		Workspace: WorkspaceConfig{
 			HeaderLanguage: HeaderLanguageAuto,
 			Encoding:       EncodingAuto,
@@ -335,6 +374,20 @@ func parseIndex(raw *rawConfig, md toml.MetaData, base string, out *IndexConfig)
 			return fmt.Errorf("config: index.cache_dir: %w", err)
 		}
 		out.CacheDir = resolved
+	}
+	if raw.Index.Jobs != nil {
+		v := *raw.Index.Jobs
+		if v < 0 || v > runtime.NumCPU() {
+			return fmt.Errorf("config: index.jobs: must be in 0..%d, got %d", runtime.NumCPU(), v)
+		}
+		out.Jobs = v
+	}
+	if raw.Index.LibraryMaxFiles != nil {
+		v := *raw.Index.LibraryMaxFiles
+		if v < 0 {
+			return fmt.Errorf("config: index.library_max_files: must be >= 0, got %d", v)
+		}
+		out.LibraryMaxFiles = v
 	}
 	if !md.IsDefined("index", "exclude") {
 		return nil

@@ -167,7 +167,7 @@ func waitPipelineIdle(t *testing.T, env *indexEnv) {
 	deadline := time.Now().Add(120 * time.Second)
 	for {
 		st := env.ws.Status()
-		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 {
+		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 && st.Pipeline.PendingWrites == 0 {
 			return
 		}
 		if time.Now().After(deadline) {

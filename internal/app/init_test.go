@@ -50,6 +50,8 @@ func TestInitWritesStarterAndDetectsProject(t *testing.T) {
 		"lwclangd project configuration",
 		"source/header files: 1",
 		"compile_commands.json: found",
+		"# jobs = 0",
+		"# library_max_files = 50000",
 	} {
 		if !strings.Contains(content, want) {
 			t.Errorf("generated config missing %q:\n%s", want, content)
