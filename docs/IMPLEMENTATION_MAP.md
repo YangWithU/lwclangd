@@ -1135,7 +1135,7 @@ int *f(int)     => Function(Ret=Pointer(int))
 assume_undefined = false       # 显式开启时 #if 未定义名按 0 处理并标 assumed
 
 [index]
-cache_dir = ""                 # 空 = 用户缓存目录 + workspace 哈希
+cache_dir = ""                 # 空 = 用户缓存根；见 docs/CACHE_LAYOUT_DESIGN.md
 exclude = ["build", "**/generated/**", "**/.git/**"]
 
 [[root]]

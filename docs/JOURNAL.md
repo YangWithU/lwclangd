@@ -12,6 +12,8 @@
 
 - 新增基础约束 ADR-0001～ADR-0005（纯 Go、无诊断、compile_commands 非必需、SQLite 磁盘索引与有界内存、C++ 子集边界）。
 - 新增第四期 ADR-0006～ADR-0015（原 P4-001～P4-010），实施计划见 `docs/PHASE4_PLAN.md`。
+- 进入第四期 Spec 阶段：新增 ADR-0016 与 `docs/CACHE_LAYOUT_DESIGN.md`（M0-Pre 缓存目录布局与生命周期设计定稿）。
+- `AGENTS.md` 新增“早期阶段原则”：根治优先、不考虑向前兼容、允许根本性重构。
 - 确认 3 万 C/H 文件规模、Linux/x86_64、4 核默认并发、内存红线 1.8 GB / 空闲 1 GB；缓存目录与测试隔离修复排入 M0-Pre。
 - 手工清理 `~/.cache/lwclangd`（约 4.6 GB）及根目录旧产物 `analysis.test`、`indexer.test`、`lwclangd.exe`。
 - 第三方参考/基准仓库统一迁入 `repos/`（`repos/reference/`、`repos/benchmark/`），整体 git 忽略。

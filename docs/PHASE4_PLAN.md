@@ -94,6 +94,8 @@
 
 ### M0-Pre 缓存目录与测试隔离修复（P0，前置）
 
+设计：`docs/CACHE_LAYOUT_DESIGN.md`；决策：ADR-0016（细化 ADR-0015）。
+
 - sysroot 改为全局共享缓存，不再按工作区重复物化；每个工作区缓存只保留自己的 `index.db` 等数据；
 - 测试统一隔离缓存目录：`TestMain` 或测试辅助函数将 `XDG_CACHE_HOME` 指向临时目录，或为测试工作区显式指定临时 `cache_dir`，不得写入真实用户缓存目录；
 - 增加缓存生命周期管理：记录工作区缓存最后使用时间，提供 `lwclangd cache list` / `lwclangd cache prune`（或自动清理）按时间/体积回收陈旧缓存，并清理无效/孤儿目录；

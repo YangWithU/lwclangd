@@ -81,7 +81,19 @@ Detailed reasons live in ADRs; these are the invariant constraints:
 - Unknown is never guessed: return `unknown`/candidates with a reason.
 - Host targets: Windows + Linux.
 
-## 4. Repository Layout
+## 4. Early-Stage Principles
+
+The project is in early development; when trading off options:
+
+- Root-cause first: fix the real cause instead of a local workaround; do not
+  keep a flawed design alive for appearance.
+- No backward compatibility: do not add compatibility layers for older
+  releases, old on-disk formats, old configs or old APIs; caches and index
+  databases may be discarded and rebuilt.
+- Structural refactors are allowed: refactors that remove the cause are fine,
+  as long as the same change updates the ADRs, design docs and tests.
+
+## 5. Repository Layout
 
 - `cmd/lwclangd/` — CLI entry point.
 - `internal/` — implementation packages (`app`, `lsp`, `analysis`, `workspace`,
@@ -98,7 +110,7 @@ Detailed reasons live in ADRs; these are the invariant constraints:
 - `scripts/`, `sysroot/`, `testdata/` — support assets; generated benchmark
   output stays outside version control.
 
-## 5. Collaboration Conventions
+## 6. Collaboration Conventions
 
 - Parallel agents use separate git worktrees; never use `git stash` across
   agents' uncommitted work; rebase before pushing.
