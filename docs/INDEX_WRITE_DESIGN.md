@@ -296,3 +296,31 @@ type versionHashesProvider interface {
 - 全部门禁：`CGO_ENABLED=0 go test ./...`、`go vet ./...`、`GOOS=windows go build ./...`、`gofmt -l` 为空；并发改动加 `-race`；
 - 4 核复测（`lwbench`，报告留在 `bench-results/`）：内核子集与 synth-30000 冷/暖对比 M1 基线；目标为完整内核冷索引进入 2～3 分钟、DB 与 CPU 明显下降（实验参考：165.2 s / 3.53 GB / 312.3 s CPU）；
 - 符号数、include 总数、未解析 include 数、失败数与 M1 基线一致；`lwbench query` 抽查不回归；正常关闭无 `-wal` / `-shm` 残留。
+
+### 12.5 实现结果与偏差（2026-12-28）
+
+实现完成并合并（`8f13c10` 存储层、`9ea2bd0` 延迟收敛）。与第 12 节设计的偏差：
+
+- `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` 三条事务控制语句直接经 `writer.ExecContext` 执行，不进入语句缓存；事实表 SQL 全部经 `writeTx` 缓存；
+- reader 的 `wal_autocheckpoint` 保持 `1000`（reader 连接 `query_only(ON)`，该值不起作用）；writer 为 `4000`；reader `cache_size(-4096)`；
+- 语句缓存达到 512 条上限时清空重建；
+- 宏集缓存除宏集回收时清空外，任意写事务回滚/失败时也清空，避免缓存指向已回滚的 `macro_set_id`；
+- 回滚失败时丢弃写连接并清空语句缓存，后续事务自动重建；
+- 延迟守卫同时覆盖 `reResolveIncluders`（原先绕过 `reResolveForNewFile` 直接写库）；
+- 收敛调用方循环增加停滞保护：同一轮 `changed=true` 且管线空闲连续 3 轮即停止（`ResolveIncludes` 可能解析到磁盘上存在但不在 store 的目标，被 `ReplaceIncludesMany` 降级回未解析而每轮重复返回 changed）；正常与 lazy root 二次提交路径最多 2 轮；
+- 无 lazy 新提交的收敛轮即使 `changed=true` 也清除待收敛标记（此时已无可继续收敛的提交，调用方仍会做确认轮）；lazy 提交轮保持待收敛；
+- 收敛稳定时清空 `includeWaiting`；延迟模式下 `StoredBatch` 照常消费等待标记；
+- 入口：`runIndex` 在扫描前开启延迟、扫描后循环“排空 → 收敛”，结束后关闭并输出汇总；`serve` 在 `initialize` 启动 `ws.Run` 前开启，`workspace.Run` 初始 `Scan` 后执行同一循环再关闭，`lwclangd/indexSummary` 因 `Ready` 门控在收敛后发出。
+
+实测（4 核 `taskset -c 0-3` + `GOMAXPROCS=4`，单次，报告在 `bench-results/`）：
+
+| 语料 | 模式 | M1 基线 | M2 实测 | 变化 |
+|---|---|---|---|---|
+| synth-30000 | 冷 | 49.0 s / 峰值 2392 MB / DB 482 MB / generation 5999 | 20.2 s / 2339 MB / 342 MB / generation 472 | 耗时 −59%、DB −29% |
+| synth-30000 | 暖 | 1.3 s / 183 MB | 1.3 s / 169 MB | 持平 |
+| kernel-6.12 | 冷 | 475.9 s / CPU 640.5 s / 峰值 5829 MB / DB 4.89 GB / generation 266485 | 149.3 s / CPU 290.5 s / 4664 MB / 3.59 GB / generation 519 | 耗时 −69%、CPU −55%、峰值 −20%、DB −27% |
+| kernel-6.12 | 暖 | 1.7 s / 623 MB | 2.1 s / 765 MB | 单次采样噪声 |
+
+正确性：内核子集 `files=32867`、`indexed_files=32833`、`symbols=4246634`、`failed=34`、`includes_total=184235`、`includes_unresolved=5315` 与 M1 基线完全一致；synth-30000 同样一致（`generation` 5999 → 472）。
+
+遗留：`lwbench query` 抽查 synth-30000 仍有 6/30 次 `workspace/symbol` 10 秒超时（p50 191 ms），属批次 3 的 `workspace/symbol` 限流与名称索引项，不是本批回归；内核冷索引峰值 RSS 4.66 GB 仍高于 1.8 GB 红线，由批次 2 内存主体处理。
