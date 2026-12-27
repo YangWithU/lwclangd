@@ -3,7 +3,6 @@ package indexer
 import (
 	"container/heap"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sync"
@@ -87,7 +86,7 @@ func (ix *Indexer) SubmitPriority(ctx context.Context, req model.IndexRequest, p
 	}
 	key := dedupeKey{
 		file:        req.File,
-		contentHash: sha256.Sum256(req.Content),
+		contentHash: contentHashFor(req),
 		flagsHash:   flagsHashFor(req),
 	}
 	ix.mu.Lock()
@@ -149,6 +148,8 @@ func (ix *Indexer) promoteLocked(t *task, pri Priority) {
 
 func (ix *Indexer) startLocked() {
 	ix.started = true
+	ix.writeWG.Add(1)
+	go ix.writer()
 	for i := 0; i < ix.workers; i++ {
 		ix.wg.Add(1)
 		go ix.worker()
@@ -162,8 +163,7 @@ func (ix *Indexer) worker() {
 		if !ok {
 			return
 		}
-		err := ix.IndexContent(t.ctx, t.req)
-		ix.finishTask(t, err)
+		ix.processTask(t)
 	}
 }
 
@@ -214,10 +214,13 @@ func (ix *Indexer) popReadyLocked() *task {
 	return nil
 }
 
-func (ix *Indexer) finishTask(t *task, err error) {
+func (ix *Indexer) finishTask(t *task, err error, pendingWrite bool) {
 	ix.mu.Lock()
 	delete(ix.busy, t.req.File)
 	ix.inFlight.Add(-1)
+	if pendingWrite {
+		ix.pendingWrites.Add(-1)
+	}
 	if err == nil {
 		ix.completed.Add(1)
 	} else {
@@ -227,6 +230,7 @@ func (ix *Indexer) finishTask(t *task, err error) {
 	if pend := ix.pending[t.req.File]; len(pend) > 0 {
 		head := pend[0]
 		heap.Push(&ix.ready, &readyEntry{file: t.req.File, task: head, priority: head.priority, seq: head.seq})
+		ix.cond.Signal()
 	}
 	status := ix.statusSnapshot()
 	ix.mu.Unlock()
@@ -282,11 +286,13 @@ func (ix *Indexer) cancelQueued(t *task) {
 func (ix *Indexer) Shutdown() {
 	ix.mu.Lock()
 	if ix.closed {
+		done := ix.shutdownDone
 		ix.mu.Unlock()
-		ix.wg.Wait()
+		<-done
 		return
 	}
 	ix.closed = true
+	started := ix.started
 	var cleared int64
 	for file, pend := range ix.pending {
 		for _, t := range pend {
@@ -312,18 +318,24 @@ func (ix *Indexer) Shutdown() {
 		ix.notify(status)
 	}
 	ix.wg.Wait()
+	if started {
+		close(ix.writeCh)
+		ix.writeWG.Wait()
+	}
+	close(ix.shutdownDone)
 }
 
 func (ix *Indexer) statusSnapshot() model.PipelineStatus {
 	return model.PipelineStatus{
-		Queued:      int(ix.queued.Load()),
-		InFlight:    int(ix.inFlight.Load()),
-		Completed:   int(ix.completed.Load()),
-		Failed:      int(ix.failed.Load()),
-		Timeout:     int(ix.timeout.Load()),
-		Budget:      int(ix.budget.Load()),
-		TooLarge:    int(ix.tooLarge.Load()),
-		OtherFailed: int(ix.otherFailed.Load()),
+		Queued:        int(ix.queued.Load()),
+		InFlight:      int(ix.inFlight.Load()),
+		PendingWrites: int(ix.pendingWrites.Load()),
+		Completed:     int(ix.completed.Load()),
+		Failed:        int(ix.failed.Load()),
+		Timeout:       int(ix.timeout.Load()),
+		Budget:        int(ix.budget.Load()),
+		TooLarge:      int(ix.tooLarge.Load()),
+		OtherFailed:   int(ix.otherFailed.Load()),
 	}
 }
 

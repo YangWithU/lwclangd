@@ -212,18 +212,24 @@ func factsFromMeta(meta extract.Meta) model.FileFacts {
 }
 
 type fakeStore struct {
-	mu             sync.Mutex
-	files          map[model.FileID]model.FileFacts
-	generation     uint64
-	replaceCalls   int
-	fileFactsCalls int
-	deleteCalls    []model.FileID
-	replaceErr     error
-	deleteErr      error
-	fileFactsErr   error
-	replaceFn      func(ctx context.Context, facts model.FileFacts) error
-	fileFactsFn    func(ctx context.Context, id model.FileID) (model.FileFacts, error)
-	events         *eventLog
+	mu                  sync.Mutex
+	files               map[model.FileID]model.FileFacts
+	generation          uint64
+	replaceCalls        int
+	replaceFileCalls    int
+	replaceFilesCalls   int
+	replaceFilesBatches []int
+	fileFactsCalls      int
+	deleteCalls         []model.FileID
+	replaceErr          error
+	replaceFilesErr     error
+	replaceFileFail     map[model.FileID]error
+	replaceFilesHook    func(ctx context.Context, files []model.FileFacts)
+	deleteErr           error
+	fileFactsErr        error
+	replaceFn           func(ctx context.Context, facts model.FileFacts) error
+	fileFactsFn         func(ctx context.Context, id model.FileID) (model.FileFacts, error)
+	events              *eventLog
 }
 
 func newFakeStore(events *eventLog) *fakeStore {
@@ -234,8 +240,19 @@ func (s *fakeStore) ReplaceFile(ctx context.Context, facts model.FileFacts) erro
 	if s.events != nil {
 		s.events.add("store")
 	}
-	if s.replaceFn != nil {
-		if err := s.replaceFn(ctx, facts); err != nil {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.replaceFileCalls++
+	replaceFn := s.replaceFn
+	failErr := s.replaceFileFail[facts.File]
+	s.mu.Unlock()
+	if failErr != nil {
+		return failErr
+	}
+	if replaceFn != nil {
+		if err := replaceFn(ctx, facts); err != nil {
 			return err
 		}
 	}
@@ -257,15 +274,33 @@ func (s *fakeStore) ReplaceFiles(ctx context.Context, files []model.FileFacts) e
 	if s.events != nil {
 		s.events.add("store")
 	}
-	if s.replaceFn != nil {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.replaceFilesCalls++
+	s.replaceFilesBatches = append(s.replaceFilesBatches, len(files))
+	hook := s.replaceFilesHook
+	replaceFn := s.replaceFn
+	s.mu.Unlock()
+	if hook != nil {
+		hook(ctx, files)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+	if replaceFn != nil {
 		for _, facts := range files {
-			if err := s.replaceFn(ctx, facts); err != nil {
+			if err := replaceFn(ctx, facts); err != nil {
 				return err
 			}
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.replaceFilesErr != nil {
+		return s.replaceFilesErr
+	}
 	if s.replaceErr != nil {
 		return s.replaceErr
 	}
@@ -469,6 +504,26 @@ func (s *fakeStore) replaces() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.replaceCalls
+}
+
+func (s *fakeStore) replaceFileCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.replaceFileCalls
+}
+
+func (s *fakeStore) replaceFilesCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.replaceFilesCalls
+}
+
+func (s *fakeStore) batchSizes() []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]int, len(s.replaceFilesBatches))
+	copy(out, s.replaceFilesBatches)
+	return out
 }
 
 func cloneFacts(f model.FileFacts) model.FileFacts {

@@ -66,6 +66,26 @@ func WithFileStoredHook(fn FileStoredHook) Option {
 	return func(ix *Indexer) { ix.storedHook = fn }
 }
 
+// StoredFile describes one file that was successfully committed to the store.
+// Created reports whether the store had no facts for the file before the
+// write.
+type StoredFile struct {
+	Path    string
+	Created bool
+}
+
+// BatchStoredHook is called once per committed batch of files, in batch order.
+// It runs on the writer goroutine before the batch's tasks complete, so
+// pipeline status does not report those tasks as finished until the hook
+// returns.
+type BatchStoredHook func(ctx context.Context, files []StoredFile)
+
+// WithBatchStoredHook installs fn to run once per successfully committed
+// batch. Synchronous IndexContent writes call it with a single-element slice.
+func WithBatchStoredHook(fn BatchStoredHook) Option {
+	return func(ix *Indexer) { ix.batchStoredHook = fn }
+}
+
 // Priority orders queued indexing work. Higher values are scheduled first.
 type Priority int
 
@@ -113,34 +133,39 @@ type versionHashes struct {
 // Indexer implements workspace.Pipeline. Signatures are frozen; implementation
 // is owned by the indexer package.
 type Indexer struct {
-	rt         parse.Runtime
-	ex         extractor
-	store      index.Store
-	workers    int
-	progress   func(model.PipelineStatus)
-	resolver   IncludeResolver
-	storedHook FileStoredHook
-	errHandler ErrorHandler
-	versions   versionHashes
+	rt              parse.Runtime
+	ex              extractor
+	store           index.Store
+	workers         int
+	progress        func(model.PipelineStatus)
+	resolver        IncludeResolver
+	storedHook      FileStoredHook
+	batchStoredHook BatchStoredHook
+	errHandler      ErrorHandler
+	versions        versionHashes
 
-	mu          sync.Mutex
-	cond        *sync.Cond
-	closed      bool
-	started     bool
-	nextSeq     int64
-	pending     map[model.FileID][]*task
-	queuedKeys  map[dedupeKey]*task
-	busy        map[model.FileID]dedupeKey
-	ready       readyHeap
-	queued      atomic.Int64
-	inFlight    atomic.Int64
-	completed   atomic.Int64
-	failed      atomic.Int64
-	timeout     atomic.Int64
-	budget      atomic.Int64
-	tooLarge    atomic.Int64
-	otherFailed atomic.Int64
-	wg          sync.WaitGroup
+	mu            sync.Mutex
+	cond          *sync.Cond
+	closed        bool
+	started       bool
+	shutdownDone  chan struct{}
+	nextSeq       int64
+	pending       map[model.FileID][]*task
+	queuedKeys    map[dedupeKey]*task
+	busy          map[model.FileID]dedupeKey
+	ready         readyHeap
+	queued        atomic.Int64
+	inFlight      atomic.Int64
+	pendingWrites atomic.Int64
+	completed     atomic.Int64
+	failed        atomic.Int64
+	timeout       atomic.Int64
+	budget        atomic.Int64
+	tooLarge      atomic.Int64
+	otherFailed   atomic.Int64
+	wg            sync.WaitGroup
+	writeWG       sync.WaitGroup
+	writeCh       chan writeItem
 }
 
 // New constructs an Indexer.
@@ -154,13 +179,15 @@ func New(rt parse.Runtime, ex *extract.Extractor, store index.Store, opts ...Opt
 
 func newIndexer(rt parse.Runtime, ex extractor, store index.Store, opts ...Option) *Indexer {
 	ix := &Indexer{
-		rt:         rt,
-		ex:         ex,
-		store:      store,
-		workers:    defaultWorkers,
-		pending:    make(map[model.FileID][]*task),
-		queuedKeys: make(map[dedupeKey]*task),
-		busy:       make(map[model.FileID]dedupeKey),
+		rt:           rt,
+		ex:           ex,
+		store:        store,
+		workers:      defaultWorkers,
+		pending:      make(map[model.FileID][]*task),
+		queuedKeys:   make(map[dedupeKey]*task),
+		busy:         make(map[model.FileID]dedupeKey),
+		shutdownDone: make(chan struct{}),
+		writeCh:      make(chan writeItem, writeQueueCapacity),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -205,12 +232,12 @@ func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) err
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("indexer: index content file %d: %w", req.File, err)
 	}
-	contentHash := sha256.Sum256(req.Content)
+	contentHash := contentHashFor(req)
 	flagsHash := flagsHashFor(req)
 	var existing model.FileFacts
 	loaded := false
 	created := false
-	if !req.Force || ix.storedHook != nil {
+	if !req.Force || ix.storedHook != nil || ix.batchStoredHook != nil {
 		facts, err := ix.store.FileFacts(ctx, req.File)
 		switch {
 		case err == nil:
@@ -249,6 +276,9 @@ func (ix *Indexer) IndexContent(ctx context.Context, req model.IndexRequest) err
 	if ix.storedHook != nil {
 		ix.storedHook(ctx, req.Path, created)
 	}
+	if ix.batchStoredHook != nil {
+		ix.batchStoredHook(ctx, []StoredFile{{Path: req.Path, Created: created}})
+	}
 	return nil
 }
 
@@ -265,7 +295,7 @@ func (ix *Indexer) FactsFor(ctx context.Context, req model.IndexRequest) (model.
 	if err := ctx.Err(); err != nil {
 		return model.FileFacts{}, fmt.Errorf("indexer: facts for file %d: %w", req.File, err)
 	}
-	contentHash := sha256.Sum256(req.Content)
+	contentHash := contentHashFor(req)
 	flagsHash := flagsHashFor(req)
 	return ix.buildFacts(ctx, req, contentHash, flagsHash)
 }
@@ -304,6 +334,13 @@ func flagsHashFor(req model.IndexRequest) [32]byte {
 	return sha256.Sum256([]byte("lwclangd:flags:" + req.Lang.String()))
 }
 
+func contentHashFor(req model.IndexRequest) [32]byte {
+	if req.ContentHash != ([32]byte{}) {
+		return req.ContentHash
+	}
+	return sha256.Sum256(req.Content)
+}
+
 func (ix *Indexer) buildFacts(ctx context.Context, req model.IndexRequest, contentHash, flagsHash [32]byte) (model.FileFacts, error) {
 	if err := ctx.Err(); err != nil {
 		return model.FileFacts{}, fmt.Errorf("indexer: parse file %d: %w", req.File, err)
@@ -334,6 +371,8 @@ func (ix *Indexer) buildFacts(ctx context.Context, req model.IndexRequest, conte
 	if err != nil {
 		return model.FileFacts{}, fmt.Errorf("indexer: extract file %d: %w", req.File, err)
 	}
+	facts.Size = req.Size
+	facts.MtimeNS = req.MtimeNS
 	if err := ctx.Err(); err != nil {
 		return model.FileFacts{}, fmt.Errorf("indexer: extract file %d: %w", req.File, err)
 	}
