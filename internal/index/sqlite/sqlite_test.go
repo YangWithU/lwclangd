@@ -190,17 +190,25 @@ func checkConnectionPragmas(t *testing.T, q rowQuerier, readOnly bool) {
 	if readOnly {
 		wantQueryOnly = 1
 	}
+	cacheSize := int64(-16384)
+	tempStore := int64(2) // MEMORY
+	autocheckpoint := int64(4000)
+	if readOnly {
+		cacheSize = -4096
+		tempStore = 1 // FILE
+		autocheckpoint = 1000
+	}
 	checks := []struct {
 		name string
 		want int64
 	}{
 		{"foreign_keys", 1},
 		{"query_only", wantQueryOnly},
-		{"cache_size", -8192},
+		{"cache_size", cacheSize},
 		{"mmap_size", 0},
 		{"busy_timeout", 5000},
-		{"wal_autocheckpoint", 1000},
-		{"temp_store", 1},
+		{"wal_autocheckpoint", autocheckpoint},
+		{"temp_store", tempStore},
 		{"synchronous", 1},
 	}
 	for _, c := range checks {
@@ -292,6 +300,7 @@ func TestSchemaAndVersionMismatchRebuild(t *testing.T) {
 	}{
 		{"old schema", "schema_version", "0"},
 		{"schema v3", "schema_version", "3"},
+		{"schema v4", "schema_version", "4"},
 		{"old tool", "tool_version", "legacy-tool"},
 		{"old extract", "extract_version", "legacy-extract"},
 		{"old grammar", "grammar_hash", "legacy-grammar"},
@@ -532,7 +541,7 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 	}
 	cases := []planCase{
 		{"nameID", queryNameID, []any{"shared"}, []string{"names"}},
-		{"symbolsByName", querySymbolsByName, []any{int(model.NameSpaceOrdinary), nameID}, []string{"symbols_by_name"}},
+		{"symbolsByName", querySymbolsByName, []any{nameID, int(model.NameSpaceOrdinary)}, []string{"symbols_by_name"}},
 		{"symbolsInScope", querySymbolsInScope, []any{int64(firstScope)}, []string{"symbols_by_scope"}},
 		{"symbolsByFile", querySymbolsByFile, []any{int64(firstFile)}, []string{"symbols_by_file"}},
 		{"includesByFile", queryIncludesByFile, []any{int64(firstFile)}, []string{"includes_by_file"}},
@@ -545,8 +554,11 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 		{"fileByID", queryFileByID, []any{int64(firstFile)}, []string{"files USING INTEGER PRIMARY KEY"}},
 		{"fileByPath", queryFileByPath, []any{"src/f000.c"}, []string{"files USING"}},
 		{"macroSetMacros", queryMacroSetMacros, []any{int64(1)}, []string{"macro_set_macros"}},
-		{"cleanupNamesSymbols", `SELECT id FROM names WHERE id IN (?) AND NOT EXISTS (SELECT 1 FROM symbols WHERE name_id = names.id)`, []any{nameID}, []string{"symbols_by_symbol_name_id"}},
-		{"cleanupNamesOccurrences", `SELECT id FROM names WHERE id IN (?) AND NOT EXISTS (SELECT 1 FROM occurrences WHERE name_id = names.id)`, []any{nameID}, []string{"occurrences_by_occurrence_name_id"}},
+		{"occurrencesByFile", queryOccurrencesByFile, []any{int64(firstFile)}, []string{"PRIMARY KEY"}},
+		{"occurrencesByName", queryOccurrencesByName, []any{nameID, int(model.NameSpaceOrdinary), int64(0), int64(0), 10}, []string{"occurrences_by_name"}},
+		{"unresolvedIncludeFiles", queryUnresolvedIncludeFiles, nil, []string{"includes_by_target"}},
+		{"cleanupNamesSymbols", `SELECT id FROM names WHERE id IN (?) AND NOT EXISTS (SELECT 1 FROM symbols WHERE name_id = names.id)`, []any{nameID}, []string{"symbols_by_name"}},
+		{"cleanupNamesOccurrences", `SELECT id FROM names WHERE id IN (?) AND NOT EXISTS (SELECT 1 FROM occurrences WHERE name_id = names.id)`, []any{nameID}, []string{"occurrences_by_name"}},
 	}
 	for _, tc := range cases {
 		plan := explainQuery(t, db, tc.query, tc.args...)
@@ -899,7 +911,7 @@ func TestWALReaderConsistencyAndCheckpoint(t *testing.T) {
 		mustReplaceTest(t, store, f)
 	}
 	pageSize := pragmaInt(t, store.writerDB(), "page_size")
-	bound := int64(pageSize) * 1000
+	bound := int64(pageSize) * 4000
 	if size := fileSize(walPath); size > bound+int64(pageSize)*4 {
 		t.Fatalf("WAL size %d exceeds autocheckpoint bound %d", size, bound)
 	}
@@ -1247,7 +1259,7 @@ func TestV2MigrationOccurrencesByName(t *testing.T) {
 	}
 	for _, stmt := range []string{
 		`CREATE TABLE occurrences_v2 (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, file_order INTEGER NOT NULL, span_start INTEGER NOT NULL, span_end INTEGER NOT NULL, name TEXT NOT NULL, kind INTEGER NOT NULL, ns INTEGER NOT NULL, args INTEGER NOT NULL, write INTEGER NOT NULL, guard INTEGER NOT NULL)`,
-		`INSERT INTO occurrences_v2 SELECT o.id, o.file_id, o.file_order, o.span_start, o.span_end, n.text, o.kind, o.ns, o.args, o.write, o.guard FROM occurrences o JOIN names n ON n.id = o.name_id`,
+		`INSERT INTO occurrences_v2 SELECT ROW_NUMBER() OVER (ORDER BY o.file_id, o.file_order), o.file_id, o.file_order, o.span_start, o.span_end, n.text, o.kind, o.ns, o.args, o.write, o.guard FROM occurrences o JOIN names n ON n.id = o.name_id`,
 		`DROP TABLE occurrences`,
 		`ALTER TABLE occurrences_v2 RENAME TO occurrences`,
 		`CREATE INDEX occurrences_by_file ON occurrences(file_id, file_order)`,

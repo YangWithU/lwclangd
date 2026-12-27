@@ -38,6 +38,12 @@ type FileSummary struct {
 	QueryHash      string
 }
 
+// IncludeUpdate is one file's include-edge replacement in a batch update.
+type IncludeUpdate struct {
+	File     model.FileID
+	Includes []model.IncludeEdge
+}
+
 // Store is the persistent file-facts index. Implementations must be safe for
 // concurrent reads and serialized writes. FileFacts returned by the store are
 // owned by the caller and must not share mutable slices with internal state.
@@ -84,6 +90,14 @@ type Store interface {
 	// increases Generation on success without touching any other fact table.
 	// A missing file returns index.ErrNotFound.
 	ReplaceIncludes(ctx context.Context, id model.FileID, includes []model.IncludeEdge) error
+	// UnresolvedIncludeFileIDs returns the ids of files with at least one
+	// include edge whose resolved_file_id is NULL, ordered by id ascending.
+	UnresolvedIncludeFileIDs(ctx context.Context) ([]model.FileID, error)
+	// ReplaceIncludesMany replaces the include edges of multiple files in one
+	// transaction and increases Generation once on success. Files missing from
+	// the index are skipped; an empty update or a batch where every file is
+	// skipped does not increase Generation.
+	ReplaceIncludesMany(ctx context.Context, updates []IncludeUpdate) error
 	Includers(ctx context.Context, id model.FileID) ([]model.FileID, error)
 	// IncludesByTail and IncludesByRawNorm find raw include edges for newly
 	// added or removed headers. They return edges even when unresolved.

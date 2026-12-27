@@ -454,6 +454,58 @@ func (s *fakeStore) ReplaceIncludes(_ context.Context, id model.FileID, includes
 	return nil
 }
 
+func (s *fakeStore) UnresolvedIncludeFileIDs(context.Context) ([]model.FileID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]model.FileID, 0)
+	for id, f := range s.files {
+		for _, inc := range f.Includes {
+			if inc.Resolved == 0 {
+				out = append(out, id)
+				break
+			}
+			if _, ok := s.files[inc.Resolved]; !ok {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out, nil
+}
+
+func (s *fakeStore) ReplaceIncludesMany(_ context.Context, updates []index.IncludeUpdate) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for _, u := range updates {
+		f, ok := s.files[u.File]
+		if !ok {
+			continue
+		}
+		kept := make([]model.IncludeEdge, len(u.Includes))
+		copy(kept, u.Includes)
+		for i := range kept {
+			kept[i].File = u.File
+			if kept[i].Resolved == 0 {
+				continue
+			}
+			if _, exists := s.files[kept[i].Resolved]; exists {
+				continue
+			}
+			kept[i].Resolved = 0
+			kept[i].Resolution = model.ResolutionUnresolved
+		}
+		f.Includes = kept
+		s.files[u.File] = f
+		changed = true
+	}
+	if changed {
+		s.generation++
+	}
+	return nil
+}
+
 func (s *fakeStore) Includers(context.Context, model.FileID) ([]model.FileID, error) {
 	return nil, nil
 }

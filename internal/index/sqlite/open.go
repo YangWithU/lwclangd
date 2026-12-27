@@ -28,7 +28,12 @@ import (
 // names intern table and added occurrences_by_name for by-name streaming.
 // Version 4 adds shared injected-macro sets (macro_sets/macro_set_macros and
 // files.macro_set_id) and name_id indexes for candidate name cleanup.
-const SchemaVersion = 4
+// Version 5 makes occurrences a WITHOUT ROWID table keyed by (file_id,
+// file_order), folds the standalone name_id cleanup indexes into
+// occurrences_by_name(name_id, ns, file_id, file_order) and
+// symbols_by_name(name_id, ns), and drops the redundant id column and
+// occurrences_by_file index.
+const SchemaVersion = 5
 
 // ToolVersion identifies the index implementation that owns the database.
 const ToolVersion = "lwclangd-index-sqlite-1"
@@ -91,32 +96,55 @@ type Store struct {
 	closeErr  error
 	hooks     storeHooks
 	now       func() time.Time
+
+	// writeMu serializes write transactions; a token in the buffered channel
+	// means a writer is active. Waiting honors the caller's context.
+	writeMu chan struct{}
+
+	// Write-path state below is owned by the holder of writeMu.
+	stmts        map[string]*sql.Stmt
+	stmtPrepares int
+	macroCache   macroSetCache
 }
 
 // storeHooks exists only so tests can inject failures through export_test.go.
 // Production code leaves it zero-valued.
 type storeHooks struct {
-	beforeChunk  func(table string, chunk int) error
-	beforeCommit func() error
+	beforeChunk    func(table string, chunk int) error
+	beforeCommit   func() error
+	beforeRollback func() error
 }
 
-// sqlitePragmas returns the connection-level pragmas applied to every
-// connection through the DSN.
+// sqlitePragmas returns the connection-level pragmas applied through the DSN.
+// The single writer connection gets a larger page cache and in-memory temp
+// store (bulk inserts sort/check large transactions); the query-only readers
+// keep temp_store(FILE) and a smaller cache to stay inside the memory budget.
+// Readers never write, so their wal_autocheckpoint value is inert; it stays at
+// 1000 to match the historical reader configuration.
 func sqlitePragmas(readOnly bool) []string {
-	pragmas := []string{
+	if readOnly {
+		return []string{
+			"journal_mode(WAL)",
+			"synchronous(NORMAL)",
+			"foreign_keys(ON)",
+			"cache_size(-4096)",
+			"mmap_size(0)",
+			"temp_store(FILE)",
+			"busy_timeout(5000)",
+			"wal_autocheckpoint(1000)",
+			"query_only(ON)",
+		}
+	}
+	return []string{
 		"journal_mode(WAL)",
 		"synchronous(NORMAL)",
 		"foreign_keys(ON)",
-		"cache_size(-8192)",
+		"cache_size(-16384)",
 		"mmap_size(0)",
-		"temp_store(FILE)",
+		"temp_store(MEMORY)",
 		"busy_timeout(5000)",
-		"wal_autocheckpoint(1000)",
+		"wal_autocheckpoint(4000)",
 	}
-	if readOnly {
-		pragmas = append(pragmas, "query_only(ON)")
-	}
-	return pragmas
 }
 
 func buildDSN(absPath string, readOnly bool) string {
@@ -178,6 +206,8 @@ func Open(path string, opts ...Option) (*Store, error) {
 		reader:  reader,
 		pathKey: o.pathKey,
 		now:     time.Now,
+		writeMu: make(chan struct{}, 1),
+		stmts:   make(map[string]*sql.Stmt),
 	}, nil
 }
 
@@ -307,10 +337,9 @@ CREATE TABLE symbols (
   target_id INTEGER NOT NULL
 );
 
-CREATE INDEX symbols_by_name ON symbols(ns, name_id);
+CREATE INDEX symbols_by_name ON symbols(name_id, ns);
 CREATE INDEX symbols_by_scope ON symbols(scope_id, span_start);
 CREATE INDEX symbols_by_file ON symbols(file_id, span_start);
-CREATE INDEX symbols_by_symbol_name_id ON symbols(name_id);
 
 CREATE TABLE macros (
   id INTEGER PRIMARY KEY,
@@ -381,7 +410,6 @@ CREATE TABLE relations (
 CREATE INDEX relations_by_file ON relations(file_id);
 
 CREATE TABLE occurrences (
-  id INTEGER PRIMARY KEY,
   file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
   file_order INTEGER NOT NULL,
   span_start INTEGER NOT NULL,
@@ -391,12 +419,11 @@ CREATE TABLE occurrences (
   ns INTEGER NOT NULL,
   args INTEGER NOT NULL,
   write INTEGER NOT NULL,
-  guard INTEGER NOT NULL
-);
+  guard INTEGER NOT NULL,
+  PRIMARY KEY (file_id, file_order)
+) WITHOUT ROWID;
 
-CREATE INDEX occurrences_by_file ON occurrences(file_id, file_order);
-CREATE INDEX occurrences_by_name ON occurrences(ns, name_id, file_id, file_order);
-CREATE INDEX occurrences_by_occurrence_name_id ON occurrences(name_id);
+CREATE INDEX occurrences_by_name ON occurrences(name_id, ns, file_id, file_order);
 `
 
 func schemaStatements() []string {
