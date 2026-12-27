@@ -667,10 +667,11 @@ type IndexRequest struct {
 
 // PipelineStatus is a cheap snapshot of indexer work for progress reporting.
 type PipelineStatus struct {
-	Queued    int
-	InFlight  int
-	Completed int
-	Failed    int
+	Queued        int
+	InFlight      int
+	PendingWrites int
+	Completed     int
+	Failed        int
 	// Timeout, Budget, TooLarge and OtherFailed partition Failed by failure
 	// cause: parse.StopTimeout, other parse stop reasons, parse.ErrTooLarge
 	// and everything else respectively.
