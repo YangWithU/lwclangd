@@ -2,6 +2,8 @@
   "File": 9030359832456843964,
   "Path": "c/basic.c",
   "Lang": 1,
+  "Size": 0,
+  "MtimeNS": 0,
   "ContentHash": [
     223,
     101,
@@ -1506,7 +1508,8 @@
         "End": 124
       },
       "Value": 64,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 9030359832456843964,
@@ -1529,7 +1532,8 @@
         "End": 166
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 9030359832456843964,
@@ -1549,7 +1553,8 @@
         "End": 195
       },
       "Value": 1073872896,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 9030359832456843964,
@@ -1569,7 +1574,8 @@
         "End": 238
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     }
   ],
   "Includes": [

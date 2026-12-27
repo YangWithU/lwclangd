@@ -291,6 +291,7 @@ func TestSchemaAndVersionMismatchRebuild(t *testing.T) {
 		value string
 	}{
 		{"old schema", "schema_version", "0"},
+		{"schema v3", "schema_version", "3"},
 		{"old tool", "tool_version", "legacy-tool"},
 		{"old extract", "extract_version", "legacy-extract"},
 		{"old grammar", "grammar_hash", "legacy-grammar"},
@@ -543,6 +544,9 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 		{"guardsByFile", queryGuardsByFile, []any{int64(firstFile)}, []string{"guards USING"}},
 		{"fileByID", queryFileByID, []any{int64(firstFile)}, []string{"files USING INTEGER PRIMARY KEY"}},
 		{"fileByPath", queryFileByPath, []any{"src/f000.c"}, []string{"files USING"}},
+		{"macroSetMacros", queryMacroSetMacros, []any{int64(1)}, []string{"macro_set_macros"}},
+		{"cleanupNamesSymbols", `SELECT id FROM names WHERE id IN (?) AND NOT EXISTS (SELECT 1 FROM symbols WHERE name_id = names.id)`, []any{nameID}, []string{"symbols_by_symbol_name_id"}},
+		{"cleanupNamesOccurrences", `SELECT id FROM names WHERE id IN (?) AND NOT EXISTS (SELECT 1 FROM occurrences WHERE name_id = names.id)`, []any{nameID}, []string{"occurrences_by_occurrence_name_id"}},
 	}
 	for _, tc := range cases {
 		plan := explainQuery(t, db, tc.query, tc.args...)

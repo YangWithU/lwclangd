@@ -31,6 +31,9 @@ func TestInjectedDefinesHaveNoSyntheticSymbols(t *testing.T) {
 	for _, m := range facts.Macros {
 		if m.Name == "__linux__" {
 			foundMacro = true
+			if !m.Injected || m.Span != (model.Span{}) || m.BodySpan != (model.Span{}) || m.Guard != model.NoGuard {
+				t.Fatalf("injected define fields = %+v, want Injected with zero spans and NoGuard", m)
+			}
 		}
 	}
 	if !foundMacro {

@@ -2,6 +2,8 @@
   "File": 9066839433471537117,
   "Path": "cpp/basic.cpp",
   "Lang": 2,
+  "Size": 0,
+  "MtimeNS": 0,
   "ContentHash": [
     204,
     125,
@@ -1763,7 +1765,8 @@
         "End": 53
       },
       "Value": 10,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     }
   ],
   "Includes": [

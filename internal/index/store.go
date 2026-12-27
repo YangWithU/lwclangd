@@ -23,6 +23,21 @@ type Status struct {
 	IncludesUnresolved int64
 }
 
+// FileSummary is the per-file metadata stored in the files table without the
+// file's symbols, macros, includes, guards or occurrences.
+type FileSummary struct {
+	File           model.FileID
+	Path           string
+	Lang           model.Lang
+	Size           int64
+	MtimeNS        int64
+	ContentHash    [32]byte
+	FlagsHash      [32]byte
+	ExtractVersion string
+	GrammarHash    string
+	QueryHash      string
+}
+
 // Store is the persistent file-facts index. Implementations must be safe for
 // concurrent reads and serialized writes. FileFacts returned by the store are
 // owned by the caller and must not share mutable slices with internal state.
@@ -31,10 +46,20 @@ type Store interface {
 	// transaction and strictly increases Generation on success. IDs in facts
 	// are content-derived and must be persisted unchanged.
 	ReplaceFile(ctx context.Context, facts model.FileFacts) error
+	// ReplaceFiles atomically replaces all facts in files in a single
+	// transaction and increases Generation once for the whole batch. If any
+	// facts entry is invalid or the transaction fails, nothing is persisted.
+	ReplaceFiles(ctx context.Context, files []model.FileFacts) error
 	// DeleteFile removes a file and its facts, cascading to symbols, macros,
 	// includes and guards. Deleting a missing file is a no-op.
 	DeleteFile(ctx context.Context, id model.FileID) error
 	FileFacts(ctx context.Context, id model.FileID) (model.FileFacts, error)
+	// FileSummaries returns the metadata of every indexed file ordered by
+	// path and id.
+	FileSummaries(ctx context.Context) ([]FileSummary, error)
+	// FileSummary returns the metadata of one file. A missing file returns
+	// index.ErrNotFound.
+	FileSummary(ctx context.Context, id model.FileID) (FileSummary, error)
 	FileByPath(ctx context.Context, path string) (model.FileID, bool, error)
 	AllFiles(ctx context.Context) ([]model.FileID, error)
 
@@ -52,6 +77,13 @@ type Store interface {
 		pageSize int, after OccurrenceCursor) (OccurrencePage, error)
 
 	Includes(ctx context.Context, id model.FileID) ([]model.IncludeEdge, error)
+	// FileIncludes returns the include edges of one file. A missing file
+	// returns index.ErrNotFound.
+	FileIncludes(ctx context.Context, id model.FileID) ([]model.IncludeEdge, error)
+	// ReplaceIncludes replaces the include edges of one existing file and
+	// increases Generation on success without touching any other fact table.
+	// A missing file returns index.ErrNotFound.
+	ReplaceIncludes(ctx context.Context, id model.FileID, includes []model.IncludeEdge) error
 	Includers(ctx context.Context, id model.FileID) ([]model.FileID, error)
 	// IncludesByTail and IncludesByRawNorm find raw include edges for newly
 	// added or removed headers. They return edges even when unresolved.
@@ -59,6 +91,10 @@ type Store interface {
 	IncludesByRawNorm(ctx context.Context, rawNorm string) ([]model.IncludeEdge, error)
 
 	Generation(ctx context.Context) (uint64, error)
+	// UpdateFileStat updates only files.size and files.mtime_ns. It does not
+	// change facts or bump Generation. A missing file returns
+	// index.ErrNotFound.
+	UpdateFileStat(ctx context.Context, id model.FileID, size, mtimeNS int64) error
 	Status(ctx context.Context) (Status, error)
 	Close() error
 }

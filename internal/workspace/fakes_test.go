@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"testing"
@@ -295,6 +296,33 @@ func (s *fakeStore) ReplaceFile(_ context.Context, facts model.FileFacts) error 
 	if facts.File == 0 || facts.Path == "" {
 		return model.ErrInvalid
 	}
+	s.storeFactsLocked(facts)
+	s.gen++
+	return nil
+}
+
+func (s *fakeStore) ReplaceFiles(_ context.Context, files []model.FileFacts) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return index.ErrClosed
+	}
+	for _, facts := range files {
+		if facts.File == 0 || facts.Path == "" {
+			return model.ErrInvalid
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	for _, facts := range files {
+		s.storeFactsLocked(facts)
+	}
+	s.gen++
+	return nil
+}
+
+func (s *fakeStore) storeFactsLocked(facts model.FileFacts) {
 	stored := cloneFacts(facts)
 	kept := stored.Symbols[:0]
 	for _, sym := range stored.Symbols {
@@ -320,8 +348,6 @@ func (s *fakeStore) ReplaceFile(_ context.Context, facts model.FileFacts) error 
 		}
 		s.facts[facts.File] = stored
 	}
-	s.gen++
-	return nil
 }
 
 func (s *fakeStore) DeleteFile(_ context.Context, id model.FileID) error {
@@ -377,6 +403,53 @@ func (s *fakeStore) FileByPath(_ context.Context, path string) (model.FileID, bo
 	}
 	id, ok := s.paths[PathKey(path)]
 	return id, ok, nil
+}
+
+func summaryOfFakeFacts(f model.FileFacts) index.FileSummary {
+	return index.FileSummary{
+		File:           f.File,
+		Path:           f.Path,
+		Lang:           f.Lang,
+		Size:           f.Size,
+		MtimeNS:        f.MtimeNS,
+		ContentHash:    f.ContentHash,
+		FlagsHash:      f.FlagsHash,
+		ExtractVersion: f.ExtractVersion,
+		GrammarHash:    f.GrammarHash,
+		QueryHash:      f.QueryHash,
+	}
+}
+
+func (s *fakeStore) FileSummaries(_ context.Context) ([]index.FileSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, index.ErrClosed
+	}
+	out := make([]index.FileSummary, 0, len(s.facts))
+	for _, f := range s.facts {
+		out = append(out, summaryOfFakeFacts(f))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Path != out[j].Path {
+			return out[i].Path < out[j].Path
+		}
+		return out[i].File < out[j].File
+	})
+	return out, nil
+}
+
+func (s *fakeStore) FileSummary(_ context.Context, id model.FileID) (index.FileSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return index.FileSummary{}, index.ErrClosed
+	}
+	f, ok := s.facts[id]
+	if !ok {
+		return index.FileSummary{}, fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	return summaryOfFakeFacts(f), nil
 }
 
 func (s *fakeStore) AllFiles(_ context.Context) ([]model.FileID, error) {
@@ -462,6 +535,48 @@ func (s *fakeStore) Includes(_ context.Context, id model.FileID) ([]model.Includ
 	return append([]model.IncludeEdge(nil), f.Includes...), nil
 }
 
+func (s *fakeStore) FileIncludes(_ context.Context, id model.FileID) ([]model.IncludeEdge, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, index.ErrClosed
+	}
+	f, ok := s.facts[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	return append([]model.IncludeEdge(nil), f.Includes...), nil
+}
+
+func (s *fakeStore) ReplaceIncludes(_ context.Context, id model.FileID, includes []model.IncludeEdge) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return index.ErrClosed
+	}
+	f, ok := s.facts[id]
+	if !ok {
+		return fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	kept := make([]model.IncludeEdge, len(includes))
+	copy(kept, includes)
+	for i := range kept {
+		kept[i].File = id
+		if kept[i].Resolved == 0 {
+			continue
+		}
+		if _, exists := s.facts[kept[i].Resolved]; exists {
+			continue
+		}
+		kept[i].Resolved = 0
+		kept[i].Resolution = model.ResolutionUnresolved
+	}
+	f.Includes = kept
+	s.facts[id] = f
+	s.gen++
+	return nil
+}
+
 func (s *fakeStore) Includers(_ context.Context, id model.FileID) ([]model.FileID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -526,6 +641,22 @@ func (s *fakeStore) Generation(_ context.Context) (uint64, error) {
 		return 0, index.ErrClosed
 	}
 	return s.gen, nil
+}
+
+func (s *fakeStore) UpdateFileStat(_ context.Context, id model.FileID, size, mtimeNS int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return index.ErrClosed
+	}
+	f, ok := s.facts[id]
+	if !ok {
+		return fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	f.Size = size
+	f.MtimeNS = mtimeNS
+	s.facts[id] = f
+	return nil
 }
 
 func (s *fakeStore) Status(_ context.Context) (index.Status, error) {

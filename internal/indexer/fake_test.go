@@ -3,6 +3,7 @@ package indexer
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -249,6 +250,33 @@ func (s *fakeStore) ReplaceFile(ctx context.Context, facts model.FileFacts) erro
 	return nil
 }
 
+func (s *fakeStore) ReplaceFiles(ctx context.Context, files []model.FileFacts) error {
+	if len(files) == 0 {
+		return nil
+	}
+	if s.events != nil {
+		s.events.add("store")
+	}
+	if s.replaceFn != nil {
+		for _, facts := range files {
+			if err := s.replaceFn(ctx, facts); err != nil {
+				return err
+			}
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.replaceErr != nil {
+		return s.replaceErr
+	}
+	for _, facts := range files {
+		s.replaceCalls++
+		s.files[facts.File] = cloneFacts(facts)
+	}
+	s.generation++
+	return nil
+}
+
 func (s *fakeStore) DeleteFile(_ context.Context, id model.FileID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -284,6 +312,47 @@ func (s *fakeStore) FileByPath(context.Context, string) (model.FileID, bool, err
 	return 0, false, nil
 }
 
+func summaryOfFacts(f model.FileFacts) index.FileSummary {
+	return index.FileSummary{
+		File:           f.File,
+		Path:           f.Path,
+		Lang:           f.Lang,
+		Size:           f.Size,
+		MtimeNS:        f.MtimeNS,
+		ContentHash:    f.ContentHash,
+		FlagsHash:      f.FlagsHash,
+		ExtractVersion: f.ExtractVersion,
+		GrammarHash:    f.GrammarHash,
+		QueryHash:      f.QueryHash,
+	}
+}
+
+func (s *fakeStore) FileSummaries(context.Context) ([]index.FileSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]index.FileSummary, 0, len(s.files))
+	for _, f := range s.files {
+		out = append(out, summaryOfFacts(f))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Path != out[j].Path {
+			return out[i].Path < out[j].Path
+		}
+		return out[i].File < out[j].File
+	})
+	return out, nil
+}
+
+func (s *fakeStore) FileSummary(_ context.Context, id model.FileID) (index.FileSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.files[id]
+	if !ok {
+		return index.FileSummary{}, fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	return summaryOfFacts(f), nil
+}
+
 func (s *fakeStore) AllFiles(context.Context) ([]model.FileID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -314,6 +383,42 @@ func (s *fakeStore) Includes(context.Context, model.FileID) ([]model.IncludeEdge
 	return nil, nil
 }
 
+func (s *fakeStore) FileIncludes(_ context.Context, id model.FileID) ([]model.IncludeEdge, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.files[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	return append([]model.IncludeEdge(nil), f.Includes...), nil
+}
+
+func (s *fakeStore) ReplaceIncludes(_ context.Context, id model.FileID, includes []model.IncludeEdge) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.files[id]
+	if !ok {
+		return fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	kept := make([]model.IncludeEdge, len(includes))
+	copy(kept, includes)
+	for i := range kept {
+		kept[i].File = id
+		if kept[i].Resolved == 0 {
+			continue
+		}
+		if _, exists := s.files[kept[i].Resolved]; exists {
+			continue
+		}
+		kept[i].Resolved = 0
+		kept[i].Resolution = model.ResolutionUnresolved
+	}
+	f.Includes = kept
+	s.files[id] = f
+	s.generation++
+	return nil
+}
+
 func (s *fakeStore) Includers(context.Context, model.FileID) ([]model.FileID, error) {
 	return nil, nil
 }
@@ -330,6 +435,19 @@ func (s *fakeStore) Generation(context.Context) (uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.generation, nil
+}
+
+func (s *fakeStore) UpdateFileStat(_ context.Context, id model.FileID, size, mtimeNS int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.files[id]
+	if !ok {
+		return fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+	}
+	f.Size = size
+	f.MtimeNS = mtimeNS
+	s.files[id] = f
+	return nil
 }
 
 func (s *fakeStore) Status(context.Context) (index.Status, error) {
