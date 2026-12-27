@@ -31,5 +31,6 @@
 | [0015](0015-cache-dir-isolation.md) | 缓存目录与测试隔离 | 已接受 | 2026-12-27 | 原 P4-010 |
 | [0016](0016-cache-layout-lifecycle.md) | 缓存目录布局与生命周期 | 已接受 | 2026-12-27 | ADR-0015 / M0-Pre，设计见 `docs/CACHE_LAYOUT_DESIGN.md` |
 | [0017](0017-benchmark-tooling-and-metrics.md) | 基准语料、运行指标与性能剖析 | 已接受 | 2026-12-27 | M0，设计见 `docs/BENCHMARK_DESIGN.md` |
+| [0018](0018-index-write-path.md) | 索引写入路径与启动热路径（M1 实现决策） | 已接受 | 2026-12-27 | ADR-0008 / ADR-0014 / M1，设计见 `docs/INDEX_WRITE_DESIGN.md` |
 
 第一、二期的其余历史决策仍保留在 `docs/IMPLEMENTATION_MAP.md` 的 D 表中；后续触碰这些决策时，新建 ADR 并标注与旧 D 编号的关系。

@@ -131,6 +131,8 @@
 
 ### M1 索引吞吐与写入路径（P0，必修 1）
 
+设计：`docs/INDEX_WRITE_DESIGN.md`；实现决策：ADR-0018。
+
 - `[index] jobs` / `--jobs`：解析/提取 worker 可配置；默认自动 `max(1, NumCPU-1)`；SQLite 单写线程独立于解析 worker；
 - 消除每文件 `cleanupNames` 的全表扫描（批量清理/延迟清理/引用计数方案实现前评估）；
 - 跨文件批量事务（如 32～64 文件或 50～100 ms 窗口），批量插入，减少逐条 SQL；
