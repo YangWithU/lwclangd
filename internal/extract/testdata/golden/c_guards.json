@@ -77,7 +77,7 @@
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
     {
-      "ID": 1256527081232108526,
+      "ID": 10973358004938151417,
       "File": 8550055163597424799,
       "Name": "GUARDS_H",
       "QualifiedName": "GUARDS_H",
@@ -114,7 +114,7 @@
       "Guard": -1
     },
     {
-      "ID": 6370990841892267905,
+      "ID": 15945598976866448019,
       "File": 8550055163597424799,
       "Name": "D",
       "QualifiedName": "D",
@@ -151,7 +151,7 @@
       "Guard": -1
     },
     {
-      "ID": 10553323487312018994,
+      "ID": 13762882604853937830,
       "File": 8550055163597424799,
       "Name": "yes_d",
       "QualifiedName": "yes_d",
@@ -188,7 +188,7 @@
       "Guard": 1
     },
     {
-      "ID": 17577412784130635492,
+      "ID": 18392935857453612200,
       "File": 8550055163597424799,
       "Name": "no_d",
       "QualifiedName": "no_d",
@@ -225,7 +225,7 @@
       "Guard": 3
     },
     {
-      "ID": 1416540074844991420,
+      "ID": 6799228162989344545,
       "File": 8550055163597424799,
       "Name": "sc_true",
       "QualifiedName": "sc_true",
@@ -262,7 +262,7 @@
       "Guard": 5
     },
     {
-      "ID": 10006530200707939675,
+      "ID": 14958404676927321752,
       "File": 8550055163597424799,
       "Name": "sc_false",
       "QualifiedName": "sc_false",
@@ -299,7 +299,7 @@
       "Guard": 7
     },
     {
-      "ID": 75691875107658810,
+      "ID": 6867352519646403718,
       "File": 8550055163597424799,
       "Name": "branch_unknown",
       "QualifiedName": "branch_unknown",
@@ -336,7 +336,7 @@
       "Guard": 9
     },
     {
-      "ID": 2974955659753763917,
+      "ID": 9113647420033870611,
       "File": 8550055163597424799,
       "Name": "branch_dead",
       "QualifiedName": "branch_dead",
@@ -373,7 +373,7 @@
       "Guard": 10
     },
     {
-      "ID": 8353364350503353181,
+      "ID": 15808771251101237127,
       "File": 8550055163597424799,
       "Name": "branch_else",
       "QualifiedName": "branch_else",
@@ -410,7 +410,7 @@
       "Guard": 11
     },
     {
-      "ID": 4507318320864564944,
+      "ID": 1476266957743475260,
       "File": 8550055163597424799,
       "Name": "DEAD_MACRO",
       "QualifiedName": "DEAD_MACRO",
@@ -447,7 +447,7 @@
       "Guard": 13
     },
     {
-      "ID": 12925979506219057838,
+      "ID": 11474184436582183102,
       "File": 8550055163597424799,
       "Name": "dead_symbol",
       "QualifiedName": "dead_symbol",
@@ -484,7 +484,7 @@
       "Guard": 13
     },
     {
-      "ID": 319349703775903708,
+      "ID": 14230866066451756131,
       "File": 8550055163597424799,
       "Name": "maybe_dead",
       "QualifiedName": "maybe_dead",

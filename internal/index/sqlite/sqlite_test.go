@@ -53,7 +53,7 @@ func testFacts(path string, symbols int) model.FileFacts {
 		span := model.Span{Start: start, End: start + 12}
 		sig := "()"
 		facts.Symbols = append(facts.Symbols, model.Symbol{
-			ID:            model.ComputeSymbolID(fid, model.SymbolFunction, name, sig, span),
+			ID:            model.ComputeSymbolID(fid, model.SymbolFunction, name, sig, span, span),
 			File:          fid,
 			Name:          name,
 			QualifiedName: name,
@@ -499,7 +499,7 @@ func TestQueryPlansUseIndexes(t *testing.T) {
 		facts := testFacts(path, 5)
 		facts.Symbols[0].Name = "shared"
 		facts.Symbols[0].QualifiedName = "shared"
-		facts.Symbols[0].ID = model.ComputeSymbolID(facts.File, model.SymbolFunction, "shared", "()", facts.Symbols[0].Span)
+		facts.Symbols[0].ID = model.ComputeSymbolID(facts.File, model.SymbolFunction, "shared", "()", facts.Symbols[0].Span, facts.Symbols[0].Span)
 		facts.Includes = append(facts.Includes, model.IncludeEdge{
 			File:       facts.File,
 			Line:       1,
@@ -1109,7 +1109,7 @@ func TestPathKeyAndNameCase(t *testing.T) {
 			start := uint32(10 + i*20)
 			span := model.Span{Start: start, End: start + 10}
 			facts.Symbols = append(facts.Symbols, model.Symbol{
-				ID:            model.ComputeSymbolID(facts.File, model.SymbolVariable, name, "", span),
+				ID:            model.ComputeSymbolID(facts.File, model.SymbolVariable, name, "", span, span),
 				File:          facts.File,
 				Name:          name,
 				QualifiedName: name,
@@ -1195,7 +1195,7 @@ func TestDBSizeSanity(t *testing.T) {
 			name := fmt.Sprintf("edit%d_%04d", i, j)
 			f.Symbols[j].Name = name
 			f.Symbols[j].QualifiedName = name
-			f.Symbols[j].ID = model.ComputeSymbolID(f.File, model.SymbolFunction, name, "()", f.Symbols[j].Span)
+			f.Symbols[j].ID = model.ComputeSymbolID(f.File, model.SymbolFunction, name, "()", f.Symbols[j].Span, f.Symbols[j].Span)
 		}
 		f.ContentHash = testHash(fmt.Sprintf("churn:%d", i))
 		mustReplaceTest(t, store, f)

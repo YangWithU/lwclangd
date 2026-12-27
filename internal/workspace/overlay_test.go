@@ -16,7 +16,7 @@ func seedDiskFacts(t *testing.T, store *fakeStore, path, content string, symbols
 	for i := range symbols {
 		symbols[i].File = id
 		if symbols[i].ID == 0 {
-			symbols[i].ID = model.ComputeSymbolID(id, symbols[i].Kind, symbols[i].QualifiedName, symbols[i].Signature, symbols[i].Span)
+			symbols[i].ID = model.ComputeSymbolID(id, symbols[i].Kind, symbols[i].QualifiedName, symbols[i].Signature, symbols[i].Span, symbols[i].Span)
 		}
 	}
 	facts := model.FileFacts{

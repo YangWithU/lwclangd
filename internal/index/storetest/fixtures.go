@@ -68,7 +68,7 @@ func makeSymbol(fid model.FileID, scope model.ScopeID, ns model.NameSpace, kind 
 	if qualified == "" {
 		qualified = name
 	}
-	id := model.ComputeSymbolID(fid, kind, qualified, signature, span)
+	id := model.ComputeSymbolID(fid, kind, qualified, signature, span, span)
 	endName := start + uint32(len(name))
 	if endName == start {
 		endName = start + 1

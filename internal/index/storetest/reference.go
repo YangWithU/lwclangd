@@ -331,7 +331,7 @@ func randomFacts(r *detRNG, path string, existing []model.FileID) model.FileFact
 		start := uint32(100 + i*37)
 		span := model.Span{Start: start, End: start + 20}
 		sym := model.Symbol{
-			ID:            model.ComputeSymbolID(facts.File, kind, qualified, signature, span),
+			ID:            model.ComputeSymbolID(facts.File, kind, qualified, signature, span, span),
 			File:          facts.File,
 			Name:          name,
 			QualifiedName: qualified,

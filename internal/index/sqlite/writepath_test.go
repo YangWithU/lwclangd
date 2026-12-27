@@ -320,7 +320,7 @@ func TestCandidateNameCleanupChunked(t *testing.T) {
 	keep := testFacts("src/keep.c", 1)
 	keep.Symbols[0].Name = "sym0005"
 	keep.Symbols[0].QualifiedName = "sym0005"
-	keep.Symbols[0].ID = model.ComputeSymbolID(keep.File, model.SymbolFunction, "sym0005", keep.Symbols[0].Signature, keep.Symbols[0].Span)
+	keep.Symbols[0].ID = model.ComputeSymbolID(keep.File, model.SymbolFunction, "sym0005", keep.Symbols[0].Signature, keep.Symbols[0].Span, keep.Symbols[0].Span)
 	mustReplaceTest(t, store, big)
 	mustReplaceTest(t, store, keep)
 

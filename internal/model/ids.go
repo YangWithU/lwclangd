@@ -21,8 +21,9 @@ func ComputeFileID(pathKey string) FileID {
 
 // ComputeSymbolID derives a nonzero SymbolID from a file and symbol identity.
 // Span disambiguates multiple declarations with the same qualified name and
-// signature (for example overloads).
-func ComputeSymbolID(file FileID, kind SymbolKind, qualifiedName, signature string, span Span) SymbolID {
+// signature (for example overloads); nameSpan keeps error-recovered
+// declarators that share one enclosing span distinct.
+func ComputeSymbolID(file FileID, kind SymbolKind, qualifiedName, signature string, span, nameSpan Span) SymbolID {
 	h := sha256.New()
 	var buf [8]byte
 	binary.BigEndian.PutUint64(buf[:], uint64(file))
@@ -35,6 +36,9 @@ func ComputeSymbolID(file FileID, kind SymbolKind, qualifiedName, signature stri
 	h.Write([]byte{0})
 	binary.BigEndian.PutUint32(buf[:4], span.Start)
 	binary.BigEndian.PutUint32(buf[4:8], span.End)
+	h.Write(buf[:])
+	binary.BigEndian.PutUint32(buf[:4], nameSpan.Start)
+	binary.BigEndian.PutUint32(buf[4:8], nameSpan.End)
 	h.Write(buf[:])
 	sum := h.Sum(nil)
 	v := binary.BigEndian.Uint64(sum[:8])

@@ -217,7 +217,7 @@ func (st *extractState) addSymbol(sym model.Symbol) model.SymbolID {
 	if sym.Origin == model.OriginUnknown {
 		sym.Origin = model.OriginSyntactic
 	}
-	sym.ID = model.ComputeSymbolID(st.file, sym.Kind, sym.QualifiedName, sym.Signature, sym.Span)
+	sym.ID = model.ComputeSymbolID(st.file, sym.Kind, sym.QualifiedName, sym.Signature, sym.Span, sym.NameSpan)
 	st.symbols = append(st.symbols, sym)
 	return sym.ID
 }

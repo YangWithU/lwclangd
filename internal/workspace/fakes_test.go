@@ -253,7 +253,7 @@ func defaultOverlayFacts(req model.IndexRequest) model.FileFacts {
 		FlagsHash:   req.FlagsHash,
 	}
 	local := model.Symbol{
-		ID:            model.ComputeSymbolID(req.File, model.SymbolVariable, "overlay_local", "", model.Span{Start: 0, End: 4}),
+		ID:            model.ComputeSymbolID(req.File, model.SymbolVariable, "overlay_local", "", model.Span{Start: 0, End: 4}, model.Span{Start: 0, End: 4}),
 		File:          req.File,
 		Name:          "overlay_local",
 		QualifiedName: "overlay_local",

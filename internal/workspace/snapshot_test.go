@@ -49,14 +49,14 @@ func TestSnapshotMergeIncludesAndGeneration(t *testing.T) {
 		NS: model.NameSpaceOrdinary, Guard: model.NoGuard,
 		Span: model.Span{Start: 4, End: 10},
 	}
-	diskSharedA.ID = model.ComputeSymbolID(idA, diskSharedA.Kind, diskSharedA.QualifiedName, "", diskSharedA.Span)
+	diskSharedA.ID = model.ComputeSymbolID(idA, diskSharedA.Kind, diskSharedA.QualifiedName, "", diskSharedA.Span, diskSharedA.Span)
 	diskSharedA.File = idA
 	sharedB := model.Symbol{
 		Name: "shared", QualifiedName: "shared", Kind: model.SymbolFunction,
 		NS: model.NameSpaceOrdinary, Guard: model.NoGuard,
 		Span: model.Span{Start: 4, End: 10},
 	}
-	sharedB.ID = model.ComputeSymbolID(idB, sharedB.Kind, sharedB.QualifiedName, "", sharedB.Span)
+	sharedB.ID = model.ComputeSymbolID(idB, sharedB.Kind, sharedB.QualifiedName, "", sharedB.Span, sharedB.Span)
 	sharedB.File = idB
 
 	store.putFacts(t, model.FileFacts{
@@ -75,13 +75,13 @@ func TestSnapshotMergeIncludesAndGeneration(t *testing.T) {
 		NS: model.NameSpaceOrdinary, Guard: model.NoGuard,
 		Span: model.Span{Start: 20, End: 26},
 	}
-	overlayShared.ID = model.ComputeSymbolID(idA, overlayShared.Kind, overlayShared.QualifiedName, "", overlayShared.Span)
+	overlayShared.ID = model.ComputeSymbolID(idA, overlayShared.Kind, overlayShared.QualifiedName, "", overlayShared.Span, overlayShared.Span)
 	localA := model.Symbol{
 		Name: "local_a", QualifiedName: "local_a", Kind: model.SymbolVariable,
 		NS: model.NameSpaceOrdinary, Guard: model.NoGuard,
 		Span: model.Span{Start: 30, End: 37}, Flags: model.FlagLocal,
 	}
-	localA.ID = model.ComputeSymbolID(idA, localA.Kind, localA.QualifiedName, "", localA.Span)
+	localA.ID = model.ComputeSymbolID(idA, localA.Kind, localA.QualifiedName, "", localA.Span, localA.Span)
 	fp.factsFn = func(req model.IndexRequest) (model.FileFacts, error) {
 		return model.FileFacts{
 			File:    req.File,

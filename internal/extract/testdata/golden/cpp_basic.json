@@ -77,7 +77,7 @@
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
     {
-      "ID": 9433055377602461086,
+      "ID": 15378750620323324820,
       "File": 9066839433471537117,
       "Name": "demo",
       "QualifiedName": "demo",
@@ -114,7 +114,7 @@
       "Guard": -1
     },
     {
-      "ID": 15904277075153645574,
+      "ID": 9541600923716396353,
       "File": 9066839433471537117,
       "Name": "LIMIT",
       "QualifiedName": "LIMIT",
@@ -151,7 +151,7 @@
       "Guard": -1
     },
     {
-      "ID": 9106824227892109018,
+      "ID": 5370981166849800197,
       "File": 9066839433471537117,
       "Name": "Size",
       "QualifiedName": "demo::Size",
@@ -188,7 +188,7 @@
       "Guard": -1
     },
     {
-      "ID": 6877498857945073296,
+      "ID": 17494030160143980752,
       "File": 9066839433471537117,
       "Name": "Mode",
       "QualifiedName": "demo::Mode",
@@ -225,7 +225,7 @@
       "Guard": -1
     },
     {
-      "ID": 17889356518329243857,
+      "ID": 8334560681587086513,
       "File": 9066839433471537117,
       "Name": "Fast",
       "QualifiedName": "demo::Mode::Fast",
@@ -246,7 +246,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Mode",
-        "Target": 6877498857945073296,
+        "Target": 17494030160143980752,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -262,7 +262,7 @@
       "Guard": -1
     },
     {
-      "ID": 17183587407930988422,
+      "ID": 4767298174593043736,
       "File": 9066839433471537117,
       "Name": "Slow",
       "QualifiedName": "demo::Mode::Slow",
@@ -283,7 +283,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Mode",
-        "Target": 6877498857945073296,
+        "Target": 17494030160143980752,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -299,7 +299,7 @@
       "Guard": -1
     },
     {
-      "ID": 741042521015940705,
+      "ID": 6465136554315658484,
       "File": 9066839433471537117,
       "Name": "Widget",
       "QualifiedName": "demo::Widget",
@@ -336,7 +336,7 @@
       "Guard": -1
     },
     {
-      "ID": 13431022505423155065,
+      "ID": 17648116324316083817,
       "File": 9066839433471537117,
       "Name": "Widget",
       "QualifiedName": "demo::Widget::Widget",
@@ -395,7 +395,7 @@
       "Guard": -1
     },
     {
-      "ID": 767828314246334052,
+      "ID": 15901696799513826873,
       "File": 9066839433471537117,
       "Name": "value",
       "QualifiedName": "demo::Widget::Widget::value",
@@ -432,7 +432,7 @@
       "Guard": -1
     },
     {
-      "ID": 15380348898150063348,
+      "ID": 7811177432135646792,
       "File": 9066839433471537117,
       "Name": "~Widget",
       "QualifiedName": "demo::Widget::~Widget",
@@ -479,7 +479,7 @@
       "Guard": -1
     },
     {
-      "ID": 8340373652781900239,
+      "ID": 13105873284712068482,
       "File": 9066839433471537117,
       "Name": "value",
       "QualifiedName": "demo::Widget::value",
@@ -526,7 +526,7 @@
       "Guard": -1
     },
     {
-      "ID": 10403520731442016875,
+      "ID": 71205813552837855,
       "File": 9066839433471537117,
       "Name": "draw",
       "QualifiedName": "demo::Widget::draw",
@@ -585,7 +585,7 @@
       "Guard": -1
     },
     {
-      "ID": 13836619935419602336,
+      "ID": 14859021520807267748,
       "File": 9066839433471537117,
       "Name": "scale",
       "QualifiedName": "demo::Widget::draw::scale",
@@ -622,7 +622,7 @@
       "Guard": -1
     },
     {
-      "ID": 6956415606780235706,
+      "ID": 5631308054278083655,
       "File": 9066839433471537117,
       "Name": "value_",
       "QualifiedName": "demo::Widget::value_",
@@ -659,7 +659,7 @@
       "Guard": -1
     },
     {
-      "ID": 7874613119158409291,
+      "ID": 15369409882449331219,
       "File": 9066839433471537117,
       "Name": "Widget",
       "QualifiedName": "demo::Widget::Widget",
@@ -718,7 +718,7 @@
       "Guard": -1
     },
     {
-      "ID": 2671289486373182142,
+      "ID": 13548010443927387907,
       "File": 9066839433471537117,
       "Name": "value",
       "QualifiedName": "demo::Widget::Widget::value",
@@ -755,7 +755,7 @@
       "Guard": -1
     },
     {
-      "ID": 8737537316537453786,
+      "ID": 13360813840849100380,
       "File": 9066839433471537117,
       "Name": "~Widget",
       "QualifiedName": "demo::Widget::~Widget",
@@ -802,7 +802,7 @@
       "Guard": -1
     },
     {
-      "ID": 16403563929477558579,
+      "ID": 2842483064475009498,
       "File": 9066839433471537117,
       "Name": "value",
       "QualifiedName": "demo::Widget::value",
@@ -849,7 +849,7 @@
       "Guard": -1
     },
     {
-      "ID": 3072361558945864152,
+      "ID": 11611384323524153991,
       "File": 9066839433471537117,
       "Name": "draw",
       "QualifiedName": "demo::Widget::draw",
@@ -908,7 +908,7 @@
       "Guard": -1
     },
     {
-      "ID": 11982115838302085157,
+      "ID": 12087158802453839400,
       "File": 9066839433471537117,
       "Name": "scale",
       "QualifiedName": "demo::Widget::draw::scale",
@@ -945,7 +945,7 @@
       "Guard": -1
     },
     {
-      "ID": 15702191857264710467,
+      "ID": 4110392632855790160,
       "File": 9066839433471537117,
       "Name": "local",
       "QualifiedName": "demo::Widget::draw::local",
@@ -982,7 +982,7 @@
       "Guard": -1
     },
     {
-      "ID": 14275693543592460187,
+      "ID": 8901144458748475524,
       "File": 9066839433471537117,
       "Name": "max_value",
       "QualifiedName": "demo::max_value",
@@ -1052,7 +1052,7 @@
       "Guard": -1
     },
     {
-      "ID": 4733249456422355175,
+      "ID": 15315945345116577690,
       "File": 9066839433471537117,
       "Name": "a",
       "QualifiedName": "demo::max_value::a",
@@ -1089,7 +1089,7 @@
       "Guard": -1
     },
     {
-      "ID": 3154388991587750533,
+      "ID": 13432140398477829784,
       "File": 9066839433471537117,
       "Name": "b",
       "QualifiedName": "demo::max_value::b",
@@ -1126,7 +1126,7 @@
       "Guard": -1
     },
     {
-      "ID": 14381215317711243710,
+      "ID": 6265663390913357900,
       "File": 9066839433471537117,
       "Name": "Node",
       "QualifiedName": "demo::Node",
@@ -1163,7 +1163,7 @@
       "Guard": -1
     },
     {
-      "ID": 15259542560635386469,
+      "ID": 4423772320358291536,
       "File": 9066839433471537117,
       "Name": "id",
       "QualifiedName": "demo::Node::id",
@@ -1200,7 +1200,7 @@
       "Guard": -1
     },
     {
-      "ID": 5674518687355295070,
+      "ID": 17119267827478962089,
       "File": 9066839433471537117,
       "Name": "weight",
       "QualifiedName": "demo::Node::weight",
@@ -1237,7 +1237,7 @@
       "Guard": -1
     },
     {
-      "ID": 15556081774816283491,
+      "ID": 18365351511554418512,
       "File": 9066839433471537117,
       "Name": "run",
       "QualifiedName": "demo::run",
@@ -1279,7 +1279,7 @@
             "Elem": {
               "Kind": 2,
               "Name": "Widget",
-              "Target": 741042521015940705,
+              "Target": 6465136554315658484,
               "Elem": null,
               "Ret": null,
               "Params": null,
@@ -1300,7 +1300,7 @@
             "Elem": {
               "Kind": 2,
               "Name": "Node",
-              "Target": 14381215317711243710,
+              "Target": 6265663390913357900,
               "Elem": null,
               "Ret": null,
               "Params": null,
@@ -1327,7 +1327,7 @@
       "Guard": -1
     },
     {
-      "ID": 3853333413603236940,
+      "ID": 12501246018991163866,
       "File": 9066839433471537117,
       "Name": "w",
       "QualifiedName": "demo::run::w",
@@ -1352,7 +1352,7 @@
         "Elem": {
           "Kind": 2,
           "Name": "Widget",
-          "Target": 741042521015940705,
+          "Target": 6465136554315658484,
           "Elem": null,
           "Ret": null,
           "Params": null,
@@ -1374,7 +1374,7 @@
       "Guard": -1
     },
     {
-      "ID": 4619042778825496058,
+      "ID": 5096161474657690269,
       "File": 9066839433471537117,
       "Name": "n",
       "QualifiedName": "demo::run::n",
@@ -1399,7 +1399,7 @@
         "Elem": {
           "Kind": 2,
           "Name": "Node",
-          "Target": 14381215317711243710,
+          "Target": 6265663390913357900,
           "Elem": null,
           "Ret": null,
           "Params": null,
@@ -1421,7 +1421,7 @@
       "Guard": -1
     },
     {
-      "ID": 2870860266150869940,
+      "ID": 5275120822814143261,
       "File": 9066839433471537117,
       "Name": "v",
       "QualifiedName": "demo::run::v",
@@ -1458,7 +1458,7 @@
       "Guard": -1
     },
     {
-      "ID": 7437793908440067347,
+      "ID": 14281950654531427760,
       "File": 9066839433471537117,
       "Name": "m",
       "QualifiedName": "demo::run::m",
@@ -1495,7 +1495,7 @@
       "Guard": -1
     },
     {
-      "ID": 4543630001097260531,
+      "ID": 1137476630038900004,
       "File": 9066839433471537117,
       "Name": "text",
       "QualifiedName": "demo::run::text",
@@ -1542,7 +1542,7 @@
       "Guard": -1
     },
     {
-      "ID": 8554555187515984918,
+      "ID": 957583738362469160,
       "File": 9066839433471537117,
       "Name": "after_namespace",
       "QualifiedName": "after_namespace",

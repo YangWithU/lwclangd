@@ -77,7 +77,7 @@
   "QueryHash": "lwclangd-queries-v1",
   "Symbols": [
     {
-      "ID": 7274739458115865785,
+      "ID": 8001477762145745720,
       "File": 9030359832456843964,
       "Name": "BUFFER_SIZE",
       "QualifiedName": "BUFFER_SIZE",
@@ -114,7 +114,7 @@
       "Guard": -1
     },
     {
-      "ID": 6392204143518323616,
+      "ID": 9697759058495502137,
       "File": 9030359832456843964,
       "Name": "MAX",
       "QualifiedName": "MAX",
@@ -151,7 +151,7 @@
       "Guard": -1
     },
     {
-      "ID": 9875618974637857071,
+      "ID": 11405383791667210089,
       "File": 9030359832456843964,
       "Name": "GPIO_BASE",
       "QualifiedName": "GPIO_BASE",
@@ -188,7 +188,7 @@
       "Guard": -1
     },
     {
-      "ID": 9217569054670713426,
+      "ID": 2143644242157133133,
       "File": 9030359832456843964,
       "Name": "GPIOA",
       "QualifiedName": "GPIOA",
@@ -225,7 +225,7 @@
       "Guard": -1
     },
     {
-      "ID": 3361027638786291,
+      "ID": 8193316671653362119,
       "File": 9030359832456843964,
       "Name": "Point",
       "QualifiedName": "Point",
@@ -246,7 +246,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Point",
-        "Target": 7355587962857191238,
+        "Target": 7511226907464057634,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -254,7 +254,7 @@
         "Quals": 0,
         "UnknownWhy": 0
       },
-      "Target": 7355587962857191238,
+      "Target": 7511226907464057634,
       "USR": "",
       "Flags": 72,
       "Linkage": 0,
@@ -262,7 +262,7 @@
       "Guard": -1
     },
     {
-      "ID": 7355587962857191238,
+      "ID": 7511226907464057634,
       "File": 9030359832456843964,
       "Name": "Point",
       "QualifiedName": "Point",
@@ -299,7 +299,7 @@
       "Guard": -1
     },
     {
-      "ID": 49310725553426477,
+      "ID": 6661433556596862718,
       "File": 9030359832456843964,
       "Name": "x",
       "QualifiedName": "Point::x",
@@ -336,7 +336,7 @@
       "Guard": -1
     },
     {
-      "ID": 4998581425094065269,
+      "ID": 5209020304758743296,
       "File": 9030359832456843964,
       "Name": "y",
       "QualifiedName": "Point::y",
@@ -373,7 +373,7 @@
       "Guard": -1
     },
     {
-      "ID": 10114249033252137370,
+      "ID": 3159690380463421499,
       "File": 9030359832456843964,
       "Name": "Widget",
       "QualifiedName": "Widget",
@@ -410,7 +410,7 @@
       "Guard": -1
     },
     {
-      "ID": 12223366385191347692,
+      "ID": 3671353038099322452,
       "File": 9030359832456843964,
       "Name": "origin",
       "QualifiedName": "Widget::origin",
@@ -431,7 +431,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Point",
-        "Target": 3361027638786291,
+        "Target": 8193316671653362119,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -447,7 +447,7 @@
       "Guard": -1
     },
     {
-      "ID": 15113044381764324803,
+      "ID": 15548621210006601315,
       "File": 9030359832456843964,
       "Name": "callback",
       "QualifiedName": "Widget::callback",
@@ -516,7 +516,7 @@
       "Guard": -1
     },
     {
-      "ID": 9287867549879373091,
+      "ID": 13163323256716166555,
       "File": 9030359832456843964,
       "Name": "Color",
       "QualifiedName": "Color",
@@ -537,7 +537,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Color",
-        "Target": 5047184244196325229,
+        "Target": 4811543636261344074,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -545,7 +545,7 @@
         "Quals": 0,
         "UnknownWhy": 0
       },
-      "Target": 5047184244196325229,
+      "Target": 4811543636261344074,
       "USR": "",
       "Flags": 72,
       "Linkage": 0,
@@ -553,7 +553,7 @@
       "Guard": -1
     },
     {
-      "ID": 5047184244196325229,
+      "ID": 4811543636261344074,
       "File": 9030359832456843964,
       "Name": "Color",
       "QualifiedName": "Color",
@@ -590,7 +590,7 @@
       "Guard": -1
     },
     {
-      "ID": 13286784223190177761,
+      "ID": 16342661102897858912,
       "File": 9030359832456843964,
       "Name": "COLOR_RED",
       "QualifiedName": "Color::COLOR_RED",
@@ -611,7 +611,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Color",
-        "Target": 5047184244196325229,
+        "Target": 4811543636261344074,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -627,7 +627,7 @@
       "Guard": -1
     },
     {
-      "ID": 6234611506722748742,
+      "ID": 10246726616829227011,
       "File": 9030359832456843964,
       "Name": "COLOR_GREEN",
       "QualifiedName": "Color::COLOR_GREEN",
@@ -648,7 +648,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Color",
-        "Target": 5047184244196325229,
+        "Target": 4811543636261344074,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -664,7 +664,7 @@
       "Guard": -1
     },
     {
-      "ID": 9169994988425384102,
+      "ID": 13362914773717683344,
       "File": 9030359832456843964,
       "Name": "COLOR_BLUE",
       "QualifiedName": "Color::COLOR_BLUE",
@@ -685,7 +685,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Color",
-        "Target": 5047184244196325229,
+        "Target": 4811543636261344074,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -701,7 +701,7 @@
       "Guard": -1
     },
     {
-      "ID": 1784925775507661606,
+      "ID": 10027532577130999943,
       "File": 9030359832456843964,
       "Name": "add",
       "QualifiedName": "add",
@@ -771,7 +771,7 @@
       "Guard": -1
     },
     {
-      "ID": 9913598695581880032,
+      "ID": 1653505426863723030,
       "File": 9030359832456843964,
       "Name": "a",
       "QualifiedName": "add::a",
@@ -808,7 +808,7 @@
       "Guard": -1
     },
     {
-      "ID": 11087398439542510067,
+      "ID": 10812860563717734396,
       "File": 9030359832456843964,
       "Name": "b",
       "QualifiedName": "add::b",
@@ -845,7 +845,7 @@
       "Guard": -1
     },
     {
-      "ID": 3034945530529524354,
+      "ID": 654491816118491954,
       "File": 9030359832456843964,
       "Name": "sum",
       "QualifiedName": "add::sum",
@@ -882,7 +882,7 @@
       "Guard": -1
     },
     {
-      "ID": 1306293047043558178,
+      "ID": 17896912118940609637,
       "File": 9030359832456843964,
       "Name": "g_name",
       "QualifiedName": "g_name",
@@ -929,7 +929,7 @@
       "Guard": -1
     },
     {
-      "ID": 258407979674992595,
+      "ID": 14169258981511517013,
       "File": 9030359832456843964,
       "Name": "use_widget",
       "QualifiedName": "use_widget",
@@ -971,7 +971,7 @@
             "Elem": {
               "Kind": 2,
               "Name": "Widget",
-              "Target": 10114249033252137370,
+              "Target": 3159690380463421499,
               "Elem": null,
               "Ret": null,
               "Params": null,
@@ -992,7 +992,7 @@
             "Elem": {
               "Kind": 2,
               "Name": "Point",
-              "Target": 3361027638786291,
+              "Target": 8193316671653362119,
               "Elem": null,
               "Ret": null,
               "Params": null,
@@ -1019,7 +1019,7 @@
       "Guard": -1
     },
     {
-      "ID": 3567977061083369919,
+      "ID": 8210001212295808648,
       "File": 9030359832456843964,
       "Name": "w",
       "QualifiedName": "use_widget::w",
@@ -1044,7 +1044,7 @@
         "Elem": {
           "Kind": 2,
           "Name": "Widget",
-          "Target": 10114249033252137370,
+          "Target": 3159690380463421499,
           "Elem": null,
           "Ret": null,
           "Params": null,
@@ -1066,7 +1066,7 @@
       "Guard": -1
     },
     {
-      "ID": 16775929721157500535,
+      "ID": 11679961799996325899,
       "File": 9030359832456843964,
       "Name": "p",
       "QualifiedName": "use_widget::p",
@@ -1091,7 +1091,7 @@
         "Elem": {
           "Kind": 2,
           "Name": "Point",
-          "Target": 3361027638786291,
+          "Target": 8193316671653362119,
           "Elem": null,
           "Ret": null,
           "Params": null,
@@ -1113,7 +1113,7 @@
       "Guard": -1
     },
     {
-      "ID": 929618308135939977,
+      "ID": 12413374529947628751,
       "File": 9030359832456843964,
       "Name": "local",
       "QualifiedName": "use_widget::local",
@@ -1134,7 +1134,7 @@
       "Type": {
         "Kind": 2,
         "Name": "Point",
-        "Target": 3361027638786291,
+        "Target": 8193316671653362119,
         "Elem": null,
         "Ret": null,
         "Params": null,
@@ -1150,7 +1150,7 @@
       "Guard": -1
     },
     {
-      "ID": 10570703174399251447,
+      "ID": 11864927679724912964,
       "File": 9030359832456843964,
       "Name": "fn",
       "QualifiedName": "use_widget::fn",
@@ -1219,7 +1219,7 @@
       "Guard": -1
     },
     {
-      "ID": 14969213254928085856,
+      "ID": 4626711207253934360,
       "File": 9030359832456843964,
       "Name": "inner",
       "QualifiedName": "use_widget::inner",
@@ -1256,7 +1256,7 @@
       "Guard": -1
     },
     {
-      "ID": 9488495718803606871,
+      "ID": 12102233933992881294,
       "File": 9030359832456843964,
       "Name": "i",
       "QualifiedName": "use_widget::i",
@@ -1293,7 +1293,7 @@
       "Guard": -1
     },
     {
-      "ID": 16871597664173307021,
+      "ID": 55711765567977731,
       "File": 9030359832456843964,
       "Name": "done",
       "QualifiedName": "use_widget::done",
@@ -1330,7 +1330,7 @@
       "Guard": -1
     },
     {
-      "ID": 18162186557114439726,
+      "ID": 1960054493706155985,
       "File": 9030359832456843964,
       "Name": "extra_feature",
       "QualifiedName": "extra_feature",

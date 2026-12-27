@@ -212,7 +212,7 @@ func TestIncludeReverseNewHeaderResolvesUnresolved(t *testing.T) {
 		Name: "main", QualifiedName: "main", Kind: model.SymbolFunction,
 		NS: model.NameSpaceOrdinary, Guard: model.NoGuard, Span: model.Span{Start: 20, End: 24},
 	}
-	keep.ID = model.ComputeSymbolID(mainID, keep.Kind, keep.QualifiedName, "", keep.Span)
+	keep.ID = model.ComputeSymbolID(mainID, keep.Kind, keep.QualifiedName, "", keep.Span, keep.Span)
 	env.store.putFacts(t, model.FileFacts{
 		File: mainID, Path: main, Lang: model.LangC,
 		Symbols: []model.Symbol{keep},
