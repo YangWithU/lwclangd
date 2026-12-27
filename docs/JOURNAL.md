@@ -22,6 +22,8 @@
 - `AGENTS.md` 新增“早期阶段原则”：根治优先、不考虑向前兼容、允许根本性重构。
 - M1 实现完成：存储层（schema 4、`ReplaceFiles`、候选 name 清理、`macro_sets`、`FileSummaries`/`FileIncludes`/`ReplaceIncludes`/`UpdateFileStat`）、索引器（单写者 + 64 文件/100 ms 批队列、批钩子、`PendingWrites`）、工作区（启动元数据预填与跳过、有界并行读、include 重解析最小路径、`jobs`/`library_max_files`）三块合并；修复符号 ID 缺少 `NameSpan` 导致的内核批量写库失败、lazy root 条目每次启动被删并重新索引、批次 5 s 超时过短导致的写入失败。
 - M1 实测（4 核单次）：synth-30000 冷 49.0 s / 峰值 2.39 GB / DB 482 MB，暖 1.3 s；Linux 内核子集冷 475.9 s / 峰值 5.83 GB / DB 4.89 GB（32833 文件、4.25M 符号、27.8M occurrences），暖 1.7 s。合成语料与暖启动达标；内核冷索引与峰值内存未达标，分别列为 M2 同期性能任务与 M2 内存目标。
+- M2 写入优化专项研究完成（独立 worktree，临时产物已清理）：预编译语句缓存 + 批量 name intern + 宏集缓存 + schema 5（`occurrences` `WITHOUT ROWID`、合并冗余索引）+ 有限 pragma + include 延迟收敛，完整内核实验值冷索引 475.9 s → 165.2 s、DB 4.90 → 3.53 GB、峰值 RSS 5.83 → 4.72 GB，符号/未解析 include/失败数与基线一致；occurrence BLOB 模型微基准写 −66%、体积 −65%，因需重写查询路径决定延后到 M4 前评估。
+- M2 计划更新：新增 ADR-0019 与 `docs/INDEX_WRITE_DESIGN.md` 第 12 节；M2 拆为批次 1 写入优化（A+C）、批次 2 内存主体、批次 3 冷热分层与查询路径。确认不做 occurrence attrs 打包、`synchronous(OFF)`、`mmap_size`、加大批次。
 - 确认 3 万 C/H 文件规模、Linux/x86_64、4 核默认并发、内存红线 1.8 GB / 空闲 1 GB；缓存目录与测试隔离修复排入 M0-Pre。
 - 手工清理 `~/.cache/lwclangd`（约 4.6 GB）及根目录旧产物 `analysis.test`、`indexer.test`、`lwclangd.exe`。
 - 第三方参考/基准仓库统一迁入 `repos/`（`repos/reference/`、`repos/benchmark/`），整体 git 忽略。

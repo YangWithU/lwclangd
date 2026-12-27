@@ -147,16 +147,30 @@
 
 状态（2026-12-27）：实现完成并通过全部门禁；实测与偏差见 `docs/INDEX_WRITE_DESIGN.md` 第 11 节。合成 3 万文件冷索引 49 s、暖启动 1.3 s 达标；Linux 内核子集暖启动 1.7 s 达标，但冷索引 476 s、峰值 RSS 5.8 GB 未达 1.1 / 1.2 目标（内存由 M2 处理，冷索引的 occurrences 写入与 include 批重解析列为 M2 同期或后续性能任务）。
 
-### M2 内存有界与冷热分层（P0，必修 2）
+### M2 写入优化、内存有界与冷热分层（P0，必修 2）
+
+依据：ADR-0019、`docs/INDEX_WRITE_DESIGN.md` 第 12 节（批次 1）、后续 `docs/MEMORY_CACHE_DESIGN.md`（批次 2、3）。
+
+#### 批次 1（先做）：写入优化（ADR-0019）
+
+- SQLite 写入路径（schema 5）：写事务预编译语句缓存、整批批量 name intern、注入宏集合缓存；`occurrences` 改 `WITHOUT ROWID` 并删 `id`/`occurrences_by_file`，`occurrences_by_name` 列序 `(name_id, ns, file_id, file_order)` 合并掉 `occurrences_by_occurrence_name_id`，`symbols_by_name` 列序 `(name_id, ns)` 合并掉 `symbols_by_symbol_name_id`；旧库直接丢弃重建；
+- 有限 pragma 调优：writer `temp_store(MEMORY)`、`cache_size(-16384)`、`wal_autocheckpoint(4000)`；保持 `synchronous(NORMAL)`、`mmap_size(0)`；
+- include 延迟收敛：批量冷索引期间推迟 include 重解析，管线排空后循环收敛（只处理仍有未解析边的文件、`Store` 新增 `UnresolvedIncludeFileIDs` / `ReplaceIncludesMany` 单事务批量替换、只 bump 一次 `generation`、`Ready` 需等收敛完成），`runIndex` 与 `serve` 初始扫描都接入；增量/服务路径保持原有批钩子；
+- 不做 occurrence BLOB 存储（延后到 M4 之前评估）、不做 attrs 打包、不启用 `synchronous(OFF)` / `mmap_size`、不改批大小。研究实验参考值：完整内核冷索引 475.9 s → 165.2 s、DB 4.90 → 3.53 GB、峰值 RSS 5.83 → 4.72 GB。
+
+#### 批次 2（内存主体）
 
 - 初始扫描分块流式提交，不再保存全量待处理文件内容；
 - 索引队列只存路径/元数据，worker 取任务再读盘；队列有界并形成背压；
 - 接入 `memory_limit_mb`：Go `GOMEMLIMIT` 软上限、热缓存预算、单文件解析内存预算；批量索引后主动释放内存；
+- 大文件/大生成头限制解析并发或单独排队；解析预算触发可见。
+
+#### 批次 3（冷热分层与查询路径）
+
 - 新增按字节预算的有界 LRU 热缓存：打开/overlay 文件 facts、当前 include 闭包 facts、近期查询/宏展开结果、行号索引、name→id 缓存；按 generation + 内容/参数哈希失效；
 - 每个请求内部缓存已加载 facts，减少 `Snapshot.File` 每文件多次 SQL 与 include 闭包重复加载；
 - LSP `session.docs` 改为有界缓存，`didClose` 释放未打开文件全文；
-- `workspace/symbol` 限制返回数量、走名称索引，不加载全仓 facts/全文；
-- 大文件/大生成头限制解析并发或单独排队；解析预算触发可见。
+- `workspace/symbol` 限制返回数量、走名称索引，不加载全仓 facts/全文。
 
 验收：满足 1.2 指标；连续导航不单调增长；查询路径不再反复全量加载。
 

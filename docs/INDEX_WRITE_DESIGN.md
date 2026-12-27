@@ -227,3 +227,72 @@ type versionHashesProvider interface {
 | kernel-6.12 | 暖 | 1.7 s | 623 MB | 不变 | |
 
 结论：合成语料达到 M1 目标；内核子集暖启动达标，但冷索引 476 s、峰值内存 5.8 GB 未达目标。冷索引 CPU 分布：SQLite 写入约 353 s（`insertOccurrences` 208 s、`insertSymbols` 101 s）、批钩子 include 重解析约 128 s、解析/提取约 108 s。内存上限属于 M2；内核冷索引写入路径优化作为 M2 同期或独立性能任务跟进。
+
+## 12. M2 写入优化（未实现）
+
+依据：ADR-0019；研究数据见 `docs/PHASE4_PLAN.md` M2 节与 Journal。本节只覆盖批次 1（写入路径 + include 延迟收敛）；内存有界与冷热分层另见 `docs/MEMORY_CACHE_DESIGN.md`（后续编写）。
+
+### 12.1 写入路径（SQLite 内部改动）
+
+目标是消除每次 `Exec` 的语句重编译、整批共享一次名字解析、复用注入宏集合，并清理冗余索引。
+
+1. **语句缓存与写事务**
+   - 保持 `Store` 单 writer 连接与现有读连接池不变；新增写锁保证同一时刻只有一个写事务。
+   - 写事务用显式 `BEGIN IMMEDIATE` / `COMMIT`，所有 SQL 经按文本缓存的 `*sql.Stmt` 执行（含 `ReplaceFiles`、`ReplaceFile`、`DeleteFile`、`ReplaceIncludes`、`ReplaceIncludesMany`、`UpdateFileStat`）。
+   - 保留既有取消/回滚语义：调用方 `ctx` 取消或语句失败时回滚，回滚使用独立的短超时 context；`Close` 关闭并清空语句缓存。
+   - 语句缓存需设上限（建议 512 条），超出时不再缓存或整体重建；驱动丢弃连接后，缓存语句需能重新 prepare。
+2. **批量名字解析（internName）**
+   - `ReplaceFiles` 在写事务内先收集整批文件的符号名与 occurrence 名，去重。
+   - 分块 `SELECT text, id FROM names WHERE text IN (...)`（分块参数不超过现有 `maxSQLiteParams`）查已有 id；缺失名用多行 `INSERT INTO names(text, fold) VALUES ... ON CONFLICT(text) DO NOTHING` 插入，再补查一次拿到冲突行的 id。
+   - 符号与 occurrence 共用同一份 `name→id` 映射；`insertSymbols` / `insertOccurrences` 只做 map 查表。
+3. **注入宏集合缓存**
+   - `Store` 记住最近一次注入宏的有序列表与 `macro_set_id`；下一文件逐字段比较相同则直接复用该 id，否则重新计算哈希、intern。
+   - `reclaimMacroSets` 删除任意宏集时清空该缓存，避免复用已回收的 id。
+4. **schema 5**
+   - `occurrences` 改 `WITHOUT ROWID`，主键 `PRIMARY KEY (file_id, file_order)`；删除 `id` 列与 `occurrences_by_file` 索引。
+   - `occurrences_by_name` 列序改为 `(name_id, ns, file_id, file_order)`；删除 `occurrences_by_occurrence_name_id`。
+   - `symbols_by_name` 列序改为 `(name_id, ns)`；删除 `symbols_by_symbol_name_id`。
+   - `SchemaVersion` `4 → 5`；打开旧 schema 时按既有逻辑丢弃重建；候选 name 清理的 `NOT EXISTS` 查询改走 `occurrences_by_name` 与 `symbols_by_name` 的最左列 `name_id`。
+   - 相关查询（`queryOccurrencesByFile`、`queryOccurrencesByName`、`querySymbolsByName`）与 EXPLAIN 断言同步更新；`TestV2MigrationOccurrencesByName` 按新列形状适配。
+5. **pragma**
+   - writer 连接：`temp_store(MEMORY)`、`cache_size(-16384)`、`wal_autocheckpoint(4000)`；保持 `journal_mode(WAL)`、`synchronous(NORMAL)`、`mmap_size(0)`、`foreign_keys(ON)`、`busy_timeout(5000)`。
+   - reader 连接：`temp_store(FILE)`、`cache_size(-4096)`（或保持 `-8192`，按内存预算），其余不变；写连接与读连接通过各自 DSN 的 `_pragma` 区分。
+   - `temp_store(MEMORY)` 的临时内存要计入 M2 内存预算的观测口径。
+
+### 12.2 include 延迟收敛
+
+1. **Store 接口**（写入 `internal/index/store.go`，所有 fake 与 `storetest` 实现）
+   ```go
+   type IncludeUpdate struct {
+       File     model.FileID
+       Includes []model.IncludeEdge
+   }
+
+   UnresolvedIncludeFileIDs(ctx context.Context) ([]model.FileID, error)
+   ReplaceIncludesMany(ctx context.Context, updates []IncludeUpdate) error
+   ```
+   - `UnresolvedIncludeFileIDs`：`SELECT DISTINCT file_id FROM includes WHERE resolved_file_id IS NULL ORDER BY file_id`。
+   - `ReplaceIncludesMany`：单事务内对每个 update 先校验文件存在（不存在跳过），删除旧 include 行、写新行（目标不存在降级为未解析，沿用 `insertIncludeRows` 语义），最后只 bump 一次 `generation`；空更新或全部被跳过时不 bump。
+2. **Workspace 状态**
+   - 新增批量收敛模式（由扫描/索引流程开启与关闭）：开启期间 `NoteIndexedFiles` 与 `reResolveForNewFile` 直接返回，不即时重解析 include；增量路径（watcher、`didSave`、单文件 `Submit`、`UpdateConfig`）保持既有批钩子即时收敛。
+   - 新增 `ConvergeIncludes(ctx)`：取 `UnresolvedIncludeFileIDs`；对每个文件 `FileSummary` → `FileIncludes` → `ResolveIncludes`，仅当解析结果变化时收集为 `IncludeUpdate`；有变化时调用一次 `ReplaceIncludesMany`；返回本轮是否有变化。
+   - 收敛与 lazy root 的闭环：收敛过程中 `ResolveIncludes` 可能对 lazy root 调用 `requestLazyIndex` 产生新提交，调用方必须循环“管线排空 → 收敛”直到某一轮没有新变化且管线空闲。
+   - `Status.Ready` 纳入“无待收敛”条件（`Status` 增加待收敛标记或在收敛完成前保持未就绪），保证 Ready 时 include 边已收敛。
+3. **调用方**
+   - `runIndex`：开始扫描时开启延迟收敛；循环直到稳定；结束后关闭延迟模式并输出统计。
+   - `serve` 初始扫描：同样使用延迟收敛并等待收敛完成后再报告就绪（`lwclangd/indexSummary` 通知在收敛之后发出）。
+   - 增量路径恢复即时收敛，行为与 M1 相同。
+
+### 12.3 必须覆盖的测试
+
+- schema 5：表/列/索引存在性、旧 schema 4 重建、EXPLAIN 计划使用合并后的索引；`ReplaceFiles` 原子性、取消、回滚、chunk 失败、批内 path 冲突；
+- 语句缓存：多条不同 SQL 反复执行、`Close` 释放、失败/取消后后续事务正常、驱动连接重建后可继续；
+- 批量 name intern：一批内跨文件同名只插一次、已有名复用、符号与 occurrence 共享映射、缺失名补查；
+- 宏集合缓存：相同注入集合连续文件复用同一 id、不同集合切换、回收后不复用旧 id；
+- include 延迟收敛：批量模式下不即时重解析、`ConvergeIncludes` 只处理未解析文件、多轮收敛到稳定（含 lazy root 二次提交）、`ReplaceIncludesMany` 原子性与单次 generation、`Ready` 在收敛完成前为假、`runIndex` / `serve` 两条入口收敛后与 M1 未解析数一致。
+
+### 12.4 验收
+
+- 全部门禁：`CGO_ENABLED=0 go test ./...`、`go vet ./...`、`GOOS=windows go build ./...`、`gofmt -l` 为空；并发改动加 `-race`；
+- 4 核复测（`lwbench`，报告留在 `bench-results/`）：内核子集与 synth-30000 冷/暖对比 M1 基线；目标为完整内核冷索引进入 2～3 分钟、DB 与 CPU 明显下降（实验参考：165.2 s / 3.53 GB / 312.3 s CPU）；
+- 符号数、include 总数、未解析 include 数、失败数与 M1 基线一致；`lwbench query` 抽查不回归；正常关闭无 `-wal` / `-shm` 残留。
