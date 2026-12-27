@@ -28,7 +28,7 @@ const (
 	queryAllFiles          = `SELECT id FROM files ORDER BY path, id`
 	queryNameID            = `SELECT id FROM names WHERE text = ?`
 	querySymbolByID        = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.id = ?`
-	querySymbolsByName     = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.ns = ? AND s.name_id = ? ORDER BY f.path, s.span_start, s.id`
+	querySymbolsByName     = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.name_id = ? AND s.ns = ? ORDER BY f.path, s.span_start, s.id`
 	querySymbolsInScope    = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id JOIN files f ON f.id = s.file_id WHERE s.scope_id = ? ORDER BY f.path, s.span_start, s.id`
 	querySymbolsByFile     = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.file_id = ? ORDER BY s.span_start, s.id`
 	queryScopesByFile      = `SELECT id, parent_id, kind, name, qualified, span_start, span_end FROM scopes WHERE file_id = ? ORDER BY span_start, id`
@@ -36,19 +36,20 @@ const (
 	queryMacroSetIDByFile  = `SELECT macro_set_id FROM files WHERE id = ?`
 	queryMacroSetMacros    = `SELECT name, body, body_start, body_end, params, variadic, class, mods, value, alias FROM macro_set_macros WHERE set_id = ? ORDER BY ord`
 	queryGuardsByFile      = `SELECT parent, kind, cond_text, branch, span_start, span_end, region_start, region_end, state, assumed FROM guards WHERE file_id = ? ORDER BY idx`
-	queryOccurrencesByFile = `SELECT span_start, span_end, n.text, kind, ns, args, write, guard FROM occurrences o JOIN names n ON n.id = o.name_id WHERE o.file_id = ? ORDER BY file_order`
+	queryOccurrencesByFile = `SELECT span_start, span_end, n.text, kind, ns, args, write, guard FROM occurrences o JOIN names n ON n.id = o.name_id WHERE o.file_id = ? ORDER BY o.file_order`
 	queryIncludesByFile    = `SELECT ` + includeColumns + ` FROM includes i WHERE i.file_id = ? ORDER BY i.line, i.ord, i.id`
 	queryIncludesByTail    = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.tail_key = ? ORDER BY f.path, i.line, i.ord, i.id`
 	queryIncludesByRaw     = `SELECT ` + includeColumns + ` FROM includes i JOIN files f ON f.id = i.file_id WHERE i.raw_norm = ? ORDER BY f.path, i.line, i.ord, i.id`
 	queryIncluders         = `SELECT DISTINCT f.id, f.path FROM includes i JOIN files f ON f.id = i.file_id WHERE i.resolved_file_id = ? ORDER BY f.path`
-	// occurrences_by_name index prefix (ns, name_id) narrows to the exact
+	// occurrences_by_name index prefix (name_id, ns) narrows to the exact
 	// name; the (file_id, file_order) tail drives cursor range scans.
 	queryOccurrencesByName = `SELECT o.file_id, o.file_order, o.span_start, o.span_end, o.kind, o.ns, o.args, o.write, o.guard ` +
-		`FROM occurrences o WHERE o.ns = ?1 AND o.name_id = ?2 ` +
+		`FROM occurrences o WHERE o.name_id = ?1 AND o.ns = ?2 ` +
 		`AND (o.file_id > ?3 OR (o.file_id = ?3 AND o.file_order > ?4)) ` +
 		`ORDER BY o.file_id, o.file_order LIMIT ?5`
-	queryStatus          = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0'), (SELECT COUNT(*) FROM includes), (SELECT COUNT(*) FROM includes WHERE resolved_file_id IS NULL)`
-	queryGenerationValue = `SELECT value FROM meta WHERE key = 'generation'`
+	queryUnresolvedIncludeFiles = `SELECT DISTINCT file_id FROM includes WHERE resolved_file_id IS NULL ORDER BY file_id`
+	queryStatus                 = `SELECT (SELECT COUNT(*) FROM files), (SELECT COUNT(*) FROM symbols), COALESCE((SELECT value FROM meta WHERE key = 'generation'), '0'), (SELECT COUNT(*) FROM includes), (SELECT COUNT(*) FROM includes WHERE resolved_file_id IS NULL)`
+	queryGenerationValue        = `SELECT value FROM meta WHERE key = 'generation'`
 )
 
 func (s *Store) withReadTx(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -594,7 +595,7 @@ func (s *Store) SymbolsByName(ctx context.Context, ns model.NameSpace, name stri
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, querySymbolsByName, int(ns), nameID)
+		rows, err := tx.QueryContext(ctx, querySymbolsByName, nameID, int(ns))
 		if err != nil {
 			return err
 		}
@@ -758,6 +759,34 @@ func (s *Store) Includers(ctx context.Context, id model.FileID) ([]model.FileID,
 	return out, nil
 }
 
+// UnresolvedIncludeFileIDs returns the ids of files with at least one
+// include edge whose resolved_file_id is NULL, ordered by id ascending.
+func (s *Store) UnresolvedIncludeFileIDs(ctx context.Context) ([]model.FileID, error) {
+	out := make([]model.FileID, 0)
+	if s.closed.Load() {
+		return nil, index.ErrClosed
+	}
+	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, queryUnresolvedIncludeFiles)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var fid int64
+			if err := rows.Scan(&fid); err != nil {
+				return err
+			}
+			out = append(out, model.FileID(fid))
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, s.mapErr(err)
+	}
+	return out, nil
+}
+
 // IncludesByTail returns every raw include edge with the given tail key,
 // including unresolved edges.
 func (s *Store) IncludesByTail(ctx context.Context, tailKey string) ([]model.IncludeEdge, error) {
@@ -884,7 +913,7 @@ func (s *Store) OccurrencesByName(ctx context.Context, ns model.NameSpace, name 
 			lastFile, lastOrder = int64(after.LastFileID), after.LastOrder
 		}
 		rows, err := tx.QueryContext(ctx, queryOccurrencesByName,
-			int(ns), nameID, lastFile, lastOrder, pageSize)
+			nameID, int(ns), lastFile, lastOrder, pageSize)
 		if err != nil {
 			return err
 		}

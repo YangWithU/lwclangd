@@ -47,12 +47,14 @@ func Run(t *testing.T, opts Options) {
 	t.Run("EmptyDatabaseAndClose", func(t *testing.T) { testEmptyAndClose(t, opts) })
 	t.Run("ReplaceRoundTrip", func(t *testing.T) { testReplaceRoundTrip(t, opts) })
 	t.Run("ReplaceFilesAtomicityAndGeneration", func(t *testing.T) { testReplaceFilesAtomicityAndGeneration(t, opts) })
+	t.Run("ReplaceFilesSharedNames", func(t *testing.T) { testReplaceFilesSharedNames(t, opts) })
 	t.Run("ReplaceIdempotentAndClear", func(t *testing.T) { testReplaceIdempotentAndClear(t, opts) })
 	t.Run("DeleteCascadeAndRawRetention", func(t *testing.T) { testDeleteCascadeAndRawRetention(t, opts) })
 	t.Run("CandidateNameCleanup", func(t *testing.T) { testCandidateNameCleanup(t, opts) })
 	t.Run("InjectedMacroSetRoundTrip", func(t *testing.T) { testInjectedMacroSetRoundTrip(t, opts) })
 	t.Run("FileSummariesAndFileSummary", func(t *testing.T) { testFileSummariesAndFileSummary(t, opts) })
 	t.Run("FileIncludesAndReplaceIncludes", func(t *testing.T) { testFileIncludesAndReplaceIncludes(t, opts) })
+	t.Run("UnresolvedIncludeFileIDsAndReplaceIncludesMany", func(t *testing.T) { testUnresolvedIncludeFileIDsAndReplaceIncludesMany(t, opts) })
 	t.Run("UpdateFileStat", func(t *testing.T) { testUpdateFileStat(t, opts) })
 	t.Run("CaseSensitivityAndNamespaces", func(t *testing.T) { testCaseSensitivityAndNamespaces(t, opts) })
 	t.Run("TypeRoundTrip", func(t *testing.T) { testTypeRoundTrip(t, opts) })
@@ -187,6 +189,12 @@ func testEmptyAndClose(t *testing.T, opts Options) {
 	if got, err := store.IncludesByRawNorm(ctx(), "x.h"); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("IncludesByRawNorm = (%v,%v), want non-nil empty", got, err)
 	}
+	if got, err := store.UnresolvedIncludeFileIDs(ctx()); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("UnresolvedIncludeFileIDs = (%v,%v), want non-nil empty", got, err)
+	}
+	if err := store.ReplaceIncludesMany(ctx(), nil); err != nil {
+		t.Fatalf("ReplaceIncludesMany(empty): %v", err)
+	}
 	mustGeneration(t, store, 0)
 	st, err := store.Status(ctx())
 	if err != nil {
@@ -230,6 +238,12 @@ func testEmptyAndClose(t *testing.T, opts Options) {
 	}
 	if _, err := store.IncludesByRawNorm(ctx(), "x"); !errors.Is(err, index.ErrClosed) {
 		t.Fatalf("IncludesByRawNorm after close err = %v, want ErrClosed", err)
+	}
+	if _, err := store.UnresolvedIncludeFileIDs(ctx()); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("UnresolvedIncludeFileIDs after close err = %v, want ErrClosed", err)
+	}
+	if err := store.ReplaceIncludesMany(ctx(), []index.IncludeUpdate{{File: model.FileID(1)}}); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("ReplaceIncludesMany after close err = %v, want ErrClosed", err)
 	}
 	if _, err := store.Generation(ctx()); !errors.Is(err, index.ErrClosed) {
 		t.Fatalf("Generation after close err = %v, want ErrClosed", err)

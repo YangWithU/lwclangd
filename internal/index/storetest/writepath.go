@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"sort"
 	"testing"
 
 	"lwclangd/internal/index"
@@ -590,5 +591,202 @@ func testUpdateFileStat(t *testing.T, opts Options) {
 	mustDelete(t, store, facts.File)
 	if err := store.UpdateFileStat(ctx(), facts.File, 1, 2); !errors.Is(err, index.ErrNotFound) {
 		t.Fatalf("UpdateFileStat deleted err = %v, want index.ErrNotFound", err)
+	}
+}
+
+func testReplaceFilesSharedNames(t *testing.T, opts Options) {
+	store := openNew(t, opts)
+	existing := newFacts("src/existing.c")
+	fsExisting := makeFileScope(existing.File)
+	existing.Scopes = append(existing.Scopes, fsExisting)
+	existing.Symbols = append(existing.Symbols,
+		makeSymbol(existing.File, fsExisting.ID, model.NameSpaceOrdinary, model.SymbolFunction, "shared", "", 10, model.Type{Kind: model.TBuiltin, Name: "int"}),
+	)
+	mustReplace(t, store, existing)
+
+	occ := func(fid model.FileID, name string, start uint32) model.SymbolOccurrence {
+		return model.SymbolOccurrence{
+			File: fid, Span: model.Span{Start: start, End: start + uint32(len(name))},
+			Name: name, Kind: model.OccurrenceIdent, NS: model.NameSpaceOrdinary, Guard: model.NoGuard,
+		}
+	}
+	a := newFacts("src/a.c")
+	fsA := makeFileScope(a.File)
+	a.Scopes = append(a.Scopes, fsA)
+	a.Symbols = append(a.Symbols,
+		makeSymbol(a.File, fsA.ID, model.NameSpaceOrdinary, model.SymbolFunction, "shared", "", 10, model.Type{Kind: model.TBuiltin, Name: "int"}),
+		makeSymbol(a.File, fsA.ID, model.NameSpaceOrdinary, model.SymbolFunction, "only_a", "", 30, model.Type{Kind: model.TBuiltin, Name: "int"}),
+	)
+	a.Occurrences = append(a.Occurrences, occ(a.File, "shared", 50), occ(a.File, "only_occ_a", 70))
+	b := newFacts("src/b.c")
+	fsB := makeFileScope(b.File)
+	b.Scopes = append(b.Scopes, fsB)
+	b.Symbols = append(b.Symbols,
+		makeSymbol(b.File, fsB.ID, model.NameSpaceOrdinary, model.SymbolFunction, "shared", "", 10, model.Type{Kind: model.TBuiltin, Name: "int"}),
+		makeSymbol(b.File, fsB.ID, model.NameSpaceOrdinary, model.SymbolFunction, "only_b", "", 30, model.Type{Kind: model.TBuiltin, Name: "int"}),
+	)
+	b.Occurrences = append(b.Occurrences, occ(b.File, "shared", 50), occ(b.File, "only_occ_b", 70))
+	mustReplaceFiles(t, store, []model.FileFacts{a, b})
+
+	sharedSyms, err := store.SymbolsByName(ctx(), model.NameSpaceOrdinary, "shared")
+	if err != nil || len(sharedSyms) != 3 {
+		t.Fatalf("SymbolsByName(shared) = (%d,%v), want 3", len(sharedSyms), err)
+	}
+	sharedOccs := occurrencesOf(t, store, model.NameSpaceOrdinary, "shared")
+	if len(sharedOccs) != 2 {
+		t.Fatalf("OccurrencesByName(shared) = %d, want 2", len(sharedOccs))
+	}
+	if syms, err := store.SymbolsByName(ctx(), model.NameSpaceOrdinary, "only_a"); err != nil || len(syms) != 1 {
+		t.Fatalf("SymbolsByName(only_a) = (%v,%v), want 1", syms, err)
+	}
+	if syms, err := store.SymbolsByName(ctx(), model.NameSpaceOrdinary, "only_b"); err != nil || len(syms) != 1 {
+		t.Fatalf("SymbolsByName(only_b) = (%v,%v), want 1", syms, err)
+	}
+	if occs := occurrencesOf(t, store, model.NameSpaceOrdinary, "only_occ_a"); len(occs) != 1 {
+		t.Fatalf("OccurrencesByName(only_occ_a) = %#v, want 1", occs)
+	}
+	if occs := occurrencesOf(t, store, model.NameSpaceOrdinary, "only_occ_b"); len(occs) != 1 {
+		t.Fatalf("OccurrencesByName(only_occ_b) = %#v, want 1", occs)
+	}
+
+	// Replacing the batch files clears their names while the pre-existing
+	// file keeps the shared name alive.
+	mustReplaceFiles(t, store, []model.FileFacts{newFacts("src/a.c"), newFacts("src/b.c")})
+	if syms, err := store.SymbolsByName(ctx(), model.NameSpaceOrdinary, "only_a"); err != nil || len(syms) != 0 {
+		t.Fatalf("only_a after clear = (%v,%v), want empty", syms, err)
+	}
+	if occs := occurrencesOf(t, store, model.NameSpaceOrdinary, "only_occ_b"); len(occs) != 0 {
+		t.Fatalf("only_occ_b after clear = %#v, want empty", occs)
+	}
+	if syms, err := store.SymbolsByName(ctx(), model.NameSpaceOrdinary, "shared"); err != nil || len(syms) != 1 {
+		t.Fatalf("shared after clear = (%v,%v), want 1", syms, err)
+	}
+	if occs := occurrencesOf(t, store, model.NameSpaceOrdinary, "shared"); len(occs) != 0 {
+		t.Fatalf("shared occurrences after clear = %#v, want empty", occs)
+	}
+}
+
+func testUnresolvedIncludeFileIDsAndReplaceIncludesMany(t *testing.T, opts Options) {
+	store := openNew(t, opts)
+
+	target := newFacts("inc/target.h")
+	sourceA := newFacts("src/a.c")
+	fsA := makeFileScope(sourceA.File)
+	sourceA.Scopes = append(sourceA.Scopes, fsA)
+	sourceA.Symbols = append(sourceA.Symbols,
+		makeSymbol(sourceA.File, fsA.ID, model.NameSpaceOrdinary, model.SymbolFunction, "main", "", 10, model.Type{Kind: model.TBuiltin, Name: "int"}),
+	)
+	sourceA.Includes = append(sourceA.Includes,
+		makeInclude(sourceA.File, target.File, 1, `"inc/target.h"`, "inc/target.h", "target.h", false, model.ResolutionExact),
+		makeInclude(sourceA.File, 0, 2, `<missing.h>`, "missing.h", "missing.h", true, model.ResolutionUnresolved),
+	)
+	sourceB := newFacts("src/b.c")
+	sourceB.Includes = append(sourceB.Includes,
+		makeInclude(sourceB.File, target.File, 1, `"inc/target.h"`, "inc/target.h", "target.h", false, model.ResolutionExact),
+	)
+	sourceC := newFacts("src/c.c")
+	sourceC.Includes = append(sourceC.Includes,
+		makeInclude(sourceC.File, 0, 1, `"other.h"`, "other.h", "other.h", false, model.ResolutionUnresolved),
+	)
+	mustReplaceFiles(t, store, []model.FileFacts{target, sourceA, sourceB, sourceC})
+	mustGeneration(t, store, 1)
+
+	ids, err := store.UnresolvedIncludeFileIDs(ctx())
+	if err != nil {
+		t.Fatalf("UnresolvedIncludeFileIDs: %v", err)
+	}
+	wantIDs := []model.FileID{sourceA.File, sourceC.File}
+	sort.Slice(wantIDs, func(i, j int) bool { return wantIDs[i] < wantIDs[j] })
+	if !reflect.DeepEqual(ids, wantIDs) {
+		t.Fatalf("UnresolvedIncludeFileIDs = %v, want %v", ids, wantIDs)
+	}
+
+	// Empty batch is a no-op.
+	if err := store.ReplaceIncludesMany(ctx(), []index.IncludeUpdate{}); err != nil {
+		t.Fatalf("ReplaceIncludesMany(empty): %v", err)
+	}
+	mustGeneration(t, store, 1)
+
+	missingID := model.FileID(424242)
+	newA := []model.IncludeEdge{
+		makeInclude(sourceA.File, target.File, 5, `"inc/target.h"`, "inc/target.h", "target.h", false, model.ResolutionExact),
+		makeInclude(sourceA.File, model.FileID(999999), 6, `"gone.h"`, "gone.h", "gone.h", false, model.ResolutionExact),
+	}
+	beforeA := mustFacts(t, store, sourceA.File)
+	err = store.ReplaceIncludesMany(ctx(), []index.IncludeUpdate{
+		{File: sourceA.File, Includes: newA},
+		{File: sourceB.File, Includes: nil},
+		{File: missingID, Includes: []model.IncludeEdge{
+			makeInclude(missingID, target.File, 1, `"inc/target.h"`, "inc/target.h", "target.h", false, model.ResolutionExact),
+		}},
+	})
+	if err != nil {
+		t.Fatalf("ReplaceIncludesMany: %v", err)
+	}
+	mustGeneration(t, store, 2)
+
+	gotA := mustFacts(t, store, sourceA.File)
+	if len(gotA.Includes) != 2 {
+		t.Fatalf("A includes = %#v, want 2", gotA.Includes)
+	}
+	if gotA.Includes[0].Line != 5 || gotA.Includes[0].Resolved != target.File || gotA.Includes[0].Resolution != model.ResolutionExact {
+		t.Fatalf("A resolved edge = %+v", gotA.Includes[0])
+	}
+	if gotA.Includes[1].Line != 6 || gotA.Includes[1].Resolved != 0 || gotA.Includes[1].Resolution != model.ResolutionUnresolved {
+		t.Fatalf("A downgraded edge = %+v, want unresolved with no target", gotA.Includes[1])
+	}
+	if !reflect.DeepEqual(gotA.Symbols, beforeA.Symbols) || !reflect.DeepEqual(gotA.Scopes, beforeA.Scopes) {
+		t.Fatalf("ReplaceIncludesMany touched non-include facts: before %#v after %#v", beforeA, gotA)
+	}
+	gotB, err := store.FileIncludes(ctx(), sourceB.File)
+	if err != nil || len(gotB) != 0 {
+		t.Fatalf("B includes after clear = (%#v,%v), want empty", gotB, err)
+	}
+	if _, err := store.FileFacts(ctx(), missingID); !errors.Is(err, index.ErrNotFound) {
+		t.Fatalf("missing file appeared after ReplaceIncludesMany: %v", err)
+	}
+
+	ids, err = store.UnresolvedIncludeFileIDs(ctx())
+	if err != nil {
+		t.Fatalf("UnresolvedIncludeFileIDs after batch: %v", err)
+	}
+	wantIDs = []model.FileID{sourceA.File, sourceC.File}
+	sort.Slice(wantIDs, func(i, j int) bool { return wantIDs[i] < wantIDs[j] })
+	if !reflect.DeepEqual(ids, wantIDs) {
+		t.Fatalf("UnresolvedIncludeFileIDs after batch = %v, want %v", ids, wantIDs)
+	}
+
+	// A batch where every file is missing does not bump generation.
+	err = store.ReplaceIncludesMany(ctx(), []index.IncludeUpdate{
+		{File: missingID, Includes: newA},
+		{File: model.FileID(515151), Includes: nil},
+	})
+	if err != nil {
+		t.Fatalf("ReplaceIncludesMany(all skipped): %v", err)
+	}
+	mustGeneration(t, store, 2)
+
+	// Canceled context leaves includes and generation unchanged.
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := store.ReplaceIncludesMany(canceled, []index.IncludeUpdate{{File: sourceA.File, Includes: nil}}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled ReplaceIncludesMany err = %v, want context.Canceled", err)
+	}
+	mustGeneration(t, store, 2)
+	if got, err := store.FileIncludes(ctx(), sourceA.File); err != nil || len(got) != 2 {
+		t.Fatalf("A includes after cancel = (%#v,%v), want 2", got, err)
+	}
+
+	// Deleting the resolved target makes its edge unresolved and puts the
+	// affected files back in UnresolvedIncludeFileIDs.
+	mustDelete(t, store, target.File)
+	ids, err = store.UnresolvedIncludeFileIDs(ctx())
+	if err != nil {
+		t.Fatalf("UnresolvedIncludeFileIDs after delete: %v", err)
+	}
+	wantIDs = []model.FileID{sourceA.File, sourceC.File}
+	sort.Slice(wantIDs, func(i, j int) bool { return wantIDs[i] < wantIDs[j] })
+	if !reflect.DeepEqual(ids, wantIDs) {
+		t.Fatalf("UnresolvedIncludeFileIDs after delete = %v, want %v", ids, wantIDs)
 	}
 }

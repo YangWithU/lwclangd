@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,50 @@ import (
 
 const maxSQLiteParams = 900
 
+const (
+	// maxCachedStmts bounds the per-store prepared statement cache. When the
+	// limit is reached the cache is cleared and rebuilt on demand.
+	maxCachedStmts = 512
+	// rollbackTimeout bounds the independent context used to roll back a
+	// failed transaction and to discard a broken writer connection.
+	rollbackTimeout = 5 * time.Second
+)
+
+// writeTx adapts the single writer connection for explicit BEGIN IMMEDIATE /
+// COMMIT / ROLLBACK transactions. Every statement is cached by its full SQL
+// text so repeated writes do not recompile SQL on each call.
+type writeTx struct {
+	s *Store
+}
+
+func (tx *writeTx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	stmt, err := tx.s.cachedStmt(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return stmt.ExecContext(ctx, args...)
+}
+
+func (tx *writeTx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	stmt, err := tx.s.cachedStmt(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return stmt.QueryContext(ctx, args...)
+}
+
+func (tx *writeTx) QueryRowContext(ctx context.Context, query string, args ...any) rowScanner {
+	stmt, err := tx.s.cachedStmt(ctx, query)
+	if err != nil {
+		return errorRow{err: err}
+	}
+	return stmt.QueryRowContext(ctx, args...)
+}
+
+type errorRow struct{ err error }
+
+func (r errorRow) Scan(dest ...any) error { return r.err }
+
 // ReplaceFile atomically replaces all facts for facts.File in one immediate
 // transaction and bumps the generation on success.
 func (s *Store) ReplaceFile(ctx context.Context, facts model.FileFacts) error {
@@ -28,17 +73,7 @@ func (s *Store) ReplaceFile(ctx context.Context, facts model.FileFacts) error {
 	if s.closed.Load() {
 		return index.ErrClosed
 	}
-	pathKey := s.pathKey(facts.Path)
-	return s.withWriteTx(ctx, func(tx *sql.Tx) error {
-		cand := newCleanupCandidates()
-		if err := s.applyFileFactsTx(ctx, tx, s.now().UnixNano(), facts, pathKey, cand); err != nil {
-			return err
-		}
-		if err := finalizeCandidatesTx(ctx, tx, cand); err != nil {
-			return err
-		}
-		return bumpGeneration(ctx, tx)
-	})
+	return s.replaceFiles(ctx, []model.FileFacts{facts})
 }
 
 // ReplaceFiles atomically replaces all facts in files in one immediate
@@ -56,16 +91,26 @@ func (s *Store) ReplaceFiles(ctx context.Context, files []model.FileFacts) error
 	if len(files) == 0 {
 		return nil
 	}
+	return s.replaceFiles(ctx, files)
+}
+
+// replaceFiles interns all symbol and occurrence names for the batch up front
+// and then applies each file's facts in the same transaction.
+func (s *Store) replaceFiles(ctx context.Context, files []model.FileFacts) error {
 	indexedAt := s.now().UnixNano()
-	return s.withWriteTx(ctx, func(tx *sql.Tx) error {
+	return s.withWriteTx(ctx, func(tx *writeTx) error {
+		nameIDs, err := internNamesBatch(ctx, tx, collectBatchNames(files), s.hooks.beforeChunk)
+		if err != nil {
+			return err
+		}
 		cand := newCleanupCandidates()
 		for _, facts := range files {
 			pathKey := s.pathKey(facts.Path)
-			if err := s.applyFileFactsTx(ctx, tx, indexedAt, facts, pathKey, cand); err != nil {
+			if err := s.applyFileFactsTx(ctx, tx, indexedAt, facts, pathKey, cand, nameIDs); err != nil {
 				return err
 			}
 		}
-		if err := finalizeCandidatesTx(ctx, tx, cand); err != nil {
+		if err := s.finalizeCandidatesTx(ctx, tx, cand); err != nil {
 			return err
 		}
 		return bumpGeneration(ctx, tx)
@@ -76,7 +121,7 @@ func (s *Store) ReplaceFiles(ctx context.Context, files []model.FileFacts) error
 // and ReplaceFiles: it resolves path conflicts, clears the file's old facts,
 // writes the new facts and collects candidate names and macro sets for
 // deferred cleanup. It does not clean names or bump the generation.
-func (s *Store) applyFileFactsTx(ctx context.Context, tx *sql.Tx, indexedAt int64, facts model.FileFacts, pathKey string, cand *cleanupCandidates) error {
+func (s *Store) applyFileFactsTx(ctx context.Context, tx *writeTx, indexedAt int64, facts model.FileFacts, pathKey string, cand *cleanupCandidates, nameIDs map[string]int64) error {
 	var existingPathID int64
 	err := tx.QueryRowContext(ctx, `SELECT id FROM files WHERE path_key = ?`, pathKey).Scan(&existingPathID)
 	switch {
@@ -96,7 +141,7 @@ func (s *Store) applyFileFactsTx(ctx context.Context, tx *sql.Tx, indexedAt int6
 	if err := deleteFactsTx(ctx, tx, facts.File); err != nil {
 		return err
 	}
-	macroSetID, ownMacros, err := prepareMacros(ctx, tx, facts, s.hooks.beforeChunk)
+	macroSetID, ownMacros, err := s.prepareMacros(ctx, tx, facts, s.hooks.beforeChunk)
 	if err != nil {
 		return err
 	}
@@ -106,7 +151,7 @@ func (s *Store) applyFileFactsTx(ctx context.Context, tx *sql.Tx, indexedAt int6
 	if err := insertOwnMacros(ctx, tx, facts.File, ownMacros, s.hooks.beforeChunk); err != nil {
 		return err
 	}
-	if err := insertSymbols(ctx, tx, facts, s.hooks.beforeChunk); err != nil {
+	if err := insertSymbols(ctx, tx, facts, nameIDs, s.hooks.beforeChunk); err != nil {
 		return err
 	}
 	if err := insertScopes(ctx, tx, facts, s.hooks.beforeChunk); err != nil {
@@ -118,7 +163,7 @@ func (s *Store) applyFileFactsTx(ctx context.Context, tx *sql.Tx, indexedAt int6
 	if err := insertIncludes(ctx, tx, facts, s.hooks.beforeChunk); err != nil {
 		return err
 	}
-	return insertOccurrences(ctx, tx, facts, s.hooks.beforeChunk)
+	return insertOccurrences(ctx, tx, facts, nameIDs, s.hooks.beforeChunk)
 }
 
 func validateFacts(facts model.FileFacts) error {
@@ -131,7 +176,7 @@ func validateFacts(facts model.FileFacts) error {
 	return nil
 }
 
-func upsertFileRow(ctx context.Context, tx *sql.Tx, indexedAt int64, facts model.FileFacts, pathKey string, macroSetID sql.NullInt64) error {
+func upsertFileRow(ctx context.Context, tx *writeTx, indexedAt int64, facts model.FileFacts, pathKey string, macroSetID sql.NullInt64) error {
 	caveats, err := json.Marshal(facts.Caveats)
 	if err != nil {
 		return fmt.Errorf("index/sqlite: encode caveats: %w", err)
@@ -181,7 +226,7 @@ func (s *Store) DeleteFile(ctx context.Context, id model.FileID) error {
 	if s.closed.Load() {
 		return index.ErrClosed
 	}
-	return s.withWriteTx(ctx, func(tx *sql.Tx) error {
+	return s.withWriteTx(ctx, func(tx *writeTx) error {
 		var exists int
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE id = ?`, int64(id)).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -194,14 +239,14 @@ func (s *Store) DeleteFile(ctx context.Context, id model.FileID) error {
 		if err := deleteFileTx(ctx, tx, id, cand); err != nil {
 			return err
 		}
-		if err := finalizeCandidatesTx(ctx, tx, cand); err != nil {
+		if err := s.finalizeCandidatesTx(ctx, tx, cand); err != nil {
 			return err
 		}
 		return bumpGeneration(ctx, tx)
 	})
 }
 
-func deleteFactsTx(ctx context.Context, tx *sql.Tx, id model.FileID) error {
+func deleteFactsTx(ctx context.Context, tx *writeTx, id model.FileID) error {
 	tables := []string{"symbols", "scopes", "macros", "guards", "includes", "occurrences", "file_flags"}
 	for _, table := range tables {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE file_id = ?", int64(id)); err != nil {
@@ -211,7 +256,7 @@ func deleteFactsTx(ctx context.Context, tx *sql.Tx, id model.FileID) error {
 	return nil
 }
 
-func deleteFileTx(ctx context.Context, tx *sql.Tx, id model.FileID, cand *cleanupCandidates) error {
+func deleteFileTx(ctx context.Context, tx *writeTx, id model.FileID, cand *cleanupCandidates) error {
 	if err := collectFileCandidates(ctx, tx, id, cand); err != nil {
 		return err
 	}
@@ -245,7 +290,7 @@ func (c *cleanupCandidates) addMacroSet(id int64) { c.macroSets[id] = struct{}{}
 // collectFileCandidates adds the name ids referenced by the file's symbols and
 // occurrences plus its current macro_set_id to cand. It must be called before
 // the file's rows are deleted or overwritten.
-func collectFileCandidates(ctx context.Context, tx *sql.Tx, id model.FileID, cand *cleanupCandidates) error {
+func collectFileCandidates(ctx context.Context, tx *writeTx, id model.FileID, cand *cleanupCandidates) error {
 	rows, err := tx.QueryContext(ctx, `
 SELECT name_id FROM symbols WHERE file_id = ?
 UNION
@@ -282,11 +327,11 @@ SELECT name_id FROM occurrences WHERE file_id = ?`, int64(id), int64(id))
 	return nil
 }
 
-func finalizeCandidatesTx(ctx context.Context, tx *sql.Tx, cand *cleanupCandidates) error {
+func (s *Store) finalizeCandidatesTx(ctx context.Context, tx *writeTx, cand *cleanupCandidates) error {
 	if err := cleanupCandidateNames(ctx, tx, sortedCandidateIDs(cand.names)); err != nil {
 		return err
 	}
-	return reclaimMacroSets(ctx, tx, sortedCandidateIDs(cand.macroSets))
+	return s.reclaimMacroSets(ctx, tx, sortedCandidateIDs(cand.macroSets))
 }
 
 func sortedCandidateIDs(set map[int64]struct{}) []int64 {
@@ -299,9 +344,10 @@ func sortedCandidateIDs(set map[int64]struct{}) []int64 {
 }
 
 // cleanupCandidateNames deletes candidate names that are no longer referenced
-// by any symbol or occurrence. Chunks keep the parameter count under the
-// SQLite limit.
-func cleanupCandidateNames(ctx context.Context, tx *sql.Tx, ids []int64) error {
+// by any symbol or occurrence. The NOT EXISTS probes use the leftmost name_id
+// columns of symbols_by_name and occurrences_by_name. Chunks keep the
+// parameter count under the SQLite limit.
+func cleanupCandidateNames(ctx context.Context, tx *writeTx, ids []int64) error {
 	for start := 0; start < len(ids); start += maxSQLiteParams {
 		end := start + maxSQLiteParams
 		if end > len(ids) {
@@ -324,7 +370,9 @@ func cleanupCandidateNames(ctx context.Context, tx *sql.Tx, ids []int64) error {
 
 // reclaimMacroSets deletes candidate macro sets that are no longer referenced
 // by any file. macro_set_macros rows are removed by the foreign-key cascade.
-func reclaimMacroSets(ctx context.Context, tx *sql.Tx, ids []int64) error {
+// Deleting any set invalidates the last-interned macro set cache so a later
+// file cannot reuse a reclaimed id.
+func (s *Store) reclaimMacroSets(ctx context.Context, tx *writeTx, ids []int64) error {
 	for start := 0; start < len(ids); start += maxSQLiteParams {
 		end := start + maxSQLiteParams
 		if end > len(ids) {
@@ -338,14 +386,22 @@ func reclaimMacroSets(ctx context.Context, tx *sql.Tx, ids []int64) error {
 			args[i] = id
 		}
 		query := `DELETE FROM macro_sets WHERE id IN (` + strings.Join(placeholders, ", ") + `) AND NOT EXISTS (SELECT 1 FROM files WHERE macro_set_id = macro_sets.id)`
-		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		res, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
 			return fmt.Errorf("index/sqlite: reclaim macro sets: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("index/sqlite: reclaim macro sets: %w", err)
+		}
+		if n > 0 {
+			s.macroCache = macroSetCache{}
 		}
 	}
 	return nil
 }
 
-func bumpGeneration(ctx context.Context, tx *sql.Tx) error {
+func bumpGeneration(ctx context.Context, tx *writeTx) error {
 	gen, err := readGenerationTx(ctx, tx)
 	if err != nil {
 		return err
@@ -357,7 +413,7 @@ func bumpGeneration(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func readGenerationTx(ctx context.Context, tx *sql.Tx) (uint64, error) {
+func readGenerationTx(ctx context.Context, tx *writeTx) (uint64, error) {
 	var raw []byte
 	err := tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'generation'`).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -376,11 +432,10 @@ func readGenerationTx(ctx context.Context, tx *sql.Tx) (uint64, error) {
 // insertSymbols persists file-level symbols. Local symbols (FlagLocal) are
 // intentionally skipped: they are recomputed from the open file's facts and
 // never stored in the global index.
-func insertSymbols(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
+func insertSymbols(ctx context.Context, tx *writeTx, facts model.FileFacts, nameIDs map[string]int64, hook func(string, int) error) error {
 	if len(facts.Symbols) == 0 {
 		return nil
 	}
-	nameIDs := make(map[string]int64, len(facts.Symbols))
 	rows := make([][]any, 0, len(facts.Symbols))
 	for _, sym := range facts.Symbols {
 		if sym.Flags.Has(model.FlagLocal) {
@@ -388,12 +443,7 @@ func insertSymbols(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook 
 		}
 		nameID, ok := nameIDs[sym.Name]
 		if !ok {
-			id, err := internName(ctx, tx, sym.Name)
-			if err != nil {
-				return err
-			}
-			nameIDs[sym.Name] = id
-			nameID = id
+			return fmt.Errorf("index/sqlite: missing interned name %q for symbol %d", sym.Name, sym.ID)
 		}
 		typeBlob, err := encodeType(sym.Type)
 		if err != nil {
@@ -412,10 +462,7 @@ func insertSymbols(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook 
 		"flags", "linkage", "usr", "type_blob", "span_start", "span_end",
 		"name_start", "name_end", "signature", "doc", "origin", "guard", "target_id",
 	}
-	if err := insertChunked(ctx, tx, "symbols", cols, rows, hook); err != nil {
-		return err
-	}
-	return nil
+	return insertChunked(ctx, tx, "symbols", cols, rows, hook)
 }
 
 // persistentScopeKind reports whether a scope is file-level (non-local) and
@@ -430,7 +477,7 @@ func persistentScopeKind(kind model.ScopeKind) bool {
 	}
 }
 
-func insertScopes(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
+func insertScopes(ctx context.Context, tx *writeTx, facts model.FileFacts, hook func(string, int) error) error {
 	if len(facts.Scopes) == 0 {
 		return nil
 	}
@@ -564,11 +611,84 @@ func macroSetHash(keys []macroKey) []byte {
 	return h.Sum(nil)
 }
 
+// macroSetCache remembers the last interned injected macro set in ordered
+// form so a following file with the identical ordered set reuses its id
+// without re-encoding, sorting or hashing. Guarded by writeMu.
+type macroSetCache struct {
+	valid  bool
+	id     int64
+	macros []model.Macro
+}
+
+func cloneInjectedMacros(in []model.Macro) []model.Macro {
+	out := make([]model.Macro, len(in))
+	for i, m := range in {
+		c := m
+		c.Params = cloneStrings(m.Params)
+		c.Mods = cloneStrings(m.Mods)
+		if m.Value != nil {
+			v := *m.Value
+			c.Value = &v
+		}
+		out[i] = c
+	}
+	return out
+}
+
+func cloneStrings(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
+}
+
+// sameInjectedMacros compares the persisted macro fields (the same fields
+// hashed by macroKeyOf) in order.
+func sameInjectedMacros(a, b []model.Macro) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !sameInjectedMacro(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameInjectedMacro(a, b model.Macro) bool {
+	if a.Name != b.Name || a.Body != b.Body || a.BodySpan != b.BodySpan ||
+		a.Variadic != b.Variadic || a.Class != b.Class || a.Alias != b.Alias {
+		return false
+	}
+	if (a.Value == nil) != (b.Value == nil) {
+		return false
+	}
+	if a.Value != nil && *a.Value != *b.Value {
+		return false
+	}
+	return sameStringSlice(a.Params, b.Params) && sameStringSlice(a.Mods, b.Mods)
+}
+
+func sameStringSlice(a, b []string) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // prepareMacros splits the file's macros into its own macros and the injected
 // subset, interning the injected subset as a shared macro set. It returns the
 // macro set id to store in files.macro_set_id (invalid when there are no
 // injected macros) and the own macros to insert after the files row exists.
-func prepareMacros(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) (sql.NullInt64, []model.Macro, error) {
+func (s *Store) prepareMacros(ctx context.Context, tx *writeTx, facts model.FileFacts, hook func(string, int) error) (sql.NullInt64, []model.Macro, error) {
 	var own, injected []model.Macro
 	for _, m := range facts.Macros {
 		if m.Injected {
@@ -580,14 +700,18 @@ func prepareMacros(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook 
 	if len(injected) == 0 {
 		return sql.NullInt64{}, own, nil
 	}
+	if s.macroCache.valid && sameInjectedMacros(s.macroCache.macros, injected) {
+		return sql.NullInt64{Int64: s.macroCache.id, Valid: true}, own, nil
+	}
 	id, err := internMacroSet(ctx, tx, injected, hook)
 	if err != nil {
 		return sql.NullInt64{}, nil, err
 	}
+	s.macroCache = macroSetCache{valid: true, id: id, macros: cloneInjectedMacros(injected)}
 	return sql.NullInt64{Int64: id, Valid: true}, own, nil
 }
 
-func insertOwnMacros(ctx context.Context, tx *sql.Tx, fileID model.FileID, macros []model.Macro, hook func(string, int) error) error {
+func insertOwnMacros(ctx context.Context, tx *writeTx, fileID model.FileID, macros []model.Macro, hook func(string, int) error) error {
 	if len(macros) == 0 {
 		return nil
 	}
@@ -621,7 +745,7 @@ func insertOwnMacros(ctx context.Context, tx *sql.Tx, fileID model.FileID, macro
 // internMacroSet returns the id of the macro set with the content hash of
 // macros, inserting the set and its ordered member rows when absent. Members
 // are stored in the order supplied so reads preserve the injecting order.
-func internMacroSet(ctx context.Context, tx *sql.Tx, macros []model.Macro, hook func(string, int) error) (int64, error) {
+func internMacroSet(ctx context.Context, tx *writeTx, macros []model.Macro, hook func(string, int) error) (int64, error) {
 	keys := make([]macroKey, len(macros))
 	for i, m := range macros {
 		k, err := macroKeyOf(m)
@@ -668,7 +792,7 @@ func internMacroSet(ctx context.Context, tx *sql.Tx, macros []model.Macro, hook 
 	return id, nil
 }
 
-func insertGuards(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
+func insertGuards(ctx context.Context, tx *writeTx, facts model.FileFacts, hook func(string, int) error) error {
 	if len(facts.Guards) == 0 {
 		return nil
 	}
@@ -687,13 +811,13 @@ func insertGuards(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook f
 	return insertChunked(ctx, tx, "guards", cols, rows, hook)
 }
 
-func insertIncludes(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
+func insertIncludes(ctx context.Context, tx *writeTx, facts model.FileFacts, hook func(string, int) error) error {
 	return insertIncludeRows(ctx, tx, facts.File, facts.Includes, hook)
 }
 
 // insertIncludeRows inserts include edges for fileID, downgrading edges whose
 // target file is not present in the index to unresolved.
-func insertIncludeRows(ctx context.Context, tx *sql.Tx, fileID model.FileID, includes []model.IncludeEdge, hook func(string, int) error) error {
+func insertIncludeRows(ctx context.Context, tx *writeTx, fileID model.FileID, includes []model.IncludeEdge, hook func(string, int) error) error {
 	if len(includes) == 0 {
 		return nil
 	}
@@ -733,7 +857,7 @@ func (s *Store) ReplaceIncludes(ctx context.Context, id model.FileID, includes [
 	if s.closed.Load() {
 		return index.ErrClosed
 	}
-	return s.withWriteTx(ctx, func(tx *sql.Tx) error {
+	return s.withWriteTx(ctx, func(tx *writeTx) error {
 		var exists int
 		err := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE id = ?`, int64(id)).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -752,13 +876,49 @@ func (s *Store) ReplaceIncludes(ctx context.Context, id model.FileID, includes [
 	})
 }
 
+// ReplaceIncludesMany replaces the include edges of several files in one
+// transaction and bumps the generation once. Missing files are skipped; an
+// empty batch or a batch where every file is skipped does not bump.
+func (s *Store) ReplaceIncludesMany(ctx context.Context, updates []index.IncludeUpdate) error {
+	if s.closed.Load() {
+		return index.ErrClosed
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	return s.withWriteTx(ctx, func(tx *writeTx) error {
+		changed := false
+		for _, u := range updates {
+			var exists int
+			err := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE id = ?`, int64(u.File)).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM includes WHERE file_id = ?`, int64(u.File)); err != nil {
+				return fmt.Errorf("index/sqlite: clear includes for file %d: %w", u.File, err)
+			}
+			if err := insertIncludeRows(ctx, tx, u.File, u.Includes, s.hooks.beforeChunk); err != nil {
+				return err
+			}
+			changed = true
+		}
+		if !changed {
+			return nil
+		}
+		return bumpGeneration(ctx, tx)
+	})
+}
+
 // UpdateFileStat updates only files.size and files.mtime_ns. Facts and the
 // index generation are unchanged.
 func (s *Store) UpdateFileStat(ctx context.Context, id model.FileID, size, mtimeNS int64) error {
 	if s.closed.Load() {
 		return index.ErrClosed
 	}
-	return s.withWriteTx(ctx, func(tx *sql.Tx) error {
+	return s.withWriteTx(ctx, func(tx *writeTx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE files SET size = ?, mtime_ns = ? WHERE id = ?`, size, mtimeNS, int64(id))
 		if err != nil {
 			return fmt.Errorf("index/sqlite: update file stat %d: %w", id, err)
@@ -774,26 +934,20 @@ func (s *Store) UpdateFileStat(ctx context.Context, id model.FileID, size, mtime
 	})
 }
 
-// insertOccurrences writes the use-site occurrence facts, interning each
-// occurrence name into the shared names table. The symbol_id column from the
-// phase-2 refs design is not populated: resolution happens at query time from
-// per-file facts (D28), so occurrences carry only the syntactic name and
+// insertOccurrences writes the use-site occurrence facts, looking up each
+// occurrence name in the batch-interned name map. The symbol_id column from
+// the phase-2 refs design is not populated: resolution happens at query time
+// from per-file facts (D28), so occurrences carry only the syntactic name and
 // position.
-func insertOccurrences(ctx context.Context, tx *sql.Tx, facts model.FileFacts, hook func(string, int) error) error {
+func insertOccurrences(ctx context.Context, tx *writeTx, facts model.FileFacts, nameIDs map[string]int64, hook func(string, int) error) error {
 	if len(facts.Occurrences) == 0 {
 		return nil
 	}
-	nameIDs := make(map[string]int64, len(facts.Occurrences))
 	rows := make([][]any, 0, len(facts.Occurrences))
 	for i, occ := range facts.Occurrences {
 		nameID, ok := nameIDs[occ.Name]
 		if !ok {
-			id, err := internName(ctx, tx, occ.Name)
-			if err != nil {
-				return err
-			}
-			nameIDs[occ.Name] = id
-			nameID = id
+			return fmt.Errorf("index/sqlite: missing interned name %q for occurrence", occ.Name)
 		}
 		rows = append(rows, []any{
 			int64(facts.File), i,
@@ -809,21 +963,137 @@ func insertOccurrences(ctx context.Context, tx *sql.Tx, facts model.FileFacts, h
 	return insertChunked(ctx, tx, "occurrences", cols, rows, hook)
 }
 
-// internName inserts name into the names table if needed and returns its id.
-func internName(ctx context.Context, tx *sql.Tx, name string) (int64, error) {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO names(text, fold) VALUES(?, ?) ON CONFLICT(text) DO NOTHING`, name, strings.ToLower(name)); err != nil {
-		return 0, fmt.Errorf("index/sqlite: intern name: %w", err)
+// collectBatchNames gathers every persisted symbol name and occurrence name in
+// files, deduplicated and in first-seen order. Local symbols are skipped
+// because insertSymbols never persists them.
+func collectBatchNames(files []model.FileFacts) []string {
+	seen := make(map[string]struct{})
+	out := make([]string, 0)
+	add := func(name string) {
+		if _, ok := seen[name]; ok {
+			return
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
 	}
-	var id int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM names WHERE text = ?`, name).Scan(&id); err != nil {
-		return 0, fmt.Errorf("index/sqlite: lookup interned name: %w", err)
+	for _, facts := range files {
+		for _, sym := range facts.Symbols {
+			if sym.Flags.Has(model.FlagLocal) {
+				continue
+			}
+			add(sym.Name)
+		}
+		for _, occ := range facts.Occurrences {
+			add(occ.Name)
+		}
 	}
-	return id, nil
+	return out
+}
+
+// internNamesBatch resolves names to ids for a whole batch: chunked SELECT for
+// existing rows, multi-row INSERT ... ON CONFLICT DO NOTHING for missing rows,
+// then one more chunked SELECT to learn the ids of both inserted and
+// concurrently-existing names.
+func internNamesBatch(ctx context.Context, tx *writeTx, names []string, hook func(string, int) error) (map[string]int64, error) {
+	out := make(map[string]int64, len(names))
+	if len(names) == 0 {
+		return out, nil
+	}
+	if err := lookupNameIDs(ctx, tx, names, out); err != nil {
+		return nil, err
+	}
+	missing := make([]string, 0, len(names))
+	for _, name := range names {
+		if _, ok := out[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	rowsPerChunk := maxSQLiteParams / 2
+	if rowsPerChunk < 1 {
+		rowsPerChunk = 1
+	}
+	chunk := 0
+	for start := 0; start < len(missing); start += rowsPerChunk {
+		end := start + rowsPerChunk
+		if end > len(missing) {
+			end = len(missing)
+		}
+		if hook != nil {
+			if err := hook("names", chunk); err != nil {
+				return nil, err
+			}
+		}
+		part := missing[start:end]
+		var b strings.Builder
+		b.WriteString("INSERT INTO names(text, fold) VALUES ")
+		args := make([]any, 0, len(part)*2)
+		for i, name := range part {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString("(?, ?)")
+			args = append(args, name, strings.ToLower(name))
+		}
+		b.WriteString(" ON CONFLICT(text) DO NOTHING")
+		if _, err := tx.ExecContext(ctx, b.String(), args...); err != nil {
+			return nil, fmt.Errorf("index/sqlite: intern names chunk %d: %w", chunk, err)
+		}
+		chunk++
+	}
+	if err := lookupNameIDs(ctx, tx, missing, out); err != nil {
+		return nil, err
+	}
+	for _, name := range missing {
+		if _, ok := out[name]; !ok {
+			return nil, fmt.Errorf("index/sqlite: interned name %q not found", name)
+		}
+	}
+	return out, nil
+}
+
+func lookupNameIDs(ctx context.Context, tx *writeTx, names []string, out map[string]int64) error {
+	for start := 0; start < len(names); start += maxSQLiteParams {
+		end := start + maxSQLiteParams
+		if end > len(names) {
+			end = len(names)
+		}
+		chunk := names[start:end]
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, name := range chunk {
+			placeholders[i] = "?"
+			args[i] = name
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT text, id FROM names WHERE text IN (`+strings.Join(placeholders, ", ")+`)`, args...)
+		if err != nil {
+			return fmt.Errorf("index/sqlite: lookup names: %w", err)
+		}
+		for rows.Next() {
+			var text string
+			var id int64
+			if err := rows.Scan(&text, &id); err != nil {
+				_ = rows.Close()
+				return fmt.Errorf("index/sqlite: scan name id: %w", err)
+			}
+			out[text] = id
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("index/sqlite: iterate names: %w", err)
+		}
+		if err := rows.Close(); err != nil {
+			return fmt.Errorf("index/sqlite: close names rows: %w", err)
+		}
+	}
+	return nil
 }
 
 // existingFileIDs returns the subset of include targets that are present in
 // the files table within the current transaction.
-func existingFileIDs(ctx context.Context, tx *sql.Tx, includes []model.IncludeEdge) (map[model.FileID]bool, error) {
+func existingFileIDs(ctx context.Context, tx *writeTx, includes []model.IncludeEdge) (map[model.FileID]bool, error) {
 	unique := make([]model.FileID, 0, len(includes))
 	seen := make(map[model.FileID]bool, len(includes))
 	for _, inc := range includes {
@@ -869,7 +1139,7 @@ func existingFileIDs(ctx context.Context, tx *sql.Tx, includes []model.IncludeEd
 	return out, nil
 }
 
-func insertChunked(ctx context.Context, tx *sql.Tx, table string, cols []string, rows [][]any, hook func(string, int) error) error {
+func insertChunked(ctx context.Context, tx *writeTx, table string, cols []string, rows [][]any, hook func(string, int) error) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -931,21 +1201,72 @@ func symbolIDToInt64(id model.SymbolID) int64 { return int64(id) }
 
 func int64ToSymbolID(v int64) model.SymbolID { return model.SymbolID(v) }
 
-func (s *Store) withWriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
+// cachedStmt returns the cached prepared statement for query, preparing and
+// caching it on first use. The cache is owned by the writeMu holder.
+func (s *Store) cachedStmt(ctx context.Context, query string) (*sql.Stmt, error) {
+	if stmt, ok := s.stmts[query]; ok {
+		return stmt, nil
+	}
+	if len(s.stmts) >= maxCachedStmts {
+		s.closeStmtsLocked()
+	}
+	stmt, err := s.writer.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	s.stmtPrepares++
+	s.stmts[query] = stmt
+	return stmt, nil
+}
+
+func (s *Store) closeStmtsLocked() {
+	for _, stmt := range s.stmts {
+		_ = stmt.Close()
+	}
+	s.stmts = make(map[string]*sql.Stmt)
+}
+
+func (s *Store) acquireWrite(ctx context.Context) error {
+	select {
+	case s.writeMu <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *Store) releaseWrite() { <-s.writeMu }
+
+// withWriteTx runs fn inside an explicit BEGIN IMMEDIATE transaction on the
+// single writer connection. Any failure or cancellation rolls back with an
+// independent short-timeout context; a failed rollback discards the writer
+// connection and the prepared statement cache so later writes can recover.
+func (s *Store) withWriteTx(ctx context.Context, fn func(*writeTx) error) error {
 	if s.closed.Load() {
 		return index.ErrClosed
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	tx, err := s.writer.BeginTx(ctx, &sql.TxOptions{})
-	if err != nil {
+	if err := s.acquireWrite(ctx); err != nil {
+		return err
+	}
+	defer s.releaseWrite()
+	if s.closed.Load() {
+		return index.ErrClosed
+	}
+	if _, err := s.writer.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return s.mapErr(err)
 	}
+	tx := &writeTx{s: s}
 	committed := false
 	defer func() {
-		if !committed {
-			_ = tx.Rollback()
+		if committed {
+			return
+		}
+		s.macroCache = macroSetCache{}
+		if err := s.rollbackWrite(); err != nil {
+			s.resetWriteState()
 		}
 	}()
 	if err := fn(tx); err != nil {
@@ -959,17 +1280,52 @@ func (s *Store) withWriteTx(ctx context.Context, fn func(*sql.Tx) error) error {
 			return s.mapErr(err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if _, err := s.writer.ExecContext(ctx, "COMMIT"); err != nil {
 		return s.mapErr(err)
 	}
 	committed = true
 	return nil
 }
 
-// Close closes all connections. It is idempotent.
+// rollbackWrite rolls back the active transaction with an independent
+// short-timeout context so a canceled caller context cannot prevent cleanup.
+func (s *Store) rollbackWrite() error {
+	if s.hooks.beforeRollback != nil {
+		if err := s.hooks.beforeRollback(); err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), rollbackTimeout)
+	defer cancel()
+	_, err := s.writer.ExecContext(ctx, "ROLLBACK")
+	return err
+}
+
+// resetWriteState discards the cached statements and the writer connection.
+// It is used after a failed rollback: the connection may still be inside a
+// transaction or otherwise unusable, so it must not return to the pool.
+func (s *Store) resetWriteState() {
+	s.closeStmtsLocked()
+	s.macroCache = macroSetCache{}
+	ctx, cancel := context.WithTimeout(context.Background(), rollbackTimeout)
+	defer cancel()
+	conn, err := s.writer.Conn(ctx)
+	if err != nil {
+		return
+	}
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = conn.Close()
+}
+
+// Close closes all connections and releases cached statements. It is
+// idempotent.
 func (s *Store) Close() error {
 	s.closeOnce.Do(func() {
+		_ = s.acquireWrite(context.Background())
+		defer s.releaseWrite()
 		s.closed.Store(true)
+		s.closeStmtsLocked()
+		s.macroCache = macroSetCache{}
 		var errs []error
 		if s.writer != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

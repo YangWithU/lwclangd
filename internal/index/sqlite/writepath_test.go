@@ -5,18 +5,20 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"lwclangd/internal/index"
 	"lwclangd/internal/model"
 )
 
-func TestSchemaV4TablesAndIndexes(t *testing.T) {
+func TestSchemaV5TablesAndIndexes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "index.db")
 	store := openTestStore(t, path)
 	ctx := context.Background()
-	if meta, ok := readMetaRaw(t, path, "schema_version"); !ok || meta != "4" {
-		t.Fatalf("schema_version = (%q,%v), want 4", meta, ok)
+	if meta, ok := readMetaRaw(t, path, "schema_version"); !ok || meta != "5" {
+		t.Fatalf("schema_version = (%q,%v), want 5", meta, ok)
 	}
 	exists := func(typ, name string) bool {
 		t.Helper()
@@ -27,35 +29,106 @@ func TestSchemaV4TablesAndIndexes(t *testing.T) {
 		}
 		return n == 1
 	}
-	for _, table := range []string{"macro_sets", "macro_set_macros"} {
+	for _, table := range []string{"macro_sets", "macro_set_macros", "occurrences"} {
 		if !exists("table", table) {
 			t.Fatalf("table %s missing from schema", table)
 		}
 	}
-	for _, idx := range []string{"symbols_by_symbol_name_id", "occurrences_by_occurrence_name_id"} {
+	for _, idx := range []string{"occurrences_by_name", "symbols_by_name"} {
 		if !exists("index", idx) {
 			t.Fatalf("index %s missing from schema", idx)
 		}
 	}
-	rows, err := store.readerDB().QueryContext(ctx, `PRAGMA table_info(files)`)
-	if err != nil {
-		t.Fatalf("table_info(files): %v", err)
-	}
-	defer rows.Close()
-	foundMacroSet := false
-	for rows.Next() {
-		var cid, notNull, pk int
-		var name, typ string
-		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
-			t.Fatalf("scan table_info: %v", err)
+	for _, idx := range []string{"occurrences_by_file", "occurrences_by_occurrence_name_id", "symbols_by_symbol_name_id"} {
+		if exists("index", idx) {
+			t.Fatalf("obsolete index %s still present in schema", idx)
 		}
-		if name == "macro_set_id" {
+	}
+	var occSQL string
+	if err := store.readerDB().QueryRowContext(ctx,
+		`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'occurrences'`).Scan(&occSQL); err != nil {
+		t.Fatalf("read occurrences DDL: %v", err)
+	}
+	if !strings.Contains(occSQL, "WITHOUT ROWID") || !strings.Contains(occSQL, "PRIMARY KEY (file_id, file_order)") {
+		t.Fatalf("occurrences DDL not WITHOUT ROWID with (file_id, file_order) PK: %s", occSQL)
+	}
+
+	type colInfo struct {
+		name string
+		pk   int
+	}
+	tableCols := func(table string) []colInfo {
+		t.Helper()
+		rows, err := store.readerDB().QueryContext(ctx, `PRAGMA table_info(`+table+`)`)
+		if err != nil {
+			t.Fatalf("table_info(%s): %v", table, err)
+		}
+		defer rows.Close()
+		var out []colInfo
+		for rows.Next() {
+			var cid, notNull, pk int
+			var name, typ string
+			var dflt sql.NullString
+			if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+				t.Fatalf("scan table_info(%s): %v", table, err)
+			}
+			out = append(out, colInfo{name: name, pk: pk})
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("table_info(%s) rows: %v", table, err)
+		}
+		return out
+	}
+	occCols := tableCols("occurrences")
+	wantOccCols := []string{"file_id", "file_order", "span_start", "span_end", "name_id", "kind", "ns", "args", "write", "guard"}
+	if len(occCols) != len(wantOccCols) {
+		t.Fatalf("occurrences columns = %+v, want %v", occCols, wantOccCols)
+	}
+	for i, col := range occCols {
+		if col.name != wantOccCols[i] {
+			t.Fatalf("occurrences column %d = %q, want %q", i, col.name, wantOccCols[i])
+		}
+		if col.name == "file_id" && col.pk != 1 {
+			t.Fatalf("occurrences PK order file_id = %d, want 1", col.pk)
+		}
+		if col.name == "file_order" && col.pk != 2 {
+			t.Fatalf("occurrences PK order file_order = %d, want 2", col.pk)
+		}
+	}
+
+	indexCols := func(index string) []string {
+		t.Helper()
+		rows, err := store.readerDB().QueryContext(ctx, `PRAGMA index_info(`+index+`)`)
+		if err != nil {
+			t.Fatalf("index_info(%s): %v", index, err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var seqno, cid int
+			var name string
+			if err := rows.Scan(&seqno, &cid, &name); err != nil {
+				t.Fatalf("scan index_info(%s): %v", index, err)
+			}
+			out = append(out, name)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("index_info(%s) rows: %v", index, err)
+		}
+		return out
+	}
+	if got, want := indexCols("occurrences_by_name"), []string{"name_id", "ns", "file_id", "file_order"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("occurrences_by_name columns = %v, want %v", got, want)
+	}
+	if got, want := indexCols("symbols_by_name"), []string{"name_id", "ns"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("symbols_by_name columns = %v, want %v", got, want)
+	}
+
+	foundMacroSet := false
+	for _, col := range tableCols("files") {
+		if col.name == "macro_set_id" {
 			foundMacroSet = true
 		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("table_info rows: %v", err)
 	}
 	if !foundMacroSet {
 		t.Fatal("files.macro_set_id column missing")
