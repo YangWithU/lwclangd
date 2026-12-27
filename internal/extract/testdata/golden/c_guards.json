@@ -2,6 +2,8 @@
   "File": 8550055163597424799,
   "Path": "c/guards.c",
   "Lang": 1,
+  "Size": 0,
+  "MtimeNS": 0,
   "ContentHash": [
     140,
     176,
@@ -551,7 +553,8 @@
         "End": 33
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 8550055163597424799,
@@ -571,7 +574,8 @@
         "End": 72
       },
       "Value": 1,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 8550055163597424799,
@@ -591,7 +595,8 @@
         "End": 339
       },
       "Value": 1,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     }
   ],
   "Includes": [

@@ -171,6 +171,34 @@ func TestWithDefinesClassification(t *testing.T) {
 	}
 }
 
+func TestInjectedMacroFields(t *testing.T) {
+	rt := testRuntime(t)
+	src := "#ifdef __linux__\n#define LOCAL 1\n#endif\n"
+	facts := extractSrc(t, rt, model.LangC, src, WithDefines([]CondDefine{
+		{Name: "__linux__", Body: "1"},
+	}))
+	injected := injectedMacro(t, facts, "__linux__")
+	if !injected.Injected {
+		t.Fatalf("injected macro Injected = false: %+v", injected)
+	}
+	if injected.Span != (model.Span{}) || injected.BodySpan != (model.Span{}) {
+		t.Fatalf("injected macro spans = %+v body=%+v, want zero", injected.Span, injected.BodySpan)
+	}
+	if injected.Guard != model.NoGuard {
+		t.Fatalf("injected macro guard = %d, want NoGuard", injected.Guard)
+	}
+	local := injectedMacro(t, facts, "LOCAL")
+	if local.Injected {
+		t.Fatalf("in-file macro Injected = true: %+v", local)
+	}
+	if local.Span.Len() == 0 || local.BodySpan.Len() == 0 {
+		t.Fatalf("in-file macro spans = %+v body=%+v, want non-empty", local.Span, local.BodySpan)
+	}
+	if local.Guard == model.NoGuard {
+		t.Fatalf("in-file macro guard = NoGuard, want enclosing guard")
+	}
+}
+
 func TestWithDefinesFileDefinitionWins(t *testing.T) {
 	rt := testRuntime(t)
 	// In-file #define overrides injected define of the same name: no opaque

@@ -2,6 +2,8 @@
   "File": 942078382759348915,
   "Path": "c/vendor.c",
   "Lang": 1,
+  "Size": 0,
+  "MtimeNS": 0,
   "ContentHash": [
     74,
     73,
@@ -1116,7 +1118,8 @@
         "End": 21
       },
       "Value": null,
-      "Alias": "volatile"
+      "Alias": "volatile",
+      "Injected": false
     },
     {
       "File": 942078382759348915,
@@ -1139,7 +1142,8 @@
         "End": 59
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 942078382759348915,
@@ -1162,7 +1166,8 @@
         "End": 96
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 942078382759348915,
@@ -1185,7 +1190,8 @@
         "End": 137
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 942078382759348915,
@@ -1208,7 +1214,8 @@
         "End": 210
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 942078382759348915,
@@ -1233,7 +1240,8 @@
         "End": 259
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     }
   ],
   "Includes": [],

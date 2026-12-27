@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 
 	"lwclangd/internal/index"
@@ -20,7 +21,9 @@ const includeColumns = `i.file_id, i.line, i.raw, i.raw_norm, i.tail_key, i.angl
 	`i.resolved_file_id, i.resolution, i.guard, i.is_next`
 
 const (
-	queryFileByID          = `SELECT id, path, lang, content_hash, flags_hash, extract_version, grammar_hash, query_hash, parse_errors, parse_stopped, caveats FROM files WHERE id = ?`
+	queryFileByID          = `SELECT id, path, lang, size, mtime_ns, content_hash, flags_hash, extract_version, grammar_hash, query_hash, parse_errors, parse_stopped, caveats FROM files WHERE id = ?`
+	queryFileSummaries     = `SELECT id, path, lang, size, mtime_ns, content_hash, flags_hash, extract_version, grammar_hash, query_hash FROM files ORDER BY path, id`
+	queryFileSummary       = `SELECT id, path, lang, size, mtime_ns, content_hash, flags_hash, extract_version, grammar_hash, query_hash FROM files WHERE id = ?`
 	queryFileByPath        = `SELECT id FROM files WHERE path_key = ?`
 	queryAllFiles          = `SELECT id FROM files ORDER BY path, id`
 	queryNameID            = `SELECT id FROM names WHERE text = ?`
@@ -30,6 +33,8 @@ const (
 	querySymbolsByFile     = `SELECT ` + symbolColumns + ` FROM symbols s JOIN names n ON n.id = s.name_id WHERE s.file_id = ? ORDER BY s.span_start, s.id`
 	queryScopesByFile      = `SELECT id, parent_id, kind, name, qualified, span_start, span_end FROM scopes WHERE file_id = ? ORDER BY span_start, id`
 	queryMacrosByFile      = `SELECT name, body, body_start, body_end, params, variadic, class, mods, guard, span_start, span_end, value, alias FROM macros WHERE file_id = ? ORDER BY span_start, id`
+	queryMacroSetIDByFile  = `SELECT macro_set_id FROM files WHERE id = ?`
+	queryMacroSetMacros    = `SELECT name, body, body_start, body_end, params, variadic, class, mods, value, alias FROM macro_set_macros WHERE set_id = ? ORDER BY ord`
 	queryGuardsByFile      = `SELECT parent, kind, cond_text, branch, span_start, span_end, region_start, region_end, state, assumed FROM guards WHERE file_id = ? ORDER BY idx`
 	queryOccurrencesByFile = `SELECT span_start, span_end, n.text, kind, ns, args, write, guard FROM occurrences o JOIN names n ON n.id = o.name_id WHERE o.file_id = ? ORDER BY file_order`
 	queryIncludesByFile    = `SELECT ` + includeColumns + ` FROM includes i WHERE i.file_id = ? ORDER BY i.line, i.ord, i.id`
@@ -73,14 +78,14 @@ func (s *Store) FileFacts(ctx context.Context, id model.FileID) (model.FileFacts
 	out := model.FileFacts{}
 	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
 		var (
-			fileID, lang, parseErrors                    int64
+			fileID, lang, size, mtimeNS, parseErrors     int64
 			parseStopped                                 int
 			path, extractVersion, grammarHash, queryHash string
 			caveatsRaw                                   []byte
 			contentHash, flagsHash                       []byte
 		)
 		err := tx.QueryRowContext(ctx, queryFileByID, int64(id)).Scan(
-			&fileID, &path, &lang, &contentHash, &flagsHash,
+			&fileID, &path, &lang, &size, &mtimeNS, &contentHash, &flagsHash,
 			&extractVersion, &grammarHash, &queryHash,
 			&parseErrors, &parseStopped, &caveatsRaw,
 		)
@@ -99,6 +104,8 @@ func (s *Store) FileFacts(ctx context.Context, id model.FileID) (model.FileFacts
 		out.File = model.FileID(fileID)
 		out.Path = path
 		out.Lang = model.Lang(lang)
+		out.Size = size
+		out.MtimeNS = mtimeNS
 		copy(out.ContentHash[:], contentHash)
 		copy(out.FlagsHash[:], flagsHash)
 		out.ExtractVersion = extractVersion
@@ -182,7 +189,6 @@ func loadMacros(ctx context.Context, tx *sql.Tx, id model.FileID, out *model.Fil
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	out.Macros = make([]model.Macro, 0)
 	for rows.Next() {
 		var (
@@ -204,6 +210,76 @@ func loadMacros(ctx context.Context, tx *sql.Tx, id model.FileID, out *model.Fil
 			Guard:    model.GuardID(guard),
 			Span:     model.Span{Start: uint32(start), End: uint32(end)},
 			Alias:    alias,
+		}
+		if err := json.Unmarshal([]byte(paramsRaw), &m.Params); err != nil {
+			return fmt.Errorf("index/sqlite: decode macro params: %w", err)
+		}
+		if err := json.Unmarshal([]byte(modsRaw), &m.Mods); err != nil {
+			return fmt.Errorf("index/sqlite: decode macro mods: %w", err)
+		}
+		if value.Valid {
+			v := value.Int64
+			m.Value = &v
+		}
+		out.Macros = append(out.Macros, m)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	var macroSetID sql.NullInt64
+	err = tx.QueryRowContext(ctx, queryMacroSetIDByFile, int64(id)).Scan(&macroSetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !macroSetID.Valid {
+		return nil
+	}
+	if err := loadMacroSetMacros(ctx, tx, id, macroSetID.Int64, out); err != nil {
+		return err
+	}
+	// File macros were read in (span_start, id) order and set macros appended
+	// after them; a stable sort by span start keeps file macros first on ties,
+	// matching the previous single-table ordering.
+	sort.SliceStable(out.Macros, func(i, j int) bool {
+		return out.Macros[i].Span.Start < out.Macros[j].Span.Start
+	})
+	return nil
+}
+
+func loadMacroSetMacros(ctx context.Context, tx *sql.Tx, fileID model.FileID, setID int64, out *model.FileFacts) error {
+	rows, err := tx.QueryContext(ctx, queryMacroSetMacros, setID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			name, body, paramsRaw, modsRaw, alias string
+			bodyStart, bodyEnd                    int64
+			variadic, class                       int
+			value                                 sql.NullInt64
+		)
+		if err := rows.Scan(&name, &body, &bodyStart, &bodyEnd, &paramsRaw, &variadic, &class, &modsRaw, &value, &alias); err != nil {
+			return err
+		}
+		m := model.Macro{
+			File:     fileID,
+			Name:     name,
+			Body:     body,
+			BodySpan: model.Span{Start: uint32(bodyStart), End: uint32(bodyEnd)},
+			Variadic: variadic != 0,
+			Class:    model.MacroClass(class),
+			Guard:    model.NoGuard,
+			Span:     model.Span{},
+			Alias:    alias,
+			Injected: true,
 		}
 		if err := json.Unmarshal([]byte(paramsRaw), &m.Params); err != nil {
 			return fmt.Errorf("index/sqlite: decode macro params: %w", err)
@@ -418,6 +494,91 @@ func (s *Store) AllFiles(ctx context.Context) ([]model.FileID, error) {
 	return out, nil
 }
 
+func scanFileSummary(sc rowScanner) (index.FileSummary, error) {
+	var (
+		id, lang, size, mtimeNS                      int64
+		path, extractVersion, grammarHash, queryHash string
+		contentHash, flagsHash                       []byte
+	)
+	if err := sc.Scan(
+		&id, &path, &lang, &size, &mtimeNS, &contentHash, &flagsHash,
+		&extractVersion, &grammarHash, &queryHash,
+	); err != nil {
+		return index.FileSummary{}, err
+	}
+	var out index.FileSummary
+	if len(contentHash) != len(out.ContentHash) {
+		return index.FileSummary{}, fmt.Errorf("index/sqlite: file %d has content_hash length %d", id, len(contentHash))
+	}
+	if len(flagsHash) != len(out.FlagsHash) {
+		return index.FileSummary{}, fmt.Errorf("index/sqlite: file %d has flags_hash length %d", id, len(flagsHash))
+	}
+	out.File = model.FileID(id)
+	out.Path = path
+	out.Lang = model.Lang(lang)
+	out.Size = size
+	out.MtimeNS = mtimeNS
+	copy(out.ContentHash[:], contentHash)
+	copy(out.FlagsHash[:], flagsHash)
+	out.ExtractVersion = extractVersion
+	out.GrammarHash = grammarHash
+	out.QueryHash = queryHash
+	return out, nil
+}
+
+// FileSummaries returns the metadata of every indexed file ordered by path
+// and id.
+func (s *Store) FileSummaries(ctx context.Context) ([]index.FileSummary, error) {
+	out := make([]index.FileSummary, 0)
+	if s.closed.Load() {
+		return nil, index.ErrClosed
+	}
+	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, queryFileSummaries)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			sum, err := scanFileSummary(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, sum)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, s.mapErr(err)
+	}
+	return out, nil
+}
+
+// FileSummary returns the metadata of one file. A missing file returns
+// index.ErrNotFound.
+func (s *Store) FileSummary(ctx context.Context, id model.FileID) (index.FileSummary, error) {
+	if s.closed.Load() {
+		return index.FileSummary{}, index.ErrClosed
+	}
+	var out index.FileSummary
+	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
+		row := tx.QueryRowContext(ctx, queryFileSummary, int64(id))
+		sum, err := scanFileSummary(row)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+		}
+		if err != nil {
+			return err
+		}
+		out = sum
+		return nil
+	})
+	if err != nil {
+		return index.FileSummary{}, s.mapErr(err)
+	}
+	return out, nil
+}
+
 // SymbolsByName matches (ns, name) exactly and case-sensitively.
 func (s *Store) SymbolsByName(ctx context.Context, ns model.NameSpace, name string) ([]model.Symbol, error) {
 	out := make([]model.Symbol, 0)
@@ -513,6 +674,42 @@ func (s *Store) Includes(ctx context.Context, id model.FileID) ([]model.IncludeE
 		return nil, index.ErrClosed
 	}
 	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, queryIncludesByFile, int64(id))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			edge, err := scanInclude(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, edge)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, s.mapErr(err)
+	}
+	return out, nil
+}
+
+// FileIncludes returns the include edges of one file. A missing file returns
+// index.ErrNotFound.
+func (s *Store) FileIncludes(ctx context.Context, id model.FileID) ([]model.IncludeEdge, error) {
+	out := make([]model.IncludeEdge, 0)
+	if s.closed.Load() {
+		return nil, index.ErrClosed
+	}
+	err := s.withReadTx(ctx, func(tx *sql.Tx) error {
+		var exists int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM files WHERE id = ?`, int64(id)).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: file %d", index.ErrNotFound, id)
+		}
+		if err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, queryIncludesByFile, int64(id))
 		if err != nil {
 			return err

@@ -46,8 +46,14 @@ func Run(t *testing.T, opts Options) {
 	}
 	t.Run("EmptyDatabaseAndClose", func(t *testing.T) { testEmptyAndClose(t, opts) })
 	t.Run("ReplaceRoundTrip", func(t *testing.T) { testReplaceRoundTrip(t, opts) })
+	t.Run("ReplaceFilesAtomicityAndGeneration", func(t *testing.T) { testReplaceFilesAtomicityAndGeneration(t, opts) })
 	t.Run("ReplaceIdempotentAndClear", func(t *testing.T) { testReplaceIdempotentAndClear(t, opts) })
 	t.Run("DeleteCascadeAndRawRetention", func(t *testing.T) { testDeleteCascadeAndRawRetention(t, opts) })
+	t.Run("CandidateNameCleanup", func(t *testing.T) { testCandidateNameCleanup(t, opts) })
+	t.Run("InjectedMacroSetRoundTrip", func(t *testing.T) { testInjectedMacroSetRoundTrip(t, opts) })
+	t.Run("FileSummariesAndFileSummary", func(t *testing.T) { testFileSummariesAndFileSummary(t, opts) })
+	t.Run("FileIncludesAndReplaceIncludes", func(t *testing.T) { testFileIncludesAndReplaceIncludes(t, opts) })
+	t.Run("UpdateFileStat", func(t *testing.T) { testUpdateFileStat(t, opts) })
 	t.Run("CaseSensitivityAndNamespaces", func(t *testing.T) { testCaseSensitivityAndNamespaces(t, opts) })
 	t.Run("TypeRoundTrip", func(t *testing.T) { testTypeRoundTrip(t, opts) })
 	t.Run("ScopesFileLevelOnly", func(t *testing.T) { testScopesFileLevelOnly(t, opts) })
@@ -138,6 +144,21 @@ func testEmptyAndClose(t *testing.T, opts Options) {
 	if _, err := store.FileFacts(ctx(), model.FileID(1)); !errors.Is(err, index.ErrNotFound) {
 		t.Fatalf("FileFacts missing error = %v, want index.ErrNotFound", err)
 	}
+	if got, err := store.FileSummaries(ctx()); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("FileSummaries = (%v,%v), want non-nil empty", got, err)
+	}
+	if _, err := store.FileSummary(ctx(), model.FileID(1)); !errors.Is(err, index.ErrNotFound) {
+		t.Fatalf("FileSummary missing error = %v, want index.ErrNotFound", err)
+	}
+	if _, err := store.FileIncludes(ctx(), model.FileID(1)); !errors.Is(err, index.ErrNotFound) {
+		t.Fatalf("FileIncludes missing error = %v, want index.ErrNotFound", err)
+	}
+	if err := store.ReplaceIncludes(ctx(), model.FileID(1), nil); !errors.Is(err, index.ErrNotFound) {
+		t.Fatalf("ReplaceIncludes missing error = %v, want index.ErrNotFound", err)
+	}
+	if err := store.UpdateFileStat(ctx(), model.FileID(1), 1, 2); !errors.Is(err, index.ErrNotFound) {
+		t.Fatalf("UpdateFileStat missing error = %v, want index.ErrNotFound", err)
+	}
 	if id, ok, err := store.FileByPath(ctx(), "missing.c"); err != nil || ok || id != 0 {
 		t.Fatalf("FileByPath missing = (%d,%v,%v), want (0,false,nil)", id, ok, err)
 	}
@@ -216,9 +237,27 @@ func testEmptyAndClose(t *testing.T, opts Options) {
 	if _, err := store.Status(ctx()); !errors.Is(err, index.ErrClosed) {
 		t.Fatalf("Status after close err = %v, want ErrClosed", err)
 	}
+	if _, err := store.FileSummaries(ctx()); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("FileSummaries after close err = %v, want ErrClosed", err)
+	}
+	if _, err := store.FileSummary(ctx(), model.FileID(1)); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("FileSummary after close err = %v, want ErrClosed", err)
+	}
+	if _, err := store.FileIncludes(ctx(), model.FileID(1)); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("FileIncludes after close err = %v, want ErrClosed", err)
+	}
+	if err := store.ReplaceIncludes(ctx(), model.FileID(1), nil); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("ReplaceIncludes after close err = %v, want ErrClosed", err)
+	}
+	if err := store.UpdateFileStat(ctx(), model.FileID(1), 1, 2); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("UpdateFileStat after close err = %v, want ErrClosed", err)
+	}
 	facts := newFacts("closed.c")
 	if err := store.ReplaceFile(ctx(), facts); !errors.Is(err, index.ErrClosed) {
 		t.Fatalf("ReplaceFile after close err = %v, want ErrClosed", err)
+	}
+	if err := store.ReplaceFiles(ctx(), []model.FileFacts{facts}); !errors.Is(err, index.ErrClosed) {
+		t.Fatalf("ReplaceFiles after close err = %v, want ErrClosed", err)
 	}
 	if err := store.DeleteFile(ctx(), facts.File); !errors.Is(err, index.ErrClosed) {
 		t.Fatalf("DeleteFile after close err = %v, want ErrClosed", err)
@@ -264,6 +303,8 @@ func richFacts(path string) model.FileFacts {
 	)
 	facts.ParseErrors = 2
 	facts.ParseStopped = true
+	facts.Size = 12345
+	facts.MtimeNS = 9876543210
 	facts.Caveats = []model.Caveat{model.CaveatGuardUnknown, model.CaveatParseError}
 	return facts
 }

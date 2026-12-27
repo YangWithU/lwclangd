@@ -208,11 +208,19 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 	// Macro facts and macro symbols.
 	macros := make([]model.Macro, 0, len(defs))
 	for _, def := range defs {
+		injected := def.spanStart < 0
 		span := clampSpan(model.Span{Start: uint32(clampInt(def.spanStart, len(src))), End: uint32(clampInt(def.spanEnd, len(src)))}, len(src))
 		bodyStart := clampInt(def.bodyStart, len(src))
 		bodyEnd := clampInt(def.bodyEnd, len(src))
 		bodySpan := model.Span{Start: uint32(bodyStart), End: uint32(bodyEnd)}
 		guard := gb.guardAt(span.Start)
+		if injected {
+			// Injected macros are pre-defined and not conditional on any
+			// in-file region: no source span and no enclosing guard.
+			span = model.Span{}
+			bodySpan = model.Span{}
+			guard = model.NoGuard
+		}
 		var value *int64
 		if def.value != nil {
 			v := *def.value
@@ -239,6 +247,7 @@ func (e *Extractor) Extract(ctx context.Context, tree *parse.Tree, meta Meta) (m
 			Span:     span,
 			Value:    value,
 			Alias:    def.alias,
+			Injected: injected,
 		})
 		nameSpan := clampSpan(model.Span{Start: uint32(clampInt(def.nameStart, len(src))), End: uint32(clampInt(def.nameEnd, len(src)))}, len(src))
 		flags := model.FlagDefinition

@@ -26,7 +26,9 @@ import (
 // (name, namespace, argument count, write flag, guard). Version 3 replaced the
 // per-row occurrences.name TEXT column with name_id referencing the shared
 // names intern table and added occurrences_by_name for by-name streaming.
-const SchemaVersion = 3
+// Version 4 adds shared injected-macro sets (macro_sets/macro_set_macros and
+// files.macro_set_id) and name_id indexes for candidate name cleanup.
+const SchemaVersion = 4
 
 // ToolVersion identifies the index implementation that owns the database.
 const ToolVersion = "lwclangd-index-sqlite-1"
@@ -221,6 +223,27 @@ CREATE TABLE names (
   fold TEXT NOT NULL
 );
 
+CREATE TABLE macro_sets (
+  id INTEGER PRIMARY KEY,
+  hash BLOB NOT NULL UNIQUE
+);
+
+CREATE TABLE macro_set_macros (
+  set_id INTEGER NOT NULL REFERENCES macro_sets(id) ON DELETE CASCADE,
+  ord INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  body_start INTEGER NOT NULL,
+  body_end INTEGER NOT NULL,
+  params TEXT NOT NULL,
+  variadic INTEGER NOT NULL,
+  class INTEGER NOT NULL,
+  mods TEXT NOT NULL,
+  value INTEGER,
+  alias TEXT NOT NULL,
+  PRIMARY KEY (set_id, ord)
+);
+
 CREATE TABLE files (
   id INTEGER PRIMARY KEY,
   path TEXT NOT NULL,
@@ -236,7 +259,8 @@ CREATE TABLE files (
   indexed_at INTEGER NOT NULL,
   parse_errors INTEGER NOT NULL,
   parse_stopped INTEGER NOT NULL,
-  caveats TEXT NOT NULL
+  caveats TEXT NOT NULL,
+  macro_set_id INTEGER REFERENCES macro_sets(id)
 );
 
 CREATE TABLE file_flags (
@@ -286,6 +310,7 @@ CREATE TABLE symbols (
 CREATE INDEX symbols_by_name ON symbols(ns, name_id);
 CREATE INDEX symbols_by_scope ON symbols(scope_id, span_start);
 CREATE INDEX symbols_by_file ON symbols(file_id, span_start);
+CREATE INDEX symbols_by_symbol_name_id ON symbols(name_id);
 
 CREATE TABLE macros (
   id INTEGER PRIMARY KEY,
@@ -371,6 +396,7 @@ CREATE TABLE occurrences (
 
 CREATE INDEX occurrences_by_file ON occurrences(file_id, file_order);
 CREATE INDEX occurrences_by_name ON occurrences(ns, name_id, file_id, file_order);
+CREATE INDEX occurrences_by_occurrence_name_id ON occurrences(name_id);
 `
 
 func schemaStatements() []string {

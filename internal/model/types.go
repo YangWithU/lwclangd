@@ -437,6 +437,9 @@ type Macro struct {
 	Span     Span
 	Value    *int64
 	Alias    string
+	// Injected marks a synthetic macro merged from injected defines
+	// (-D, platform macros, macro table) rather than a #define in the file.
+	Injected bool
 }
 
 // IncludeForm describes the syntax of an #include directive.
@@ -574,6 +577,8 @@ type FileFacts struct {
 	File           FileID
 	Path           string
 	Lang           Lang
+	Size           int64
+	MtimeNS        int64
 	ContentHash    [32]byte
 	FlagsHash      [32]byte
 	ExtractVersion string
@@ -642,12 +647,15 @@ type SymbolOccurrence struct {
 // IndexRequest is the unit of work handed from workspace to the indexer
 // pipeline. Content is already decoded to UTF-8 by the caller.
 type IndexRequest struct {
-	File      FileID
-	Path      string
-	Content   []byte
-	Lang      Lang
-	FlagsHash [32]byte
-	Force     bool
+	File        FileID
+	Path        string
+	Content     []byte
+	Size        int64
+	MtimeNS     int64
+	ContentHash [32]byte
+	Lang        Lang
+	FlagsHash   [32]byte
+	Force       bool
 
 	// Defines carries the per-file -D defines (NAME=BODY or bare NAME,
 	// without the -D prefix) that reached the request through the workspace

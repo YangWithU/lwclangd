@@ -2,6 +2,8 @@
   "File": 4574644577856265650,
   "Path": "c/declarators.c",
   "Lang": 1,
+  "Size": 0,
+  "MtimeNS": 0,
   "ContentHash": [
     55,
     123,
@@ -3856,7 +3858,8 @@
         "End": 21
       },
       "Value": null,
-      "Alias": "volatile"
+      "Alias": "volatile",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -3879,7 +3882,8 @@
         "End": 59
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -3902,7 +3906,8 @@
         "End": 96
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -3925,7 +3930,8 @@
         "End": 137
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -3948,7 +3954,8 @@
         "End": 210
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -3973,7 +3980,8 @@
         "End": 259
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -3993,7 +4001,8 @@
         "End": 282
       },
       "Value": null,
-      "Alias": "uint32_t"
+      "Alias": "uint32_t",
+      "Injected": false
     },
     {
       "File": 4574644577856265650,
@@ -4016,7 +4025,8 @@
         "End": 329
       },
       "Value": null,
-      "Alias": ""
+      "Alias": "",
+      "Injected": false
     }
   ],
   "Includes": [],
