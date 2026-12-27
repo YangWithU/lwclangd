@@ -59,6 +59,7 @@ synthcorpus --out DIR --files 30000 --seed 1
 - 目标目录 `repos/benchmark/linux-6.12/`；
 - `git clone --filter=blob:none --no-checkout --depth 1 --branch v6.12 https://github.com/torvalds/linux.git`；
 - `git sparse-checkout set <目录清单>`；目录清单固定在脚本里，目标 2.5 万～3.5 万个 C/H 文件；
+- 固定目录清单：`drivers/gpu`、`drivers/net`、`drivers/media`、`drivers/staging`、`drivers/clk`、`include`、`kernel`、`fs`、`mm`、`net`、`lib`、`sound`、`security`、`crypto`、`block`；v6.12 对应 commit `adc218676eef25575469234709c2d87185ca223a`，预估 32018 个 C/H（实际数量以检出后的 manifest 为准）；
 - 检出后统计 C/H 文件数，写 `repos/benchmark/linux-6.12.manifest.json`：
   `{"source":"linux","tag":"v6.12","commit":"<完整 sha>","files":0,"c_files":0,"h_files":0,"bytes":0,"sparse_dirs":[]}`；
 - 目录已存在时：先校验 `<dir>` 的 commit 与预期一致，一致则只重写 manifest；不一致则报错提示手工删除或加 `--reset`。
@@ -171,6 +172,35 @@ synthcorpus --out DIR --files 30000 --seed 1
 `schema`（1）、`mode`、`label`、`started_at`、`lwclangd_version`、`commit`、`go_version`、`os`、`arch`、`corpus`（`path`、`files`、`manifest`）、`env`（`gomaxprocs`、`cpus`）、`runs`、`summary`。
 
 `commit` 取 `git -C <仓库根> rev-parse --short HEAD`（取不到留空）。
+
+### 5.1 报告字段（实现定稿）
+
+`cold`/`warm`：
+
+- `runs[i]`：`run`（1 起序号）、`wall_ms`、`cpu_ms`、`peak_rss_kb`、`index_db_bytes`，并合入 `lwclangd index --json` 的全部字段（见 3.2）；重复键以测量值为准；
+- `summary`：所有数值 run 字段（除 `run`）的多次运行中位数（`float64`）；`--repeat 1` 时也存在。
+
+`query`：
+
+- `runs`：`[{"run":1,"latencies_ms":[...]}]`（逐条请求毫秒，失败/超时请求也记录）；
+- `summary`：`requests`、`latency_ms`（`p50`、`p95`、`max`、`mean`）、`empty_results`（只统计成功且结果为空）、`errors`、`rss_before_kb`、`rss_after_kb`。
+
+`soak`：
+
+- `runs`：`[{"run":1,"latencies_ms":[...]}]`；
+- `summary`：`samples`（`[{"t_s","rss_kb","hwm_kb"}]`）、`baseline_rss_kb`、`last_rss_kb`、`peak_rss_kb`、`slope_kb_per_hour`、`verdict`（`stable`/`growing`）、`requests`、`errors`、`latency_ms`（`p50`、`p95`）。
+
+`compare BASE NEW`：按 `summary` 共有数值指标输出 `<metric>  <base> → <new> (<Δ%>)`，嵌套 map 用点号展开（如 `latency_ms.p50`），base 为 0 时输出 `n/a`。
+
+实现细节约定：
+
+- `soak` 的 `--timeout` 只约束启动与等待 `lwclangd/indexSummary`，不限制 soak 总时长；`query` 的整体超时仍为 `--timeout`；单请求超时均为 10 秒；
+- 样本函数定义正则同时支持同一行 `{` 与次行 `{`（内核风格），排除无返回类型的调用/控制语句；
+- `cold` 未给 `--cache-root` 时用临时目录并在结束后删除；`cold --repeat` 每次重复前清空缓存根；`warm --repeat` 不清理；
+- `--heap-profile` 的空闲端口在启动 serve 前获取，存在标准端口竞争窗口（失败只警告）；
+- 非 Linux 平台 `cold`/`warm`/`query`/`soak` 返回 `lwbench: linux only`；`compare` 跨平台可用；
+- `--lwclangd` 为含路径分隔符的相对路径时转绝对路径后再作为子进程可执行文件；
+- `soak` 立即取第一个采样点，之后每 `--interval` 一点，停止时补最后一点。
 
 ## 6. 产物管理
 

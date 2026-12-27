@@ -15,6 +15,9 @@
 - 进入第四期 Spec 阶段：新增 ADR-0016 与 `docs/CACHE_LAYOUT_DESIGN.md`（M0-Pre 缓存目录布局与生命周期设计定稿）。
 - M0-Pre 实现完成：新增 `internal/cache` 包、`[cache]` 配置节、`lwclangd cache list/prune`；`cache_dir` 改为缓存根，布局改为 `workspaces/<键>/` + `shared/sysroot/`；SQLite 关闭时 checkpoint；`internal/testkit.IsolateCache` 测试隔离；完整门禁与 4 核无关的端到端验收通过。
 - M0 设计定稿：新增 ADR-0017 与 `docs/BENCHMARK_DESIGN.md`（3 万文件合成语料、Linux v6.12 子集、`cmd/lwbench` 冷/暖/查询/1 小时浸泡、`index --json` 统计、pprof 入口、`lwclangd/indexSummary` 通知）。
+- M0 实现完成：`internal/synthrepo` + `cmd/synthcorpus`、`cmd/lwbench`（cold/warm/query/soak/compare）、`scripts/bench-checkout-linux.sh`；运行统计与失败分类、`index --json`/`--cpuprofile`/`--memprofile`、`serve` 的 `LWCLANGD_PPROF_ADDR` 与 `lwclangd/indexSummary`；`lwclangd index` 的 2 分钟硬编码超时移除（原 M1 项，提前到 M0 为基线让路）。
+- 语料就绪：合成 3 万/1000/200 文件语料生成于 `repos/benchmark/`（不入库）；Linux v6.12 稀疏检出 32014 个 C/H（commit `adc218676eef25575469234709c2d87185ca223a`）。
+- 实测基线（4 核单次）：synth-1000 冷 199.6 s / 峰值 869 MB / DB 155 MB，暖 167.2 s（未跳过未变文件）；synth-200 冷 46.8 s / 713 MB / DB 94 MB，查询 p50 140 ms、6 次 `workspace/symbol` 超时。3 万文件完整基线待 M1 写入路径修复后补测。
 - `AGENTS.md` 新增“早期阶段原则”：根治优先、不考虑向前兼容、允许根本性重构。
 - 确认 3 万 C/H 文件规模、Linux/x86_64、4 核默认并发、内存红线 1.8 GB / 空闲 1 GB；缓存目录与测试隔离修复排入 M0-Pre。
 - 手工清理 `~/.cache/lwclangd`（约 4.6 GB）及根目录旧产物 `analysis.test`、`indexer.test`、`lwclangd.exe`。

@@ -774,15 +774,15 @@ func runIndex(ctx context.Context, args Args) (code int, retErr error) {
 		return 1, err
 	}
 	// Wait for queued indexing work to finish so the printed status reflects
-	// the completed batch.
-	deadline := time.Now().Add(2 * time.Minute)
+	// the completed batch. There is no built-in wall-clock limit; callers
+	// abort by cancelling ctx.
 	for {
 		st := env.ws.Status()
 		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 {
 			break
 		}
-		if err := ctx.Err(); err != nil || time.Now().After(deadline) {
-			err := fmt.Errorf("app: index did not finish: %w", context.DeadlineExceeded)
+		if err := ctx.Err(); err != nil {
+			err = fmt.Errorf("app: index did not finish: %w", err)
 			_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 			return 1, err
 		}
