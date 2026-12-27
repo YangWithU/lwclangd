@@ -224,6 +224,11 @@ func TestIncludeReverseNewHeaderResolvesUnresolved(t *testing.T) {
 	genBefore := env.store.generation()
 
 	target := writeFile(t, filepath.Join(inc, "target.h"), "int target;\n")
+	env.store.putFacts(t, model.FileFacts{
+		File: model.ComputeFileID(PathKey(target)),
+		Path: target,
+		Lang: model.LangC,
+	})
 	mustScan(t, env.ws)
 	if got := env.pipeline.submitCount(); got != 1 {
 		t.Fatalf("scan submits = %d, want 1 (new header only)", got)

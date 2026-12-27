@@ -2,6 +2,9 @@ package main
 
 import (
 	"io"
+	"runtime"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +115,50 @@ func TestParseArgsCacheErrors(t *testing.T) {
 	for _, argv := range cases {
 		if _, err := parseArgs(argv, io.Discard); err == nil {
 			t.Errorf("parseArgs(%v) succeeded, want error", argv)
+		}
+	}
+}
+
+func TestParseArgsJobsIndexServe(t *testing.T) {
+	indexArgs, err := parseArgs([]string{"index", "--json", "--jobs", "1"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parseArgs index: %v", err)
+	}
+	if !indexArgs.jobsSet || indexArgs.jobs != 1 || !indexArgs.jsonOutput {
+		t.Fatalf("index args = %+v", indexArgs)
+	}
+	serveArgs, err := parseArgs([]string{"--jobs", "0", "serve", "--stdio"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parseArgs serve: %v", err)
+	}
+	if !serveArgs.jobsSet || serveArgs.jobs != 0 || serveArgs.subcommand != app.SubcommandServe {
+		t.Fatalf("serve args = %+v", serveArgs)
+	}
+	defaultArgs, err := parseArgs([]string{"index"}, io.Discard)
+	if err != nil {
+		t.Fatalf("parseArgs default: %v", err)
+	}
+	if defaultArgs.jobsSet {
+		t.Fatalf("jobsSet = true without --jobs: %+v", defaultArgs)
+	}
+}
+
+func TestParseArgsJobsRejectsInvalid(t *testing.T) {
+	cases := [][]string{
+		{"index", "--jobs=-1"},
+		{"index", "--jobs", strconv.Itoa(runtime.NumCPU() + 1)},
+		{"serve", "--stdio", "--jobs", strconv.Itoa(runtime.NumCPU() + 1)},
+		{"init", "--jobs", "1"},
+		{"cache", "list", "--jobs", "1"},
+	}
+	for _, argv := range cases {
+		_, err := parseArgs(argv, io.Discard)
+		if err == nil {
+			t.Errorf("parseArgs(%v) succeeded, want error", argv)
+			continue
+		}
+		if !strings.Contains(err.Error(), "jobs") {
+			t.Errorf("parseArgs(%v) error = %q, want mention of jobs", argv, err)
 		}
 	}
 }

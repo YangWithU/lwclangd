@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"time"
 
 	"lwclangd/internal/model"
@@ -211,17 +212,22 @@ func (w *Workspace) DidSave(ctx context.Context, path string, content []byte) er
 	if w.pipeline == nil {
 		return errors.New("workspace: save: no pipeline")
 	}
+	hash := hashContent(decoded)
 	req := buildIndexRequestWithFlags(entry.ID, entry.Path, decoded, entry.Lang, flags, true)
+	req.Size = int64(len(decoded))
+	req.MtimeNS = 0
+	req.ContentHash = hash
 	if err := w.pipeline.Submit(ctx, req); err != nil {
 		w.recordError(err)
 		return err
 	}
-	hash := hashContent(decoded)
+	w.markIncludeWaiting(entry.Path)
 	w.mu.Lock()
 	if cur, ok := w.files[entry.PathKey]; ok {
 		cur.LastContentHash = hash
 		cur.LastFlagsHash = flags.FlagsHash
 		cur.LastExtractHash = flags.ExtractHash
+		cur.ExtractHashKnown = true
 		cur.HasSubmitted = true
 		w.files[entry.PathKey] = cur
 		w.byID[cur.ID] = cur
@@ -268,13 +274,17 @@ func (w *Workspace) extractOverlayFacts(ctx context.Context, info overlayExtract
 	if w.provider == nil {
 		return nil, nil
 	}
+	contentHash := hashContent(info.Content)
 	req := model.IndexRequest{
-		File:      info.ID,
-		Path:      info.Path,
-		Content:   info.Content,
-		Lang:      info.Lang,
-		FlagsHash: info.FlagsHash,
-		Defines:   info.Defines,
+		File:        info.ID,
+		Path:        info.Path,
+		Content:     info.Content,
+		Size:        int64(len(info.Content)),
+		MtimeNS:     0,
+		ContentHash: contentHash,
+		Lang:        info.Lang,
+		FlagsHash:   info.FlagsHash,
+		Defines:     info.Defines,
 	}
 	facts, err := w.provider.FactsFor(ctx, req)
 	if err != nil {
@@ -283,7 +293,9 @@ func (w *Workspace) extractOverlayFacts(ctx context.Context, info overlayExtract
 	facts.File = info.ID
 	facts.Path = info.Path
 	facts.Lang = info.Lang
-	facts.ContentHash = hashContent(info.Content)
+	facts.Size = req.Size
+	facts.MtimeNS = req.MtimeNS
+	facts.ContentHash = contentHash
 	facts.FlagsHash = info.FlagsHash
 	if err := w.ResolveIncludes(ctx, &facts); err != nil {
 		return nil, err
@@ -415,9 +427,5 @@ func (w *Workspace) drainWatcherChannels() {
 }
 
 func sortStrings(xs []string) {
-	for i := 1; i < len(xs); i++ {
-		for j := i; j > 0 && xs[j] < xs[j-1]; j-- {
-			xs[j], xs[j-1] = xs[j-1], xs[j]
-		}
-	}
+	sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })
 }

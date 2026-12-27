@@ -590,7 +590,7 @@ func (a *queryAdapter) Status(ctx context.Context) (lsp.Status, error) {
 	st := a.workspace().Status()
 	return lsp.Status{
 		Ready:        st.Ready,
-		Indexing:     st.Scanning || st.Pipeline.Queued > 0 || st.Pipeline.InFlight > 0,
+		Indexing:     st.Scanning || st.Pipeline.Queued > 0 || st.Pipeline.InFlight > 0 || st.Pipeline.PendingWrites > 0,
 		IndexedFiles: st.Pipeline.Completed,
 		TotalFiles:   st.Files,
 		Generation:   st.Generation,

@@ -23,8 +23,7 @@ func TestStatusScanLimitHits(t *testing.T) {
 		Kind:     model.RootLibrary,
 		Priority: 10,
 	})
-	env := newTestEnv(t, cfg, false)
-	env.ws.libMaxFiles = 2
+	env := newTestEnvWithOptions(t, cfg, false, WithLibraryMaxFiles(2))
 	mustScan(t, env.ws)
 
 	st := env.ws.Status()
@@ -57,5 +56,27 @@ func TestStatusLastError(t *testing.T) {
 	}
 	if !st.LastErrorAt.Equal(env.clock.Now()) || st.LastErrorAt.IsZero() {
 		t.Fatalf("LastErrorAt = %v, want %v", st.LastErrorAt, env.clock.Now())
+	}
+}
+
+func TestStatusReadyRequiresPendingWritesZero(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "a.c"), "int a;\n")
+	env := newTestEnv(t, testConfig(root), false)
+	mustScan(t, env.ws)
+	if !env.ws.Status().Ready {
+		t.Fatal("not Ready after initial scan")
+	}
+	env.pipeline.mu.Lock()
+	env.pipeline.status.PendingWrites = 1
+	env.pipeline.mu.Unlock()
+	if env.ws.Status().Ready {
+		t.Fatal("Ready while pipeline has pending writes")
+	}
+	env.pipeline.mu.Lock()
+	env.pipeline.status.PendingWrites = 0
+	env.pipeline.mu.Unlock()
+	if !env.ws.Status().Ready {
+		t.Fatal("not Ready after pending writes drained")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -119,5 +120,16 @@ func TestCLIUnknownSubcommand(t *testing.T) {
 	code, _, errOut := runBinary(t, bin, "bogus")
 	if code != 2 {
 		t.Fatalf("unknown subcommand exit = %d, want 2 (stderr=%q)", code, errOut)
+	}
+}
+
+func TestCLIJobsOutOfRangeExit2(t *testing.T) {
+	bin := buildBinary(t)
+	code, _, errOut := runBinary(t, bin, "index", "--jobs", strconv.Itoa(runtime.NumCPU()+1))
+	if code != 2 {
+		t.Fatalf("invalid --jobs exit = %d, want 2 (stderr=%q)", code, errOut)
+	}
+	if !strings.Contains(errOut, "jobs") {
+		t.Fatalf("stderr = %q, want mention of jobs", errOut)
 	}
 }

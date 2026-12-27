@@ -61,6 +61,10 @@ type testEnv struct {
 }
 
 func newTestEnv(t *testing.T, cfg *config.Config, facts bool) *testEnv {
+	return newTestEnvWithOptions(t, cfg, facts)
+}
+
+func newTestEnvWithOptions(t *testing.T, cfg *config.Config, facts bool, opts ...Option) *testEnv {
 	t.Helper()
 	store := newFakeStore()
 	watcher := newFakeWatcher()
@@ -71,10 +75,10 @@ func newTestEnv(t *testing.T, cfg *config.Config, facts bool) *testEnv {
 	if facts {
 		factsP = newFakeFactsPipeline()
 		pipeline = factsP.fakePipeline
-		ws = New(cfg, store, factsP, watcher, clock)
+		ws = New(cfg, store, factsP, watcher, clock, opts...)
 	} else {
 		pipeline = newFakePipeline()
-		ws = New(cfg, store, pipeline, watcher, clock)
+		ws = New(cfg, store, pipeline, watcher, clock, opts...)
 	}
 	pipeline.store = store
 	t.Cleanup(func() {

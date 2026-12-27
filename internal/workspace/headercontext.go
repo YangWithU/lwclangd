@@ -79,8 +79,8 @@ func (s *Snapshot) pathForID(id model.FileID) (string, bool) {
 		return e.Path, true
 	}
 	if s.store != nil {
-		if facts, err := s.store.FileFacts(context.Background(), id); err == nil && facts.Path != "" {
-			return facts.Path, true
+		if summary, err := s.store.FileSummary(context.Background(), id); err == nil && summary.Path != "" {
+			return summary.Path, true
 		}
 	}
 	return "", false

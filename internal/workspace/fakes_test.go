@@ -113,9 +113,19 @@ type fakePipeline struct {
 	submitErr error
 	deleteErr error
 	store     *fakeStore
+	versExt   string
+	versGram  string
+	versQuery string
+	versOK    bool
 }
 
 func newFakePipeline() *fakePipeline { return &fakePipeline{} }
+
+func (p *fakePipeline) VersionHashes() (string, string, string, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.versExt, p.versGram, p.versQuery, p.versOK
+}
 
 func (p *fakePipeline) waitGate(ctx context.Context) error {
 	p.mu.Lock()
@@ -264,9 +274,22 @@ type fakeStore struct {
 	paths  map[string]model.FileID
 	gen    uint64
 	closed bool
+	calls  storeCallCounts
 	// downgradeTargets mirrors the sqlite store: include edges whose target
 	// file is not present in the store are recorded as unresolved.
 	downgradeTargets bool
+}
+
+type storeCallCounts struct {
+	FileFacts       int
+	FileSummary     int
+	FileSummaries   int
+	FileIncludes    int
+	ReplaceFile     int
+	ReplaceFiles    int
+	ReplaceIncludes int
+	UpdateFileStat  int
+	DeleteFile      int
 }
 
 func newFakeStore() *fakeStore {
@@ -290,6 +313,7 @@ func cloneFacts(in model.FileFacts) model.FileFacts {
 func (s *fakeStore) ReplaceFile(_ context.Context, facts model.FileFacts) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.ReplaceFile++
 	if s.closed {
 		return index.ErrClosed
 	}
@@ -304,6 +328,7 @@ func (s *fakeStore) ReplaceFile(_ context.Context, facts model.FileFacts) error 
 func (s *fakeStore) ReplaceFiles(_ context.Context, files []model.FileFacts) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.ReplaceFiles++
 	if s.closed {
 		return index.ErrClosed
 	}
@@ -353,6 +378,7 @@ func (s *fakeStore) storeFactsLocked(facts model.FileFacts) {
 func (s *fakeStore) DeleteFile(_ context.Context, id model.FileID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.DeleteFile++
 	if s.closed {
 		return index.ErrClosed
 	}
@@ -385,6 +411,7 @@ func (s *fakeStore) DeleteFile(_ context.Context, id model.FileID) error {
 func (s *fakeStore) FileFacts(_ context.Context, id model.FileID) (model.FileFacts, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.FileFacts++
 	if s.closed {
 		return model.FileFacts{}, index.ErrClosed
 	}
@@ -423,6 +450,7 @@ func summaryOfFakeFacts(f model.FileFacts) index.FileSummary {
 func (s *fakeStore) FileSummaries(_ context.Context) ([]index.FileSummary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.FileSummaries++
 	if s.closed {
 		return nil, index.ErrClosed
 	}
@@ -442,6 +470,7 @@ func (s *fakeStore) FileSummaries(_ context.Context) ([]index.FileSummary, error
 func (s *fakeStore) FileSummary(_ context.Context, id model.FileID) (index.FileSummary, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.FileSummary++
 	if s.closed {
 		return index.FileSummary{}, index.ErrClosed
 	}
@@ -538,6 +567,7 @@ func (s *fakeStore) Includes(_ context.Context, id model.FileID) ([]model.Includ
 func (s *fakeStore) FileIncludes(_ context.Context, id model.FileID) ([]model.IncludeEdge, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.FileIncludes++
 	if s.closed {
 		return nil, index.ErrClosed
 	}
@@ -551,6 +581,7 @@ func (s *fakeStore) FileIncludes(_ context.Context, id model.FileID) ([]model.In
 func (s *fakeStore) ReplaceIncludes(_ context.Context, id model.FileID, includes []model.IncludeEdge) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.ReplaceIncludes++
 	if s.closed {
 		return index.ErrClosed
 	}
@@ -646,6 +677,7 @@ func (s *fakeStore) Generation(_ context.Context) (uint64, error) {
 func (s *fakeStore) UpdateFileStat(_ context.Context, id model.FileID, size, mtimeNS int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.UpdateFileStat++
 	if s.closed {
 		return index.ErrClosed
 	}
@@ -685,6 +717,18 @@ func (s *fakeStore) putFacts(t *testing.T, facts model.FileFacts) {
 func (s *fakeStore) generation() uint64 {
 	g, _ := s.Generation(context.Background())
 	return g
+}
+
+func (s *fakeStore) callCounts() storeCallCounts {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}
+
+func (s *fakeStore) resetCalls() {
+	s.mu.Lock()
+	s.calls = storeCallCounts{}
+	s.mu.Unlock()
 }
 
 var _ index.Store = (*fakeStore)(nil)

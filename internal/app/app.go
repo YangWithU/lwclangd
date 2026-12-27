@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -79,6 +80,10 @@ type Args struct {
 	PruneDryRun bool
 	// JSONOutput makes index print a single JSON summary object to Stdout.
 	JSONOutput bool
+	// Jobs overrides [index] jobs when JobsSet is true. Zero selects the
+	// automatic value max(1, NumCPU-1); valid values are 0..NumCPU.
+	Jobs    int
+	JobsSet bool
 	// CPUProfile is an optional path for an index CPU profile.
 	CPUProfile string
 	// MemProfile is an optional path for an index heap profile.
@@ -122,6 +127,10 @@ func Run(ctx context.Context, args Args) (int, error) {
 		ctx = context.Background()
 	}
 	args = normalizeArgs(args)
+	if err := validateJobsArgs(args); err != nil {
+		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
+		return 2, err
+	}
 	logger := args.Logger
 	args.Logger = nil
 	switch args.Subcommand {
@@ -141,6 +150,23 @@ func Run(ctx context.Context, args Args) (int, error) {
 		_, _ = fmt.Fprintln(args.Stderr, "lwclangd:", err)
 		return 2, err
 	}
+}
+
+func validateJobsValue(jobs int) error {
+	if jobs < 0 || jobs > runtime.NumCPU() {
+		return fmt.Errorf("--jobs: must be in 0..%d, got %d", runtime.NumCPU(), jobs)
+	}
+	return nil
+}
+
+func validateJobsArgs(args Args) error {
+	if !args.JobsSet {
+		return nil
+	}
+	if args.Subcommand != SubcommandServe && args.Subcommand != SubcommandIndex {
+		return errors.New("--jobs is only supported by index and serve")
+	}
+	return validateJobsValue(args.Jobs)
 }
 
 func normalizeArgs(args Args) Args {
@@ -384,20 +410,29 @@ func (r *resolverAdapter) ResolveIncludes(ctx context.Context, facts *model.File
 	return ws.ResolveIncludes(ctx, facts)
 }
 
-// FileStored forwards newly stored files to the workspace so stored include
-// edges targeting them can be re-resolved. The hook runs on the indexing
-// worker, after the file row is committed.
-func (r *resolverAdapter) FileStored(ctx context.Context, path string, created bool) {
-	if !created {
-		return
-	}
+// StoredBatch forwards a committed batch of stored files to the workspace so
+// stored include edges targeting newly available headers can be re-resolved.
+// The hook runs on the indexer writer goroutine before the batch tasks complete.
+// A non-created file is still forwarded when the workspace marked its path as
+// waiting for first-store include convergence.
+func (r *resolverAdapter) StoredBatch(ctx context.Context, files []indexer.StoredFile) {
 	r.mu.RLock()
 	ws := r.ws
 	r.mu.RUnlock()
 	if ws == nil {
 		return
 	}
-	ws.NoteIndexedFile(ctx, path)
+	paths := make([]string, 0, len(files))
+	for _, f := range files {
+		waiting := ws.TakeIncludeWaiting(f.Path)
+		if f.Created || waiting {
+			paths = append(paths, f.Path)
+		}
+	}
+	if len(paths) == 0 {
+		return
+	}
+	ws.NoteIndexedFiles(ctx, paths)
 }
 
 type resolverFunc func(context.Context, *model.FileFacts) error
@@ -503,6 +538,12 @@ func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapt
 	if err != nil {
 		return nil, err
 	}
+	if args.JobsSet {
+		if err := validateJobsValue(args.Jobs); err != nil {
+			return nil, fmt.Errorf("app: %w", err)
+		}
+		cfg.Index.Jobs = args.Jobs
+	}
 	root, wsDir, release, err := openWorkspaceCache(cfg, args.CWD, args.Stderr)
 	if err != nil {
 		return nil, err
@@ -524,9 +565,9 @@ func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapt
 	)
 	resolver := &resolverAdapter{}
 	ix := indexer.New(rt, ex, store,
-		indexer.WithWorkers(2),
+		indexer.WithWorkers(cfg.Index.EffectiveJobs()),
 		indexer.WithIncludeResolver(resolver),
-		indexer.WithFileStoredHook(resolver.FileStored),
+		indexer.WithBatchStoredHook(resolver.StoredBatch),
 	)
 
 	env := &indexEnv{store: store, rt: rt, ix: ix, cfg: cfg, ownerRelease: release}
@@ -541,7 +582,10 @@ func newIndexEnvWithAdapter(ctx context.Context, args Args, provided *queryAdapt
 		return nil, fmt.Errorf("app: create file watcher: %w", err)
 	}
 	env.watcher = fw
-	ws := workspace.New(cfg, store, ix, fw, systemClock{}, workspace.WithFactsProvider(ix))
+	ws := workspace.New(cfg, store, ix, fw, systemClock{},
+		workspace.WithFactsProvider(ix),
+		workspace.WithLibraryMaxFiles(cfg.Index.LibraryMaxFiles),
+	)
 	resolver.set(ws)
 	env.ws = ws
 	adapter := provided
@@ -778,7 +822,7 @@ func runIndex(ctx context.Context, args Args) (code int, retErr error) {
 	// abort by cancelling ctx.
 	for {
 		st := env.ws.Status()
-		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 {
+		if st.Pipeline.Queued == 0 && st.Pipeline.InFlight == 0 && st.Pipeline.PendingWrites == 0 {
 			break
 		}
 		if err := ctx.Err(); err != nil {
