@@ -278,18 +278,23 @@ type fakeStore struct {
 	// downgradeTargets mirrors the sqlite store: include edges whose target
 	// file is not present in the store are recorded as unresolved.
 	downgradeTargets bool
+	// unresolvedExtra lets tests simulate stale unresolved ids that no longer
+	// have a files row (FileSummary/FileIncludes return ErrNotFound).
+	unresolvedExtra []model.FileID
 }
 
 type storeCallCounts struct {
-	FileFacts       int
-	FileSummary     int
-	FileSummaries   int
-	FileIncludes    int
-	ReplaceFile     int
-	ReplaceFiles    int
-	ReplaceIncludes int
-	UpdateFileStat  int
-	DeleteFile      int
+	FileFacts                int
+	FileSummary              int
+	FileSummaries            int
+	FileIncludes             int
+	ReplaceFile              int
+	ReplaceFiles             int
+	ReplaceIncludes          int
+	UnresolvedIncludeFileIDs int
+	ReplaceIncludesMany      int
+	UpdateFileStat           int
+	DeleteFile               int
 }
 
 func newFakeStore() *fakeStore {
@@ -611,10 +616,11 @@ func (s *fakeStore) ReplaceIncludes(_ context.Context, id model.FileID, includes
 func (s *fakeStore) UnresolvedIncludeFileIDs(_ context.Context) ([]model.FileID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.UnresolvedIncludeFileIDs++
 	if s.closed {
 		return nil, index.ErrClosed
 	}
-	out := make([]model.FileID, 0)
+	out := append([]model.FileID(nil), s.unresolvedExtra...)
 	for id, f := range s.facts {
 		for _, inc := range f.Includes {
 			if inc.Resolved == 0 {
@@ -634,6 +640,7 @@ func (s *fakeStore) UnresolvedIncludeFileIDs(_ context.Context) ([]model.FileID,
 func (s *fakeStore) ReplaceIncludesMany(_ context.Context, updates []index.IncludeUpdate) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.calls.ReplaceIncludesMany++
 	if s.closed {
 		return index.ErrClosed
 	}

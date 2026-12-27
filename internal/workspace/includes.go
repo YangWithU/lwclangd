@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"lwclangd/internal/config"
+	"lwclangd/internal/index"
 	"lwclangd/internal/model"
 )
 
@@ -190,7 +192,9 @@ func (w *Workspace) requestLazyIndex(ctx context.Context, targets []string) {
 			delete(w.lazyRequested, key)
 			w.mu.Unlock()
 			w.recordError(err)
+			continue
 		}
+		w.lazySubmitCount.Add(1)
 	}
 }
 
@@ -584,6 +588,9 @@ func (w *Workspace) NoteIndexedFiles(ctx context.Context, paths []string) {
 	if w.store == nil || len(paths) == 0 {
 		return
 	}
+	if w.deferIncludeReResolve() {
+		return
+	}
 	w.lazyReResolveMu.Lock()
 	defer w.lazyReResolveMu.Unlock()
 	seen := make(map[model.FileID]bool)
@@ -601,6 +608,9 @@ func (w *Workspace) NoteIndexedFiles(ctx context.Context, paths []string) {
 // discovered file and re-resolves only those source files.
 func (w *Workspace) reResolveForNewFile(ctx context.Context, path string) {
 	if w.store == nil {
+		return
+	}
+	if w.deferIncludeReResolve() {
 		return
 	}
 	w.lazyReResolveMu.Lock()
@@ -737,6 +747,9 @@ func (w *Workspace) reResolveIncluders(ctx context.Context, set map[model.FileID
 	if w.store == nil || len(set) == 0 {
 		return
 	}
+	if w.deferIncludeReResolve() {
+		return
+	}
 	ids := make([]model.FileID, 0, len(set))
 	for id := range set {
 		ids = append(ids, id)
@@ -800,4 +813,93 @@ func (w *Workspace) reResolveOverlayIncludes(ctx context.Context) {
 		}
 		w.mu.Unlock()
 	}
+}
+
+// ConvergeIncludes runs one deferred include convergence round. It visits only
+// files returned by UnresolvedIncludeFileIDs, resolves their stored include
+// edges, and writes the changed files back in a single ReplaceIncludesMany
+// transaction. It reports whether the store was updated in this round.
+func (w *Workspace) ConvergeIncludes(ctx context.Context) (bool, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if w.store == nil {
+		w.finishIncludeConvergence(false)
+		return false, nil
+	}
+	w.lazyReResolveMu.Lock()
+	defer w.lazyReResolveMu.Unlock()
+	lazyBefore := w.lazySubmitCount.Load()
+
+	ids, err := w.store.UnresolvedIncludeFileIDs(ctx)
+	if err != nil {
+		return false, err
+	}
+	var updates []index.IncludeUpdate
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		summary, err := w.store.FileSummary(ctx, id)
+		if err != nil {
+			if errors.Is(err, index.ErrNotFound) {
+				continue
+			}
+			return false, err
+		}
+		includes, err := w.store.FileIncludes(ctx, id)
+		if err != nil {
+			if errors.Is(err, index.ErrNotFound) {
+				continue
+			}
+			return false, err
+		}
+		if len(includes) == 0 {
+			continue
+		}
+		before := cloneIncludeEdges(includes)
+		facts := model.FileFacts{
+			File:     id,
+			Path:     summary.Path,
+			Includes: includes,
+		}
+		if err := w.ResolveIncludes(ctx, &facts); err != nil {
+			if ctx.Err() != nil {
+				return false, err
+			}
+			w.recordError(err)
+			continue
+		}
+		if sameIncludeResolution(before, facts.Includes) {
+			continue
+		}
+		updates = append(updates, index.IncludeUpdate{File: id, Includes: facts.Includes})
+	}
+	if len(updates) == 0 {
+		w.finishIncludeConvergence(w.lazySubmitCount.Load() != lazyBefore)
+		return false, nil
+	}
+	if err := w.store.ReplaceIncludesMany(ctx, updates); err != nil {
+		return false, err
+	}
+	w.finishIncludeConvergence(w.lazySubmitCount.Load() != lazyBefore)
+	return true, nil
+}
+
+// finishIncludeConvergence updates the pending convergence flag after a
+// successful round. New lazy submissions keep convergence pending until their
+// pipeline work has been stored and converged; a settled round clears leftover
+// includeWaiting marks so deferred batches do not accumulate them.
+func (w *Workspace) finishIncludeConvergence(lazySubmitted bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if lazySubmitted {
+		w.pendingIncludeConvergence = true
+		return
+	}
+	w.includeWaiting = make(map[string]bool)
+	w.pendingIncludeConvergence = false
 }
